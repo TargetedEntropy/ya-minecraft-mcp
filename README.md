@@ -8,17 +8,17 @@ recipes (modded too) and more. They can also act in game. Servers do not need th
 
 One jar per Minecraft version and loader, named `yamcmcp-<loader>-<mod version>+<minecraft>.jar`:
 
-| Jar built for | Fabric runs on | NeoForge runs on | Java |
-|---|---|---|---|
-| 1.21.1 | 1.21 – 1.21.1 | 1.21.1 | 21 |
-| 1.21.4 | 1.21.4 | 1.21.4 | 21 |
-| 1.21.5 | 1.21.5 | 1.21.5 | 21 |
-| 1.21.8 | 1.21.7 – 1.21.8 | 1.21.8 | 21 |
-| 1.21.10 | 1.21.9 – 1.21.10 | 1.21.10 | 21 |
-| 1.21.11 | 1.21.11 | 1.21.11 | 21 |
-| 26.1.2 | 26.1.2 | 26.1.2 | 25 |
-| 26.2 | 26.2.x | 26.2.x | 25 |
-| 26.3 | 26.3.x | 26.3.x | 25 |
+| Jar built for | Fabric runs on | NeoForge runs on | NeoForge build (minimum) | Java |
+|---|---|---|---|---|
+| 1.21.1 | 1.21 – 1.21.1 | 1.21.1 | 21.1.200 | 21 |
+| 1.21.4 | 1.21.4 | 1.21.4 | 21.4.121 | 21 |
+| 1.21.5 | 1.21.5 | 1.21.5 | 21.5.74 | 21 |
+| 1.21.8 | 1.21.7 – 1.21.8 | 1.21.8 | 21.8.9 | 21 |
+| 1.21.10 | 1.21.9 – 1.21.10 | 1.21.10 | 21.10.63 | 21 |
+| 1.21.11 | 1.21.11 | 1.21.11 | 21.11.42 | 21 |
+| 26.1.2 | 26.1.2 | 26.1.2 | 26.1.2.71 | 25 |
+| 26.2 | 26.2.x | 26.2.x | 26.2.0.57 | 25 |
+| 26.3 | 26.3.x | 26.3.x | 26.3.0.76 | 25 |
 
 The Fabric jars need [Fabric API](https://modrinth.com/mod/fabric-api).
 

@@ -21,7 +21,7 @@ deps.fabric_api = "0.116.18+1.21.1"
 [neoforge."1.21.1"]
 mod.mc_compat = "[1.21.1]"
 deps.neo_loader = "21.1.267"
-deps.neo_compat = "[21.1.267,)"
+deps.neo_compat = "[21.1.200,)"
 
 [fabric."1.21.4"]
 mod.mc_compat = "1.21.4"
@@ -30,7 +30,7 @@ deps.fabric_api = "0.119.4+1.21.4"
 [neoforge."1.21.4"]
 mod.mc_compat = "[1.21.4]"
 deps.neo_loader = "21.4.161"
-deps.neo_compat = "[21.4.161,)"
+deps.neo_compat = "[21.4.121,)"
 
 [fabric."1.21.5"]
 mod.mc_compat = "1.21.5"
@@ -39,7 +39,7 @@ deps.fabric_api = "0.128.2+1.21.5"
 [neoforge."1.21.5"]
 mod.mc_compat = "[1.21.5]"
 deps.neo_loader = "21.5.101"
-deps.neo_compat = "[21.5.101,)"
+deps.neo_compat = "[21.5.74,)"
 
 [fabric."1.21.8"]
 mod.mc_releases = ["1.21.7", "1.21.8"]
@@ -49,7 +49,7 @@ deps.fabric_api = "0.136.1+1.21.8"
 [neoforge."1.21.8"]
 mod.mc_compat = "[1.21.8]"
 deps.neo_loader = "21.8.57"
-deps.neo_compat = "[21.8.57,)"
+deps.neo_compat = "[21.8.9,)"
 
 [fabric."1.21.10"]
 mod.mc_releases = ["1.21.9", "1.21.10"]
@@ -59,7 +59,7 @@ deps.fabric_api = "0.138.4+1.21.10"
 [neoforge."1.21.10"]
 mod.mc_compat = "[1.21.10]"
 deps.neo_loader = "21.10.64"
-deps.neo_compat = "[21.10.64,)"
+deps.neo_compat = "[21.10.63,)"
 
 [fabric."1.21.11"]
 mod.mc_compat = "1.21.11"
@@ -68,7 +68,7 @@ deps.fabric_api = "0.141.6+1.21.11"
 [neoforge."1.21.11"]
 mod.mc_compat = "[1.21.11]"
 deps.neo_loader = "21.11.48"
-deps.neo_compat = "[21.11.48,)"
+deps.neo_compat = "[21.11.42,)"
 
 [fabric."26.1.2"]
 mod.mc_compat = "26.1.2"
@@ -77,7 +77,7 @@ deps.fabric_api = "0.155.3+26.1.2"
 [neoforge."26.1.2"]
 mod.mc_compat = "[26.1.2]"
 deps.neo_loader = "26.1.2.130"
-deps.neo_compat = "[26.1.2.130,)"
+deps.neo_compat = "[26.1.2.71,)"
 
 [fabric."26.2"]
 mod.mc_compat = "~26.2"
@@ -86,7 +86,7 @@ deps.fabric_api = "0.161.0+26.2"
 [neoforge."26.2"]
 mod.mc_compat = "[26.2,26.3)"
 deps.neo_loader = "26.2.0.95"
-deps.neo_compat = "[26.2.0.95,)"
+deps.neo_compat = "[26.2.0.57,)"
 
 [fabric."26.3"]
 mod.mc_compat = "~26.3"
@@ -95,4 +95,4 @@ deps.fabric_api = "0.167.0+26.3"
 [neoforge."26.3"]
 mod.mc_compat = "[26.3,26.4)"
 deps.neo_loader = "26.3.0.118"
-deps.neo_compat = "[26.3.0.118,)"
+deps.neo_compat = "[26.3.0.76,)"

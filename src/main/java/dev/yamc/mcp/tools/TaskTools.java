@@ -1,0 +1,93 @@
+package dev.yamc.mcp.tools;
+
+import com.google.gson.JsonObject;
+import dev.yamc.mcp.client.Ticker;
+import dev.yamc.mcp.mcp.Args;
+import dev.yamc.mcp.mcp.Schema;
+import dev.yamc.mcp.mcp.Tool;
+import dev.yamc.mcp.mcp.ToolException;
+import dev.yamc.mcp.mcp.ToolRegistry;
+import dev.yamc.mcp.mcp.ToolResult;
+import dev.yamc.mcp.recipe.RecipeView;
+import dev.yamc.mcp.tasks.Guard;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+
+/** Whole tasks, done and checked over many ticks. Each is watched by a {@link Guard}. */
+final class TaskTools {
+    private TaskTools() {}
+
+    private static final String STOPS = " Stops if the player takes damage, a screen opens or closes, the game pauses or time runs out (stopped says why). "
+            + "confirmed is checked after the server had time to answer. Off on multiplayer servers unless the player allows it (tools.tasksOnMultiplayer).";
+
+    /** A task's timeout_seconds argument. */
+    private record Timeout(int defaultSeconds, int maxSeconds) {
+        Schema addTo(Schema s) {
+            return s.integer("timeout_seconds", "Default " + defaultSeconds + ", max " + maxSeconds + ".");
+        }
+
+        ToolResult run(Args a, Start task) throws Exception {
+            int seconds = a.integer("timeout_seconds", defaultSeconds, 1, maxSeconds);
+            // The guard's own limit comes first, so that the task can clean up and report.
+            return ToolResult.json(Ticker.run(() -> task.start(new Guard(seconds)), (seconds + 20) * 1000L));
+        }
+    }
+
+    private interface Start {
+        Ticker.Job<JsonObject> start(Guard guard);
+    }
+
+    private static final Timeout TRANSFER = new Timeout(30, 120), CRAFT = new Timeout(60, 300), WALK = new Timeout(60, 300);
+
+    static void register(ToolRegistry r) {
+        r.add(Gates.action(Tool.destructive("transfer_items")).title("Transfer items")
+                .desc("Moves a number of an item between the open container and the player's inventory, then checks the result: moved is how many "
+                        + "arrived (a machine may use them at once: see taken_from_source). Items go to any slot that accepts them; use "
+                        + "container_click for a certain slot." + STOPS)
+                .schema(TRANSFER.addTo(Schema.of().reqStr("item", "Item id.")
+                        .reqInt("count", "How many (1 to 10000).")
+                        .enumStr("to", "Where to.", true, Args.choices(TransferTask.To.class).toArray(String[]::new))))
+                .anyThread()
+                .handler(a -> {
+                    Item item = Ctx.item(a.reqStr("item"));
+                    int count = a.reqInt("count");
+                    if (count < 1 || count > 10_000) throw new ToolException("count must be 1 to 10000.");
+                    a.reqStr("to");
+                    TransferTask.To to = a.choice("to", TransferTask.To.CONTAINER);
+                    return TRANSFER.run(a, guard -> new TransferTask(guard, item, count, to));
+                }));
+
+        r.add(Gates.action(Tool.destructive("craft")).title("Craft")
+                .desc("Crafts one recipe in the open crafting table, or in the inventory's 2x2 grid when no screen is open, with items from the "
+                        + "inventory, and checks each craft. The grid must be empty. Only takes the result if it is the expected item; what is left over goes "
+                        + "back to the inventory. For ingredients that have to be made first, craft the steps of craft_plan in order." + STOPS)
+                .schema(CRAFT.addTo(Schema.of().reqStr("recipe", "Recipe id (type minecraft:crafting), e.g. minecraft:chest; find it with recipes_search or craft_plan.")
+                        .integer("crafts", "How many times to craft it (default 1, max 64). Each makes as many as the recipe's result says.")
+                        .recipeSource()))
+                .anyThread()
+                .handler(a -> {
+                    ResourceLocation id = a.reqId("recipe");
+                    RecipeView recipe = RecipeSource.from(a).byId(id).orElseThrow(() -> new ToolException("No recipe '" + id + "'. Use recipes_search."));
+                    if (!recipe.type().equals("minecraft:crafting")) throw new ToolException("Only crafting recipes can be crafted, and this is " + recipe.type() + ".");
+                    recipe.blocker().ifPresent(why -> {
+                        throw new ToolException("This recipe cannot be crafted automatically: " + why + ".");
+                    });
+                    return CRAFT.run(a, guard -> new CraftTask(guard, recipe, a.integer("crafts", 1, 1, 64)));
+                }));
+
+        r.add(Gates.action(Tool.destructive("go_to")).title("Go to")
+                .desc("Walks to a position and checks that the player got there. Only walks, jumps up one block, drops up to 3 and opens doors and gates "
+                        + "by hand: no digging, placing, swimming, climbing or jumping across gaps. Avoids water, lava, fire and other dangerous blocks, pressure plates, "
+                        + "tripwires and portals, but not mobs. Needs loaded chunks and a place to stand; for far places, go in parts. Doors stay open. Also "
+                        + "stops when the player looks around or presses a movement, attack or use key." + STOPS)
+                .schema(WALK.addTo(Schema.of().reqInt("x", "X.").reqInt("y", "Y of the feet.").reqInt("z", "Z.")
+                        .integer("range", "How close is close enough, in blocks (default 0, max 10), e.g. 2 to reach a chest.")))
+                .anyThread()
+                .handler(a -> {
+                    BlockPos to = Ctx.reqPos(a);
+                    int range = a.integer("range", 0, 0, 10);
+                    return WALK.run(a, guard -> new WalkTask(guard, to, range));
+                }));
+    }
+}

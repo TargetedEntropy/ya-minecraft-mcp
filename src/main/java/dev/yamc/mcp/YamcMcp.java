@@ -57,7 +57,7 @@ public final class YamcMcp {
         try {
             token = Settings.REQUIRE_TOKEN.get() ? loadOrCreateToken() : null;
             ToolRegistry registry = Tools.createRegistry();
-            McpProtocol protocol = new McpProtocol(registry, Tools.INSTRUCTIONS);
+            McpProtocol protocol = new McpProtocol(registry, Tools::instructions);
             server = new McpHttpServer(protocol, Settings.BIND_ADDRESS.get(), Settings.PORT.get(), token);
             server.start();
             LOGGER.info("YAMC MCP server listening on {} with {} tools", server.url(), registry.all().size());

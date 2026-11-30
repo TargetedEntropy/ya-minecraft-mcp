@@ -33,7 +33,10 @@ neoForge {
         register("testClient") {
             client()
             gameDirectory = rootProject.file("run-test/$node")
-            systemProperty("yamcmcp.devAutoWorld", "mcptest")
+            // The smoke test gives the name of a new world, which is flat and peaceful.
+            val smokeWorld = providers.gradleProperty("smokeWorld").orNull
+            systemProperty("yamcmcp.devAutoWorld", smokeWorld ?: "mcptest")
+            if (smokeWorld != null) systemProperty("yamcmcp.devFlatWorld", "true")
             programArguments.addAll("--width", "854", "--height", "480")
         }
     }

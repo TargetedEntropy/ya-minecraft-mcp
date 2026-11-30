@@ -54,6 +54,9 @@ public final class ClientThread {
         } catch (TimeoutException e) {
             f.cancel(false);
             throw new ToolException("Timed out after " + timeoutMs + "ms waiting for the " + what + " (game frozen or loading?)");
+        } catch (InterruptedException e) { // the client cancelled the call
+            f.cancel(false);
+            throw e;
         } catch (ExecutionException e) {
             Throwable c = e.getCause();
             if (c instanceof Exception ex) throw ex;

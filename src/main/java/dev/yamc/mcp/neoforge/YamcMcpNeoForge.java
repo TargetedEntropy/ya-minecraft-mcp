@@ -33,6 +33,9 @@ public final class YamcMcpNeoForge {
                 e instanceof ClientChatReceivedEvent.System, e instanceof ClientChatReceivedEvent.System s && s.isOverlay()));
         bus.addListener(ScreenEvent.Opening.class, e -> ClientEvents.screenOpening(e.getNewScreen()));
         bus.addListener(ScreenEvent.Closing.class, e -> ClientEvents.screenClosing(e.getScreen()));
+        bus.addListener(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock.class, e -> {
+            if (e.getLevel().isClientSide()) ClientEvents.blockUsed(e.getPos()); // singleplayer also posts it on the server thread
+        });
         bus.addListener(ClientPlayerNetworkEvent.LoggingIn.class, e -> ClientEvents.loggingIn());
         bus.addListener(ClientPlayerNetworkEvent.LoggingOut.class, e -> ClientEvents.loggingOut());
         bus.addListener(net.neoforged.neoforge.client.event.ViewportEvent.ComputeCameraAngles.class, e -> {

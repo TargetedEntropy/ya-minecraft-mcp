@@ -1,5 +1,9 @@
 package dev.yamc.mcp.util;
 
+import java.util.stream.Collectors;
+import java.util.Set;
+import net.minecraft.world.item.Item;
+import net.minecraft.core.Holder;
 import dev.yamc.mcp.util.Mc;
 import dev.yamc.mcp.YamcMcp;
 import com.mojang.serialization.Codec;
@@ -64,6 +68,11 @@ public final class Regs {
     }
 
     @Nullable
+    /** The items named by an item id or #tag, or a ToolException. */
+    public static Set<Item> items(String spec) {
+        return holderSet(BuiltInRegistries.ITEM, spec).stream().map(Holder::value).collect(Collectors.toSet());
+    }
+
     public static RegistryAccess serverAccess() {
         MinecraftServer s = IntegratedServer.get();
         if (s == null) return null;

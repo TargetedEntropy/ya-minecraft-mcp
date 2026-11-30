@@ -164,7 +164,7 @@ public final class McpHttpServer {
                 lastClient = (ci.has("name") ? ci.get("name").getAsString() : "?") + (ci.has("version") ? " " + ci.get("version").getAsString() : "");
             }
         }
-        return protocol.handle(msg);
+        return protocol.handle(msg, ex.getRequestHeaders().getFirst("Mcp-Session-Id"));
     }
 
     private void sendJson(HttpExchange ex, JsonElement el, String session) throws IOException {

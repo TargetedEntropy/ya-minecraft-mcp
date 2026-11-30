@@ -2,8 +2,11 @@ package dev.yamc.mcp.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.yamc.mcp.YamcMcp;
+import dev.yamc.mcp.memory.ContainerTracker;
+import dev.yamc.mcp.memory.WorldMemory;
 import net.minecraft.client.Camera;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,11 +24,13 @@ public final class ClientEvents {
 
     /** The game finished loading (client thread). */
     public static void setup() {
+        dev.yamc.mcp.debug.SoundLog.start();
         YamcMcp.startServer();
     }
 
     public static void shutdown() {
-        YamcMcp.stopServer();
+        YamcMcp.stopServer(); // first, so that no tool changes anything after the last save
+        WorldMemory.close();
     }
 
     /** End of every client tick. */
@@ -44,11 +49,18 @@ public final class ClientEvents {
 
     public static void screenOpening(Screen screen) {
         WATCHER.screenOpening(screen);
+        ContainerTracker.screenOpening(screen);
         if (DEV_AUTO_WORLD != null) DEV_AUTO_WORLD.screenOpening(screen);
     }
 
     public static void screenClosing(Screen screen) {
         WATCHER.screenClosing(screen);
+        ContainerTracker.screenClosing(screen);
+    }
+
+    /** The player is using (right-clicking) a block, by hand or through a tool. */
+    public static void blockUsed(BlockPos pos) {
+        ContainerTracker.blockUsed(pos);
     }
 
     public static void loggingIn() {
@@ -59,6 +71,7 @@ public final class ClientEvents {
 
     public static void loggingOut() {
         WATCHER.loggingOut();
+        ContainerTracker.loggingOut();
     }
 
     /** World rendering after block entities, in camera-relative world space. */

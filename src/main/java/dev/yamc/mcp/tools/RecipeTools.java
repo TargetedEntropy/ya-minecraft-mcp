@@ -3,8 +3,6 @@ package dev.yamc.mcp.tools;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.json.RecipeJson;
-import dev.yamc.mcp.recipe.Ing;
-import dev.yamc.mcp.recipe.RecipeView;
 import dev.yamc.mcp.json.Stacks;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.Schema;
@@ -12,22 +10,24 @@ import dev.yamc.mcp.mcp.Tool;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
+import dev.yamc.mcp.planning.ItemLedger;
+import dev.yamc.mcp.planning.Need;
+import dev.yamc.mcp.recipe.Blocker;
+import dev.yamc.mcp.recipe.RecipeView;
+import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.IdFilter;
 import dev.yamc.mcp.util.Inventories;
+import dev.yamc.mcp.util.Json;
 import dev.yamc.mcp.util.Paging;
 import dev.yamc.mcp.util.Regs;
-import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.Holder;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
@@ -36,12 +36,10 @@ import java.util.stream.Collectors;
 final class RecipeTools {
     private RecipeTools() {}
 
-    static final String SOURCE_DESC = "auto (default: integrated server in singleplayer for full tag info, else the recipes the server synced to this client), client, or server.";
-
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("recipe_types").title("Recipe types")
+        r.add(Tool.reading("recipe_types").title("Recipe types").anyThread()
                 .desc("All recipe types with recipe counts (vanilla and modded machines, e.g. create:mixing, mekanism:crushing).")
-                .schema(Schema.of().idFilters().source(SOURCE_DESC))
+                .schema(Schema.of().idFilters().recipeSource())
                 .handler(a -> {
                     RecipeSource s = RecipeSource.from(a);
                     IdFilter f = IdFilter.from(a);
@@ -64,23 +62,23 @@ final class RecipeTools {
                     return ToolResult.json(o);
                 }));
 
-        r.add(Tool.reading("recipes_search").title("Search recipes")
-                .desc("Search all recipes (vanilla and modded) by type, output item/tag, input item/tag ('what uses X'), recipe-id namespace, or query (matches recipe id and output name). Paged; each result has result stack and ingredients.")
+        r.add(Tool.reading("recipes_search").title("Search recipes").anyThread()
+                .desc("Search all recipes (vanilla and modded) by type, output item/tag, input item/tag ('what uses X'), recipe-id namespace, or query (matches recipe id and output name). Paged; each result has its ingredients and result, plus outputs when there are several, or fluids or chances. possibly_incomplete lists why a recipe may take or make more than is shown (never read empty ingredients as needing nothing): see include_raw. possibly_missed counts recipes the output, input or query filter could not fully check.")
                 .schema(Schema.of()
                         .str("type", "Recipe type id, e.g. minecraft:crafting, minecraft:smelting, create:mixing.")
                         .str("output", "Item id or #tag the recipe produces.")
                         .str("input", "Item id or #tag the recipe consumes.")
                         .idFilters()
                         .bool("include_raw", "Include the full codec-encoded recipe JSON (default false).")
-                        .source(SOURCE_DESC)
+                        .recipeSource()
                         .paging(25))
                 .handler(a -> ToolResult.json(search(a))));
 
-        r.add(Tool.reading("recipe_get").title("Get recipe")
+        r.add(Tool.reading("recipe_get").title("Get recipe").anyThread()
                 .desc("Full details of one recipe by id: type, serializer, result, ingredients (with tags when known), shaped pattern, cooking time/xp, plus the raw codec-encoded JSON which covers modded recipe fields.")
                 .schema(Schema.of().reqStr("id", "Recipe id, e.g. minecraft:iron_pickaxe.")
                         .bool("include_raw", "Include the raw codec JSON (default true).")
-                        .source(SOURCE_DESC))
+                        .recipeSource())
                 .handler(a -> {
                     RecipeSource s = RecipeSource.from(a);
                     ResourceLocation id = a.reqId("id");
@@ -90,108 +88,105 @@ final class RecipeTools {
                     return ToolResult.json(o);
                 }));
 
-        r.add(Tool.reading("craft_plan").title("Crafting plan")
+        r.add(Tool.reading("craft_plan").title("Crafting plan").anyThread()
                 .desc("Recursive crafting plan for an item: chooses recipes, expands intermediate ingredients, subtracts what the player already has, and returns ordered craft steps, raw materials needed and what is missing. Reversible recipes (storage blocks, nuggets, compression/decompression tiers) are not used for intermediate steps unless the inventory already holds their input, so items like logs and ingots are treated as raw materials.")
                 .schema(Schema.of().reqStr("item", "Item id to craft.")
                         .integer("count", "How many (default 1).")
-                        .strArray("recipe_types", "Recipe types allowed for intermediate steps (default [minecraft:crafting]). Add minecraft:smelting etc. to include furnaces, or modded types.")
+                        .strArray("recipe_types", "Recipe types allowed for intermediate steps (default [minecraft:crafting]). Add minecraft:smelting etc. to include furnaces, or modded types. Recipes that need fluids, or are special or modded and not fully read, are skipped, with the reason; only guaranteed outputs count.")
                         .bool("use_inventory", "Subtract items already in the player inventory (default true).")
                         .integer("max_depth", "Max recursion depth (default 8).")
                         .strArray("exclude_namespaces", "Ignore recipes whose id is in these namespaces, e.g. [\"allthecompressed\"].")
                         .strArray("raw_materials", "Items or #tags to always treat as raw (never expanded), e.g. [\"#c:ingots\"].")
-                        .source(SOURCE_DESC))
+                        .recipeSource())
                 .handler(a -> ToolResult.json(CraftPlanner.plan(a, RecipeSource.from(a)))));
 
-        r.add(Tool.reading("craftable_now").title("Craftable now")
+        r.add(Tool.reading("craftable_now").title("Craftable now").anyThread()
                 .desc("Recipes the player can craft right now from their inventory (ingredient counts only; reports whether a crafting table is needed).")
                 .schema(Schema.of().str("type", "Recipe type (default minecraft:crafting).")
                         .idFilters()
-                        .source(SOURCE_DESC)
+                        .recipeSource()
                         .paging(50))
                 .handler(a -> ToolResult.json(craftableNow(a))));
     }
 
     // ------------------------------------------------------------------ search
 
-    /** Items named by an item id or #tag (validated). */
-    static Set<Item> items(String spec) {
-        return Regs.holderSet(BuiltInRegistries.ITEM, spec).stream().map(Holder::value).collect(Collectors.toSet());
-    }
-
     /** Matches recipes with an ingredient option among the given items. Built once per search: big packs have 100k+ recipes. */
     static Predicate<RecipeView> consumesAny(Set<Item> items) {
         return r -> {
-            for (Ing ing : r.inputs())
-                for (Item i : ing.options()) if (items.contains(i)) return true;
+            for (RecipeView.ItemInput in : r.itemInputs())
+                for (Item i : in.items().options()) if (items.contains(i)) return true;
             return false;
         };
     }
 
-    static JsonObject search(Args a) {
+    static JsonObject search(Args a) throws Exception {
         RecipeSource s = RecipeSource.from(a);
         String type = a.has("type") ? Args.parseId(a.str("type", "")).toString() : null;
-        Set<Item> out = a.has("output") ? items(a.reqStr("output")) : null;
-        Predicate<RecipeView> input = a.has("input") ? consumesAny(items(a.reqStr("input"))) : null;
+        Set<Item> out = a.has("output") ? Regs.items(a.reqStr("output")) : null;
+        Predicate<RecipeView> input = a.has("input") ? consumesAny(Regs.items(a.reqStr("input"))) : null;
         IdFilter f = IdFilter.from(a);
         boolean raw = a.bool("include_raw", false);
         List<RecipeView> list = new ArrayList<>();
+        Map<String, Integer> missed = new TreeMap<>();
         for (RecipeView r : s.recipes()) {
-            if (type != null && !type.equals(r.type())) continue;
-            ItemStack res = r.result();
-            if (out != null && (res.isEmpty() || !out.contains(res.getItem()))) continue;
-            if (input != null && !input.test(r)) continue;
-            if (!f.test(r.id(), () -> res.isEmpty() ? null : res.getHoverName().getString())) continue;
-            list.add(r);
+            if (type != null && !type.equals(r.type()) || !f.testId(r.id())) continue;
+            if ((out == null || makesAny(r, out)) && (input == null || input.test(r)) && f.test(r.id(), () -> outputNames(r))) list.add(r);
+            else if (!r.gaps().isEmpty()) missed.merge(r.type(), 1, Integer::sum);
         }
         list.sort(Comparator.comparing(RecipeView::id));
         JsonObject o = Paging.page(list, a, r -> RecipeJson.recipe(r, s.regs(), raw), 25);
+        if (!missed.isEmpty()) o.add("possibly_missed", possiblyMissed(missed));
         o.addProperty("source", s.source());
+        return o;
+    }
+
+    private static boolean makesAny(RecipeView r, Set<Item> items) {
+        return r.itemOutputs().stream().anyMatch(o -> items.contains(o.item().getItem()));
+    }
+
+    private static String outputNames(RecipeView r) {
+        return r.itemOutputs().stream().map(o -> o.item().getHoverName().getString()).collect(Collectors.joining("\n"));
+    }
+
+    private static final int MAX_MISSED_TYPES = 20;
+
+    private static JsonObject possiblyMissed(Map<String, Integer> byType) {
+        JsonObject types = new JsonObject();
+        byType.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(MAX_MISSED_TYPES)
+                .forEach(e -> types.addProperty(e.getKey(), e.getValue()));
+        JsonObject o = new JsonObject();
+        o.addProperty("count", byType.values().stream().mapToInt(Integer::intValue).sum());
+        o.add("types", types);
+        if (byType.size() > MAX_MISSED_TYPES) o.addProperty("type_count", byType.size());
+        o.addProperty("note", "These recipes did not match, but may not be fully read, so they could still take or make what you searched for. "
+                + "To check them, search by type with include_raw=true and without output, input and query.");
         return o;
     }
 
     // ------------------------------------------------------------------ craftable now
 
-    /** Greedy check whether the ingredients can be taken from inv (mutates inv on success). */
-    static boolean take(List<Ing> ings, Map<Item, Integer> inv) {
-        Map<Item, Integer> copy = new HashMap<>(inv);
-        List<Ing> sorted = new ArrayList<>(ings);
-        sorted.sort(Comparator.comparingInt(i -> i.options().size()));
-        for (Ing ing : sorted) {
-            Item pick = null;
-            for (var e : copy.entrySet()) {
-                if (e.getValue() > 0 && ing.accepts(e.getKey())) {
-                    pick = e.getKey();
-                    break;
-                }
-            }
-            if (pick == null) return false;
-            copy.merge(pick, -1, Integer::sum);
-        }
-        inv.clear();
-        inv.putAll(copy);
-        return true;
-    }
-
-    static JsonObject craftableNow(Args a) {
+    static JsonObject craftableNow(Args a) throws Exception {
         RecipeSource s = RecipeSource.from(a);
-        LocalPlayer p = Ctx.player();
         String type = Args.parseId(a.str("type", "minecraft:crafting")).toString();
         IdFilter f = IdFilter.from(a);
-        Map<Item, Integer> inv = Inventories.counts(p.getInventory(), false);
+        Map<Item, Integer> inv = ClientThread.call(() -> Inventories.counts(Ctx.player().getInventory(), false));
+        Map<String, Integer> skipped = new TreeMap<>();
         record Craftable(RecipeView r, int times, boolean table) {}
         List<Craftable> out = new ArrayList<>();
         for (RecipeView r : s.recipes()) {
-            if (!type.equals(r.type()) || r.special()) continue;
-            ItemStack res = r.result();
-            if (res.isEmpty()) continue;
-            if (!f.test(r.id(), () -> res.getHoverName().getString())) continue;
-            List<Ing> ings = r.inputs();
-            if (ings.isEmpty()) continue;
-            Map<Item, Integer> work = new HashMap<>(inv);
+            if (!type.equals(r.type()) || !f.test(r.id(), () -> outputNames(r))) continue;
+            Optional<Blocker> blocker = r.blocker();
+            if (blocker.isPresent()) {
+                skipped.merge(blocker.get().toString(), 1, Integer::sum);
+                continue;
+            }
+            List<Need<Item>> needs = r.needs();
+            ItemLedger<Item> items = new ItemLedger<>(inv);
             int times = 0;
-            while (times < 64 && take(ings, work)) times++;
+            while (times < 64 && items.takeAll(needs, 1)) times++;
             if (times == 0) continue;
-            boolean table = r.shaped() ? (r.width() > 2 || r.height() > 2) : ings.size() > 4;
+            boolean table = r.shaped() ? (r.width() > 2 || r.height() > 2) : needs.size() > 4;
             out.add(new Craftable(r, times, table));
         }
         out.sort(Comparator.comparing(c -> c.r.id()));
@@ -201,8 +196,15 @@ final class RecipeTools {
             j.add("result", Stacks.json(c.r.result(), false, s.regs()));
             j.addProperty("max_crafts", c.times);
             j.addProperty("needs_crafting_table", c.table);
+            if (!c.r.requirements().isEmpty()) j.add("requirements", c.r.requirements());
+            if (!c.r.gaps().isEmpty()) j.add("possibly_incomplete", Json.strings(c.r.gaps()));
             return j;
         }, 50);
+        if (!skipped.isEmpty()) {
+            JsonObject reasons = new JsonObject();
+            skipped.forEach(reasons::addProperty);
+            o.add("skipped_recipes", reasons);
+        }
         o.addProperty("source", s.source());
         return o;
     }

@@ -133,7 +133,6 @@ final class ScreenshotTools {
     }
 
     private static ToolResult screenshot(Args a) throws Exception {
-        a.rejectRemoved("screenshot no longer saves baselines. Use screenshot_save_baseline with name.", "save_baseline");
         String baseline = a.str("compare_baseline", null);
         int threshold = a.integer("diff_threshold", 16, 0, 255);
         return capture(Request.parse(a), (img, png, result, meta) -> {

@@ -6,35 +6,46 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.util.ClientThread;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 /** JSON-RPC 2.0 / MCP method dispatcher. Transport independent. */
 public final class McpProtocol {
     public static final List<String> SUPPORTED_VERSIONS = List.of("2025-06-18", "2025-03-26", "2024-11-05");
 
     private final ToolRegistry tools;
-    private final String instructions;
+    private final Supplier<String> instructions;
+    private final Calls calls = new Calls();
 
-    public McpProtocol(ToolRegistry tools, String instructions) {
+    /** @param instructions asked for each time a client connects */
+    public McpProtocol(ToolRegistry tools, Supplier<String> instructions) {
         this.tools = tools;
         this.instructions = instructions;
     }
 
-    /** Handles one JSON-RPC message. Returns null for notifications / responses (no reply). */
-    public JsonObject handle(JsonObject msg) {
+    /**
+     * Handles one JSON-RPC message. Returns null for notifications / responses (no reply).
+     *
+     * @param session the client's session id, or null if it sent none
+     */
+    public JsonObject handle(JsonObject msg, @Nullable String session) {
         JsonElement id = msg.get("id");
         boolean isRequest = msg.has("method") && id != null && !id.isJsonNull();
         if (!msg.has("method")) return null; // a response from the client; we never send requests, ignore
         String method = msg.get("method").getAsString();
         JsonObject params = msg.has("params") && msg.get("params").isJsonObject() ? msg.getAsJsonObject("params") : new JsonObject();
-        if (!isRequest) return null; // notifications/initialized, notifications/cancelled, ...
+        if (!isRequest) {
+            if (method.equals("notifications/cancelled")) calls.cancel(session, params.get("requestId"));
+            return null;
+        }
         try {
             JsonElement result = switch (method) {
                 case "initialize" -> initialize(params);
                 case "ping" -> new JsonObject();
                 case "tools/list" -> toolsList();
-                case "tools/call" -> toolsCall(params);
+                case "tools/call" -> calls.run(session, id, () -> toolsCall(params));
                 case "resources/list" -> emptyList("resources");
                 case "resources/templates/list" -> emptyList("resourceTemplates");
                 case "prompts/list" -> emptyList("prompts");
@@ -44,6 +55,8 @@ public final class McpProtocol {
             return success(id, result);
         } catch (RpcError e) {
             return error(id, e.code, e.getMessage());
+        } catch (InterruptedException e) { // the client ignores this reply, but the HTTP request needs one
+            return error(id, -32800, "Request cancelled");
         } catch (Exception e) {
             YamcMcp.LOGGER.error("MCP method {} failed", method, e);
             return error(id, -32603, "Internal error: " + e);
@@ -70,7 +83,7 @@ public final class McpProtocol {
         info.addProperty("title", "YAMC MCP (Minecraft client)");
         info.addProperty("version", YamcMcp.VERSION);
         r.add("serverInfo", info);
-        r.addProperty("instructions", instructions);
+        r.addProperty("instructions", instructions.get());
         return r;
     }
 
@@ -95,7 +108,7 @@ public final class McpProtocol {
         return r;
     }
 
-    private JsonObject toolsCall(JsonObject params) {
+    private JsonObject toolsCall(JsonObject params) throws InterruptedException {
         if (!params.has("name")) throw new RpcError(-32602, "Missing tool name");
         String name = params.get("name").getAsString();
         Tool tool = tools.get(name);
@@ -104,10 +117,13 @@ public final class McpProtocol {
         try {
             String gate = tool.gateReason();
             if (gate != null) return ToolResult.text(gate, true).toJson();
+            tool.checkArgumentNames(args.raw());
             ToolResult res = tool.thread() == Tool.Thread.CLIENT ? ClientThread.call(() -> tool.handler().call(args)) : tool.handler().call(args);
             return res.toJson();
         } catch (ToolException e) {
             return ToolResult.text(e.getMessage(), true).toJson();
+        } catch (InterruptedException e) {
+            throw e;
         } catch (Exception e) {
             YamcMcp.LOGGER.warn("Tool {} failed", name, e);
             return ToolResult.text("Tool '" + name + "' failed: " + e, true).toJson();

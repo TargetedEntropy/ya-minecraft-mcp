@@ -73,12 +73,18 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`).
 
-## Tools (71)
+## Tools (93)
 
 **Player:** `player_status`, `player_inventory`
 **World:** `world_info`, `look_target`, `block_at`, `blocks_at`, `scan_area`, `find_blocks`, `nearby_entities`, `entity_info`, `players_online`, `open_container`, `hud`
 **Registries & tags:** `registry_list`, `registry_entries`, `registry_entry`, `tags_list`, `tag_members`, `tags_of`
-**Recipes:** `recipe_types`, `recipes_search`, `recipe_get`, `craft_plan`, `craftable_now`
+**Recipes:** `recipe_types`, `recipes_search`, `recipe_get`, `craft_plan`, `craftable_now`, `recipe_conflicts`
+- Create's processing recipes and GregTech CEu Modern's machine recipes are read in full where possible: amounts, fluids,
+  chances, inputs that are not used up, heat and energy. Other modded recipes show what Minecraft's recipe API gives.
+- A recipe that may take or make more than is shown lists why in `possibly_incomplete`, and a search says how many such
+  recipes it may have missed. `craft_plan` skips recipes it cannot plan with, and says why.
+
+**Packs:** `resource_trace` (which mods or packs provide a file, and which one is used), `tag_trace` (who put each entry in a tag), `loot_simulate` (rolls a loot table many times to estimate drop rates)
 **Info:** `mods_list`, `item_tooltip`, `advancements`, `statistics`, `chat_history`, `events_since`, `wait_for_event`, `push_settings`, `export_data`
 **Singleplayer server data:** `loot_table`, `structure_info`, `locate_structure`, `locate_biome`
 **Screenshot:** `screenshot` shows the AI what the player sees. With a camera position (`x/y/z`, or `dx/dy/dz` from the player's
@@ -86,6 +92,8 @@ eyes) or direction (`look_at_x/y/z`, `look_at_entity`, `yaw/pitch`) it becomes a
 of the player, without moving the player or sending anything to the server. Up to 32 blocks from the player, loaded chunks
 only, and singleplayer/LAN host only unless enabled for multiplayer (see Config).
 **Fishing:** `fishing_status`, `fish` (casts, waits for a bite and reels in; bites and catches are also `fish_bite` / `fish_caught` events)
+**Building:** `region_save`, `region_compare`, `build_materials`, `spawn_check`. Regions keep block states only, not chest contents or entities, so they are not backups.
+**Memory** (for each world, kept between sessions): `waypoints`, `waypoint_set`, `waypoint_remove`, `find_item` (searches the containers you have opened, as last seen), `containers_forget`
 **Mod development** (for a mod you are building, running in the same client, e.g. `runClient`):
 - `logs`: the game log (every mod, INFO and above) with stack traces, filtered by level, logger and text. ERRORs are also `log_error` events.
 - `exceptions`: every distinct exception since startup, grouped by where it was thrown, with counts; plus crash reports.
@@ -109,10 +117,21 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
 - `screen_widgets` / `widget_click`: the open screen's widget tree (class, bounds, label, state, text fields) and clicking a
   widget or filling a text field by index.
 - `perf`: FPS, memory, server tick time (average and worst), loaded chunks, entities and ticking block entities by type and mod.
+- `profile`: samples the client and server threads and shows which code they are busy in, by mod where that is known.
+- `thread_dump`: what each thread is doing, and deadlocks. Works while the game is frozen.
+- `watch`: how the values of a block or entity change over ticks (state, NBT, and on the server stored items, fluids and energy).
+- `wait_until`: wait for a block state, an item count or a screen.
+- `sound_log`: the sounds played recently, with their positions.
 - `mixins`: loaded mixin configs, and the mixins applied to a given class (to find out why one did not apply).
 - `screenshot_save_baseline` and `screenshot` `compare_baseline`: render regression checks with a differing-pixel count and a diff image.
 
 **Actions:** `send_chat`, `run_command`, `look_at`, `select_slot`, `interact`, `mine_block`, `move`, `container_click`, `open_inventory`, `close_screen`, `highlight`, `clear_highlights`, `notify_player`
+- `interact`, `mine_block` and `widget_click` wait for the server, then return `input_sent` and `confirmed` separately.
+  `confirmed: false` means no change was seen, which is not always a failure.
+
+**Tasks** (actions done over many ticks, then checked): `transfer_items`, `craft`, `go_to`. They stop when you take damage, a
+screen opens or closes, the game pauses or time runs out. `go_to` also stops when you look around or press another
+movement, attack or use key. Off on multiplayer servers by default (see Config).
 
 List tools share the same filters (`namespace`, `query`, which matches the id or the display name, and `regex`) and paging (`page_size`, `cursor` → `next_cursor`).
 
@@ -124,6 +143,12 @@ NeoForge: `config/yamcmcp-client.toml`. Fabric: `config/yamcmcp.properties` (sam
 - `server.port` (25599), `server.bindAddress` (127.0.0.1), `server.requireToken` (true), `server.clientThreadTimeoutMs`
 - `tools.enableActions` (true): set false for a read-only mod. Action tools are then hidden.
 - `tools.enableIntegratedServerTools` (true), `tools.enableLocate` (true), `tools.eventBufferSize`, `tools.logBufferSize` (5000 log lines)
+- `tools.toolGroups` (empty = all): only offer these groups of tools: `player`, `actions`, `modpack`, `building`, `memory`,
+  `dev`. Fewer tools leave the AI more room. This is not a safety switch: use the `enable` settings for that. Reconnect
+  the client after changing it.
+- `tools.rememberContainers` (true): remember what is in the containers you open, for `find_item`. Turning it off keeps
+  what was saved before; `containers_forget` deletes it for the current world.
+- `tools.tasksOnMultiplayer` (false): allow `transfer_items`, `craft` and `go_to` on multiplayer servers. Many servers forbid automation.
 - `tools.freecamMaxDistance` (32): how far the screenshot camera may go from the player; 0 turns freecam off.
 - `tools.freecamOnMultiplayer` (false): allow freecam on multiplayer servers. Many servers count freecam as cheating, since it
   can see through walls.
@@ -135,6 +160,8 @@ NeoForge: `config/yamcmcp-client.toml`. Fabric: `config/yamcmcp.properties` (sam
 - Requires a bearer token.
 - Rejects browser requests from non-localhost `Origin`s, including `null` (DNS-rebinding protection).
 - `mod_config_set` refuses to change YAMC MCP's own settings, so it can't loosen these limits.
+- Waypoints and container contents are saved only on your computer, in `yamcmcp-memory` in the game folder. The file
+  includes the world's name and seed, or the server's address. Saved regions are in `yamcmcp-regions`.
 - With actions enabled, the AI can chat and run commands as you. On multiplayer servers that is visible to others and may break server rules.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
@@ -156,7 +183,8 @@ Gradle runs on JDK 25 (Stonecutter needs it); JDK 21 is also used as the toolcha
 - `./gradlew buildAll`: every jar, collected in `build/libs/<mod version>/`. One node: `./gradlew :26.3-neoforge:build`.
 - `./gradlew :<node>:runClient`, or `:<node>:runTestClient` for a client in `run-test/<node>/` that auto-creates and joins a
   singleplayer world named `mcptest`. Headless: `xvfb-run -a ./gradlew :<node>:runTestClient`.
-- `scripts/smoke-test.sh <node>`: launches that test client, makes 37 tool calls over MCP and reports pass/fail.
+- `scripts/smoke-test.sh <node>`: starts a test client in a new flat world, checks the tools over MCP, reports pass/fail
+  and deletes the world. Needs Python 3. Use `--only GROUP` to run some of the checks.
 - The source is kept in the `1.21.1-neoforge` state. Version-specific code is marked with Stonecutter comments
   (`//? if >=1.21.2 {` ... `//?} else {` ... `//?}`). To work on another version in the IDE, run
   `./gradlew "Set active project to 26.3-fabric"`, and `./gradlew "Reset active project"` before committing.

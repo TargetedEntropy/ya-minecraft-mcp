@@ -21,7 +21,7 @@ class FileSettingsTest {
         }
         // The keys released so far: existing files must keep working.
         assertEquals(java.util.Set.of("port", "bindAddress", "requireToken", "clientThreadTimeoutMs", "enableActions",
-                "enableIntegratedServerTools", "enableLocate", "freecamMaxDistance", "freecamOnMultiplayer", "eventBufferSize", "logBufferSize",
+                "enableIntegratedServerTools", "enableLocate", "toolGroups", "rememberContainers", "freecamMaxDistance", "freecamOnMultiplayer", "tasksOnMultiplayer", "eventBufferSize", "logBufferSize",
                 "push.enabled", "push.eventTypes"), written.stringPropertyNames());
         FileSettings read = FileSettings.load(file);
         for (Setting<?> s : Settings.ALL) assertEquals(s.def(), read.get(s), s.key());

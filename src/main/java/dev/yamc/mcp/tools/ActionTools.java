@@ -1,24 +1,22 @@
 package dev.yamc.mcp.tools;
 
-import dev.yamc.mcp.util.Inventories;
-import dev.yamc.mcp.util.Mc;
-import com.mojang.blaze3d.platform.InputConstants;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.client.EventLog;
 import dev.yamc.mcp.client.Markers;
 import dev.yamc.mcp.client.Ticker;
+import dev.yamc.mcp.json.Stacks;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.Schema;
 import dev.yamc.mcp.mcp.Tool;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
-import dev.yamc.mcp.json.Stacks;
+import dev.yamc.mcp.util.Inventories;
 import dev.yamc.mcp.util.Json;
+import dev.yamc.mcp.util.Mc;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
@@ -29,12 +27,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.EntityHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
@@ -112,16 +106,17 @@ final class ActionTools {
                 }));
 
         r.add(Gates.action(Tool.destructive("interact")).title("Interact")
-                .desc("Perform a single interaction like a mouse click. action: use_item (right-click air), use_on_block (right-click a block: x,y,z + face, or the crosshair block), attack (left-click entity by entity_id or crosshair entity), interact_entity (right-click entity), drop (drop one of held item), drop_stack, swap_hands, respawn (when dead). Server enforces reach.")
+                .desc("Perform a single interaction like a mouse click. action: use_item (right-click air), use_on_block (right-click a block: x,y,z + face, or the crosshair block), attack (left-click entity by entity_id or crosshair entity), interact_entity (right-click entity), drop (drop one of held item), drop_stack, swap_hands, respawn (when dead). Server enforces reach. Waits for the server, then returns input_sent, and confirmed with the changes seen (held items, the block and the one in front of it, the target, the screen). confirmed=false means no change was seen, not that it failed.")
                 .schema(Schema.of().enumStr("action", "What to do.", true, "use_item", "use_on_block", "attack", "interact_entity", "drop", "drop_stack", "swap_hands", "respawn")
                         .enumStr("hand", "main (default) or off.", false, "main", "off")
                         .integer("x", "Block X for use_on_block").integer("y", "Block Y").integer("z", "Block Z")
                         .enumStr("face", "Block face for use_on_block (default: face toward the player).", false, "up", "down", "north", "south", "east", "west")
                         .integer("entity_id", "Entity for attack / interact_entity (default: crosshair entity)."))
-                .handler(ActionTools::interact));
+                .anyThread()
+                .handler(a -> ToolResult.json(Ticker.run(() -> Interaction.start(a), 15_000))));
 
         r.add(Gates.action(Tool.destructive("mine_block")).title("Mine block")
-                .desc("Look at and mine (break) the block at x,y,z with the held tool, waiting until it breaks or the timeout. Must be within reach. In singleplayer the game must not be paused (disable pause-on-focus-loss with F3+P).")
+                .desc("Look at and mine (break) the block at x,y,z with the held tool, waiting until it breaks or the timeout, and then until the server had time to put it back. input_sent means mining started; confirmed means the block stayed broken. Must be within reach. In singleplayer the game must not be paused (disable pause-on-focus-loss with F3+P).")
                 .schema(Schema.of().reqInt("x", "X").reqInt("y", "Y").reqInt("z", "Z").integer("timeout_seconds", "Default 15, max 120."))
                 .anyThread()
                 .handler(ActionTools::mine));
@@ -264,75 +259,6 @@ final class ActionTools {
         };
     }
 
-    static Direction faceToward(LocalPlayer p, BlockPos pos) {
-        Vec3 d = p.getEyePosition().subtract(Vec3.atCenterOf(pos));
-        return Mc.nearestDirection(d.x, d.y, d.z);
-    }
-
-    static ToolResult interact(Args a) {
-        Minecraft mc = Ctx.mc();
-        LocalPlayer p = Ctx.player();
-        InteractionHand hand = "off".equals(a.str("hand", "main")) ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        String action = a.reqStr("action");
-        JsonObject o = new JsonObject();
-        o.addProperty("action", action);
-        switch (action) {
-            case "use_item" -> {
-                InteractionResult res = mc.gameMode.useItem(p, hand);
-                if (Mc.swings(res)) Mc.swing(p, hand);
-                o.addProperty("result", Mc.name(res));
-            }
-            case "use_on_block" -> {
-                BlockHitResult hit;
-                if (a.has("x")) {
-                    BlockPos pos = Ctx.reqPos(a);
-                    Direction face = a.has("face") ? Direction.byName(a.str("face", "up")) : faceToward(p, pos);
-                    if (face == null) throw new ToolException("Bad face");
-                    Vec3 loc = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
-                    hit = new BlockHitResult(loc, face, pos, false);
-                } else if (mc.hitResult instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK) {
-                    hit = bh;
-                } else throw new ToolException("No block given and the crosshair is not on a block.");
-                InteractionResult res = mc.gameMode.useItemOn(p, hand, hit);
-                if (Mc.swings(res)) Mc.swing(p, hand);
-                o.addProperty("result", Mc.name(res));
-                o.add("pos", Json.pos(hit.getBlockPos()));
-                o.addProperty("face", hit.getDirection().getName());
-            }
-            case "attack", "interact_entity" -> {
-                Entity target;
-                if (a.has("entity_id")) target = Ctx.entity(a.reqInt("entity_id"));
-                else if (mc.hitResult instanceof EntityHitResult eh) target = eh.getEntity();
-                else throw new ToolException("No entity_id given and the crosshair is not on an entity.");
-                if (action.equals("attack")) {
-                    mc.gameMode.attack(p, target);
-                    Mc.swing(p, InteractionHand.MAIN_HAND);
-                } else {
-                    InteractionResult res = Mc.interact(mc, p, target, hand);
-                    if (Mc.swings(res)) Mc.swing(p, hand);
-                    o.addProperty("result", Mc.name(res));
-                }
-                o.addProperty("target", target.getName().getString());
-                o.addProperty("distance", Json.round(target.distanceTo(p)));
-            }
-            case "drop" -> {
-                if (Mc.dropSelected(mc, p, false)) Mc.swing(p, InteractionHand.MAIN_HAND);
-            }
-            case "drop_stack" -> {
-                if (Mc.dropSelected(mc, p, true)) Mc.swing(p, InteractionHand.MAIN_HAND);
-            }
-            case "swap_hands" -> KeyMapping.click(InputConstants.getKey(mc.options.keySwapOffhand.saveString()));
-            case "respawn" -> {
-                if (!p.isDeadOrDying()) throw new ToolException("Player is not dead.");
-                p.respawn();
-                Mc.setScreen(mc, null);
-            }
-            default -> throw new ToolException("Unknown action " + action);
-        }
-        o.addProperty("seq", EventLog.latest());
-        return ToolResult.json(o);
-    }
-
     static ToolResult mine(Args a) throws Exception {
         BlockPos pos = Ctx.reqPos(a);
         int timeout = a.integer("timeout_seconds", 15, 1, 120);
@@ -345,19 +271,30 @@ final class ActionTools {
             if (dist > p.blockInteractionRange() + 0.5) throw new ToolException("Block is out of reach (" + Json.round(dist) + " > " + p.blockInteractionRange() + ").");
             String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
             p.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos));
-            Direction face = faceToward(p, pos);
+            Direction face = Interaction.faceToward(p, pos);
             Minecraft mc = Ctx.mc();
             mc.gameMode.startDestroyBlock(pos, face);
             long deadline = System.currentTimeMillis() + timeout * 1000L;
             return new Ticker.Job<JsonObject>() {
                 int ticks;
+                int settle = -1; // ticks left to see whether the server puts the block back; -1 while mining
 
                 @Override
                 public JsonObject step() {
-                    ticks++;
                     LocalPlayer pl = mc.player;
                     if (pl == null || mc.level == null) return mineResult(false, "left world", blockId, ticks);
-                    if (mc.level.getBlockState(pos).isAir()) return mineResult(true, "broken", blockId, ticks);
+                    var now = mc.level.getBlockState(pos);
+                    if (settle >= 0) {
+                        if (now.is(state.getBlock())) return mineResult(false, "the server put the block back (protected area, or out of reach?)", blockId, ticks);
+                        return settle-- > 0 ? null : mineResult(true, "broken", blockId, ticks);
+                    }
+                    ticks++;
+                    // Not always air: water flows in, and ice turns into it.
+                    if (!now.is(state.getBlock())) {
+                        mc.gameMode.stopDestroyBlock();
+                        settle = Effects.settleTicks();
+                        return null;
+                    }
                     if (System.currentTimeMillis() > deadline) return mineResult(false, "timeout (wrong tool or unbreakable?)", blockId, ticks);
                     pl.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos));
                     mc.gameMode.continueDestroyBlock(pos, face);
@@ -370,12 +307,14 @@ final class ActionTools {
                     if (mc.gameMode != null) mc.gameMode.stopDestroyBlock();
                 }
             };
-        }, (timeout + 5) * 1000L));
+        }, (timeout + 10) * 1000L));
     }
 
     private static JsonObject mineResult(boolean ok, String msg, String block, int ticks) {
         JsonObject o = new JsonObject();
         o.addProperty("success", ok);
+        o.addProperty("input_sent", true);
+        o.addProperty("confirmed", ok);
         o.addProperty("message", msg);
         o.addProperty("block", block);
         o.addProperty("ticks", ticks);

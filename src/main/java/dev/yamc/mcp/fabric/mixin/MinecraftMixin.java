@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 // Screen open/close events for Fabric (NeoForge has ScreenEvent.Opening/Closing): compares the
-// current screen before and after setScreen (on Minecraft; on Gui since 26.2).
+// current screen after setScreen (on Minecraft; on Gui since 26.2) with the last one reported.
 //? if >=26.2 {
 /^@Mixin(net.minecraft.client.gui.Gui.class)
 abstract class MinecraftMixin {
@@ -24,20 +24,17 @@ abstract class MinecraftMixin {
     @Shadow @Nullable public Screen screen;
 //?}
 
-    @Unique private Screen yamcmcp$before;
-
-    @Inject(method = "setScreen", at = @At("HEAD"))
-    private void yamcmcp$beforeSetScreen(Screen next, CallbackInfo ci) {
-        yamcmcp$before = screen;
-    }
+    // Closing a screen grabs the mouse, which calls setScreen(null) again inside the first call. Comparing with the last
+    // screen reported, rather than the one before this call, reports each change once however the calls are nested.
+    @Unique private Screen yamcmcp$reported;
 
     @Inject(method = "setScreen", at = @At("TAIL"))
     private void yamcmcp$afterSetScreen(Screen next, CallbackInfo ci) {
-        Screen before = yamcmcp$before;
-        yamcmcp$before = null;
-        if (before == screen) return;
+        Screen before = yamcmcp$reported, now = screen;
+        if (before == now) return;
+        yamcmcp$reported = now;
         if (before != null) ClientEvents.screenClosing(before);
-        if (screen != null) ClientEvents.screenOpening(screen);
+        if (now != null) ClientEvents.screenOpening(now);
     }
 }
 *///?}

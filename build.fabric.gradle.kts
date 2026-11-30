@@ -45,7 +45,10 @@ loom {
         register("testClient") {
             client()
             runDir("../../run-test/${project.name}")
-            vmArg("-Dyamcmcp.devAutoWorld=mcptest")
+            // The smoke test gives the name of a new world, which is flat and peaceful.
+            val smokeWorld = providers.gradleProperty("smokeWorld").orNull
+            vmArg("-Dyamcmcp.devAutoWorld=${smokeWorld ?: "mcptest"}")
+            if (smokeWorld != null) vmArg("-Dyamcmcp.devFlatWorld=true")
             programArgs("--width", "854", "--height", "480")
         }
     }

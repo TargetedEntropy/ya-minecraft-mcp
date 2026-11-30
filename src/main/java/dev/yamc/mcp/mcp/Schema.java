@@ -81,6 +81,11 @@ public final class Schema {
         return enumStr("source", desc, false, "auto", "client", "server");
     }
 
+    /** The source argument of the recipe tools. */
+    public Schema recipeSource() {
+        return source("auto (default: integrated server in singleplayer for full tag info, else the recipes the server synced to this client), client, or server.");
+    }
+
     public Schema idFilters() {
         str("namespace", "Only ids in this namespace (mod id), e.g. 'minecraft' or 'create'.");
         str("query", "Case-insensitive substring matched against the id and the localized display name.");

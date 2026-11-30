@@ -22,7 +22,9 @@ import net.minecraft.client.gui.screens.Screen;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 
 /** Mod development on the client: key bindings, the open screen's widgets, performance and mixins. */
@@ -53,7 +55,7 @@ final class ClientDevTools {
                         + "index for widget_click. Container slots are in open_container.")
                 .handler(a -> ToolResult.json(screenWidgets())));
 
-        r.add(Gates.action(Tool.destructive("widget_click")).title("Click / type in a widget")
+        r.add(Gates.action(Tool.destructive("widget_click")).title("Click / type in a widget").anyThread()
                 .desc("Clicks a widget of the open screen by its index from screen_widgets (a left click at its center, through "
                         + "the screen like a real click), or with text, replaces a text field's contents.")
                 .schema(Schema.of().reqStr("index", "Widget index from screen_widgets, e.g. 3 or 2.1.")
@@ -193,20 +195,50 @@ final class ClientDevTools {
         return o;
     }
 
-    private static ToolResult widgetClick(Args a) {
-        Screen s = screen();
+    private static ToolResult widgetClick(Args a) throws Exception {
         String index = a.reqStr("index").trim();
-        Found f = widgets(s).stream().filter(x -> x.index().equals(index)).findFirst()
-                .orElseThrow(() -> new ToolException("No widget " + index + ". List them with screen_widgets."));
+        return ToolResult.json(Ticker.run(() -> {
+            Screen s = screen();
+            Found f = widgets(s).stream().filter(x -> x.index().equals(index)).findFirst()
+                    .orElseThrow(() -> new ToolException("No widget " + index + ". List them with screen_widgets."));
+            return Effects.observe(() -> widgetState(f.widget()), () -> clickWidget(a, s, f));
+        }, 15_000));
+    }
+
+    /** What a click might change. A mod's screen can change in ways this does not see. */
+    private static Map<String, Object> widgetState(GuiEventListener widget) {
+        Map<String, Object> s = new HashMap<>();
+        Screen screen = Mc.screen(Ctx.mc());
+        if (screen != null) {
+            s.put("screen", screen.getClass().getName());
+            s.put("title", screen.getTitle().getString());
+            s.put("widgets", widgets(screen).size());
+        }
+        s.put("focused", widget.isFocused());
+        if (widget instanceof AbstractWidget w) {
+            s.put("label", w.getMessage().getString());
+            s.put("active", w.active);
+            s.put("visible", w.visible);
+        }
+        if (widget instanceof EditBox e) s.put("text", e.getValue());
+        if (Ctx.mc().player != null) {
+            var menu = Ctx.mc().player.containerMenu;
+            s.put("carried", menu.getCarried().copy());
+            for (int i = 0; i < menu.slots.size(); i++) s.put("slot " + i, menu.getSlot(i).getItem().copy());
+        }
+        return s;
+    }
+
+    private static JsonObject clickWidget(Args a, Screen s, Found f) {
         JsonObject o = new JsonObject();
-        o.addProperty("index", index);
+        o.addProperty("index", f.index());
         if (a.has("text")) {
-            if (!(f.widget() instanceof EditBox e)) throw new ToolException("Widget " + index + " is not a text field.");
+            if (!(f.widget() instanceof EditBox e)) throw new ToolException("Widget " + f.index() + " is not a text field.");
             e.setValue(a.str("text", ""));
             o.addProperty("text", e.getValue());
         } else {
-            if (!(f.widget() instanceof AbstractWidget w)) throw new ToolException("Widget " + index + " has no position to click.");
-            if (!w.visible || !w.active) o.addProperty("note", "The widget is " + (!w.visible ? "hidden" : "inactive") + "; clicked anyway.");
+            if (!(f.widget() instanceof AbstractWidget w)) throw new ToolException("Widget " + f.index() + " has no position to click.");
+            if (!w.visible || !w.active) o.addProperty("warning", "The widget is " + (!w.visible ? "hidden" : "inactive") + "; clicked anyway.");
             double x = w.getX() + w.getWidth() / 2.0, y = w.getY() + w.getHeight() / 2.0;
             o.addProperty("handled", Mc.click(s, x, y));
             o.addProperty("x", x);
@@ -214,6 +246,6 @@ final class ClientDevTools {
         }
         Screen now = Mc.screen(Minecraft.getInstance());
         o.addProperty("screen_after", now == null ? "none" : now.getClass().getName());
-        return ToolResult.json(o);
+        return o;
     }
 }

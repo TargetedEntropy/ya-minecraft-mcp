@@ -85,7 +85,7 @@ final class ExportTools {
         }
         if (all || what.contains("recipes")) {
             try {
-                RecipeSource src = ClientThread.call(() -> RecipeSource.of(Source.AUTO));
+                RecipeSource src = RecipeSource.of(Source.AUTO);
                 JsonArray arr = new JsonArray();
                 src.recipes().stream().sorted(Comparator.comparing(RecipeView::id))
                         .forEach(r -> arr.add(RecipeJson.recipe(r, src.regs(), true)));

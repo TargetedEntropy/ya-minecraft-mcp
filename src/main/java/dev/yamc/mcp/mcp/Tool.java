@@ -40,6 +40,22 @@ public record Tool(String name, String title, String description, JsonObject inp
         return null;
     }
 
+    /** This tool with one more gate, checked first. */
+    Tool gatedBy(Gate gate) {
+        List<Gate> all = new ArrayList<>();
+        all.add(gate);
+        all.addAll(gates);
+        return new Tool(name, title, description, inputSchema, effect, thread, List.copyOf(all), handler);
+    }
+
+    /** Fails if an argument is not one the tool takes: it would be ignored, and the call would look as if it had worked. */
+    void checkArgumentNames(JsonObject args) {
+        JsonObject known = inputSchema.getAsJsonObject("properties");
+        for (String key : args.keySet())
+            if (!known.has(key)) throw new ToolException("Unknown argument '" + key + "' for " + name + ". "
+                    + (known.isEmpty() ? "It takes no arguments." : "It takes: " + String.join(", ", known.keySet()) + "."));
+    }
+
     // There is no default effect: each tool starts from one of these.
 
     public static Builder reading(String name) {

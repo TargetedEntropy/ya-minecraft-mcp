@@ -4,12 +4,16 @@ import com.google.gson.JsonObject;
 import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.debug.ModConfigs;
 import dev.yamc.mcp.debug.PacketLog;
+import dev.yamc.mcp.debug.SoundLog;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.Schema;
 import dev.yamc.mcp.mcp.Tool;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
+import dev.yamc.mcp.util.Json;
+
+import java.util.Locale;
 
 /** Mod development: network traffic and mod configs. */
 final class DebugTools {
@@ -28,6 +32,15 @@ final class DebugTools {
                         .bool("include_content", "For start: keep each recent packet's text form (default false).")
                         .integer("recent", "For status: how many recent packets to list (default 30, max 500)."))
                 .handler(DebugTools::packetLog));
+
+        r.add(Tool.reading("sound_log").title("Recent sounds")
+                .desc("The sounds the client played most recently (up to 500 are kept), newest last: id, category, subtitle, and for sounds in the "
+                        + "world their position and distance from the player. Sounds are only played within range and when the game has sound "
+                        + "output: an empty list does not prove that the server sent none (see packet_log).")
+                .schema(Schema.of().str("query", "Only sounds whose id or subtitle contains this.")
+                        .integer("seconds", "Only sounds from the last this many seconds.")
+                        .integer("limit", "Default 30, max 500."))
+                .handler(DebugTools::soundLog));
 
         r.add(Tool.reading("mod_config").title("Mod config")
                 .desc("A mod's config. configs: on NeoForge, every value of the mod's registered configs (client, common, server; "
@@ -61,7 +74,6 @@ final class DebugTools {
     }
 
     private static ToolResult modConfig(Args a) {
-        a.rejectRemoved("mod_config only reads. Use mod_config_set to change a value.", "path", "value");
         return ToolResult.json(ModConfigs.describe(loadedMod(a)));
     }
 
@@ -70,5 +82,31 @@ final class DebugTools {
         if (YamcMcp.platform().mods().stream().noneMatch(m -> m.id().equals(mod)))
             throw new ToolException("No mod '" + mod + "' is loaded. See mods_list.");
         return mod;
+    }
+
+    private static ToolResult soundLog(Args a) {
+        String query = a.str("query", "").trim().toLowerCase(Locale.ROOT);
+        long now = System.currentTimeMillis();
+        long since = a.has("seconds") ? now - 1000L * a.integer("seconds", 0, 1, 86400) : 0;
+        var eye = Ctx.mc().player == null ? null : Ctx.mc().player.getEyePosition();
+        var sounds = SoundLog.recent().stream().filter(s -> s.time() >= since
+                && (s.id() + " " + s.subtitle()).toLowerCase(Locale.ROOT).contains(query)).toList();
+        int limit = a.integer("limit", 30, 1, 500);
+        JsonObject o = new JsonObject();
+        o.addProperty("total", sounds.size());
+        o.add("sounds", Json.array(sounds.subList(Math.max(0, sounds.size() - limit), sounds.size()), s -> {
+            JsonObject j = new JsonObject();
+            j.addProperty("id", s.id().toString());
+            j.addProperty("category", s.category());
+            if (s.subtitle() != null) j.addProperty("subtitle", s.subtitle());
+            if (s.pos() != null) {
+                j.add("pos", Json.vec(s.pos()));
+                if (eye != null) j.addProperty("distance", Json.round(eye.distanceTo(s.pos())));
+                j.addProperty("range", s.range());
+            }
+            j.addProperty("ms_ago", now - s.time());
+            return j;
+        }));
+        return ToolResult.json(o);
     }
 }

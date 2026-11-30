@@ -131,6 +131,19 @@ public final class Mc {
         //?}
     }
 
+    /** The JSON of an item modifier of the integrated server, or null if there is none with this id. */
+    @Nullable
+    public static com.google.gson.JsonElement itemModifier(MinecraftServer s, ResourceLocation id) {
+        var registry = net.minecraft.core.registries.Registries.ITEM_MODIFIER;
+        var modifier = s.reloadableRegistries().lookup().lookup(registry).flatMap(l -> l.get(ResourceKey.create(registry, id))).map(Holder::value).orElse(null);
+        if (modifier == null) return null;
+        //? if >=26.3 {
+        /*var codec = net.minecraft.world.level.storage.loot.functions.LootItemFunctions.DIRECT_CODEC;
+        *///?} else
+        var codec = net.minecraft.world.level.storage.loot.functions.LootItemFunctions.ROOT_CODEC;
+        return Json.encode(codec, modifier, serverRegistries(s));
+    }
+
     /** A loot table of the integrated server, or null if there is none with this id. */
     @Nullable
     public static net.minecraft.world.level.storage.loot.LootTable lootTable(MinecraftServer s, ResourceLocation id) {
@@ -174,6 +187,13 @@ public final class Mc {
         /*return e.getDefaultLootTable().map(Mc::id).orElse(null);
         *///?} else
         return e.getDefaultLootTable().location();
+    }
+
+    public static ResourceLocation soundId(net.minecraft.client.resources.sounds.SoundInstance s) {
+        //? if >=1.21.11 {
+        /*return s.getIdentifier();
+        *///?} else
+        return s.getLocation();
     }
 
     public static ResourceLocation soundId(SoundEvent e) {
@@ -468,6 +488,14 @@ public final class Mc {
         /*return s.withPermission(net.minecraft.server.permissions.LevelBasedPermissionSet.OWNER);
         *///?} else
         return s.withPermission(4);
+    }
+
+    /** The zombie (entity type constants moved to EntityTypes in 26.2). */
+    public static EntityType<?> zombie() {
+        //? if >=26.2 {
+        /*return net.minecraft.world.entity.EntityTypes.ZOMBIE;
+        *///?} else
+        return EntityType.ZOMBIE;
     }
 
     // ------------------------------------------------------------------ NBT

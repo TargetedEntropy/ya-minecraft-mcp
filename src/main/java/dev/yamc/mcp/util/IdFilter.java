@@ -49,11 +49,15 @@ public final class IdFilter {
         return query != null;
     }
 
+    /** {@link #test} without the query, the only part that also looks at names. */
+    public boolean testId(ResourceLocation id) {
+        return (namespace == null || id.getNamespace().equals(namespace)) && (regex == null || regex.matcher(id.toString()).find());
+    }
+
     public boolean test(ResourceLocation id, Supplier<String> displayName) {
-        if (namespace != null && !id.getNamespace().equals(namespace)) return false;
-        String s = id.toString();
-        if (regex != null && !regex.matcher(s).find()) return false;
+        if (!testId(id)) return false;
         if (query != null) {
+            String s = id.toString();
             if (s.contains(query)) return true;
             String n = displayName == null ? null : displayName.get();
             return n != null && n.toLowerCase(Locale.ROOT).contains(query);

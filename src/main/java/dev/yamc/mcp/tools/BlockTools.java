@@ -72,9 +72,7 @@ final class BlockTools {
                 }));
         r.add(Tool.reading("scan_area").title("Scan area")
                 .desc("Scan a box of blocks (max 32768 blocks). mode=summary (default) returns counts per block id; mode=list returns every non-air block with its position. Box: x1,y1,z1..x2,y2,z2, or a cube of 'radius' around the player.")
-                .schema(Schema.of().integer("x1", "Corner 1 X").integer("y1", "Corner 1 Y").integer("z1", "Corner 1 Z")
-                        .integer("x2", "Corner 2 X").integer("y2", "Corner 2 Y").integer("z2", "Corner 2 Z")
-                        .integer("radius", "Alternative to corners: cube radius around player (default 4, max 15).")
+                .schema(Box.schema(4, 15)
                         .enumStr("mode", "summary or list", false, "summary", "list")
                         .bool("include_air", "Include air in results (default false).")
                         .paging(200))
@@ -90,27 +88,13 @@ final class BlockTools {
 
     static JsonObject scan(Args a) {
         ClientLevel l = Ctx.level();
-        LocalPlayer p = Ctx.player();
-        BlockPos min, max;
-        if (a.has("x1")) {
-            BlockPos c1 = new BlockPos(a.reqInt("x1"), a.reqInt("y1"), a.reqInt("z1"));
-            BlockPos c2 = new BlockPos(a.reqInt("x2"), a.reqInt("y2"), a.reqInt("z2"));
-            min = new BlockPos(Math.min(c1.getX(), c2.getX()), Math.min(c1.getY(), c2.getY()), Math.min(c1.getZ(), c2.getZ()));
-            max = new BlockPos(Math.max(c1.getX(), c2.getX()), Math.max(c1.getY(), c2.getY()), Math.max(c1.getZ(), c2.getZ()));
-        } else {
-            int r = a.integer("radius", 4, 0, 15);
-            BlockPos c = p.blockPosition();
-            min = c.offset(-r, -r, -r);
-            max = c.offset(r, r, r);
-        }
-        long vol = (long) (max.getX() - min.getX() + 1) * (max.getY() - min.getY() + 1) * (max.getZ() - min.getZ() + 1);
-        if (vol > 32768) throw new ToolException("Box too large (" + vol + " blocks, max 32768).");
+        Box box = Box.from(a, 4, 15, 32768);
         boolean air = a.bool("include_air", false);
         boolean list = "list".equals(a.str("mode", "summary"));
         Map<String, Integer> counts = new TreeMap<>();
         List<JsonObject> blocks = new ArrayList<>();
         int unloaded = 0;
-        for (BlockPos bp : BlockPos.betweenClosed(min, max)) {
+        for (BlockPos bp : box.blocks()) {
             if (!l.isLoaded(bp)) {
                 unloaded++;
                 continue;
@@ -128,9 +112,9 @@ final class BlockTools {
             }
         }
         JsonObject o = new JsonObject();
-        o.add("min", Json.pos(min));
-        o.add("max", Json.pos(max));
-        o.addProperty("volume", vol);
+        o.add("min", Json.pos(box.min()));
+        o.add("max", Json.pos(box.max()));
+        o.addProperty("volume", box.volume());
         if (unloaded > 0) o.addProperty("unloaded_blocks", unloaded);
         if (list) {
             JsonObject pg = Paging.page(blocks, a, x -> x, 200);

@@ -60,17 +60,26 @@ call() { # tool json-args -> prints result JSON
         -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"
 }
 
+# text of a tool result, evaluated with python: t is the parsed JSON
+pj() { python3 -c 'import sys,json; t=json.loads(json.load(sys.stdin)["result"]["content"][0]["text"]); print(eval(sys.argv[1]))' "$1"; }
+
 # Wait until the player is in the world.
 for _ in $(seq 1 300); do call player_status '{}' | grep -q 'health' && break; sleep 1; done
 sleep 3
 
 FAIL=0
-check() { # tool args [expected substring]
-    local out ok
-    out=$(call "$1" "$2")
-    if echo "$out" | grep -q '"isError":false' && { [ -z "${3:-}" ] || echo "$out" | grep -q -- "$3"; }; then ok=PASS; else ok=FAIL; FAIL=$((FAIL + 1)); fi
-    printf '%s %-18s %s\n' "$ok" "$1" "$(echo "$out" | head -c 160)"
+result() { # PASS|FAIL description
+    [ "$1" = PASS ] || FAIL=$((FAIL + 1))
+    printf '%s %s\n' "$1" "$2"
 }
+expect() { # expected isError (true|false), tool, args, [expected substring]
+    local out verdict=FAIL
+    out=$(call "$2" "$3")
+    grep -q "\"isError\":$1" <<<"$out" && grep -q -- "${4:-}" <<<"$out" && verdict=PASS
+    result "$verdict" "$(printf '%-18s %s' "$2" "${out:0:160}")"
+}
+check() { expect false "$@"; }  # tool args [expected substring]
+refuses() { expect true "$@"; } # tool args expected error text
 
 check player_status '{}' health
 check player_inventory '{}'
@@ -100,6 +109,8 @@ check statistics '{}'
 check loot_table '{"id":"minecraft:blocks/oak_log"}'
 check structure_info '{"id":"minecraft:village_plains"}'
 check locate_biome '{"biome":"minecraft:plains"}'
+check locate_structure '{"structure":"#minecraft:village","radius_chunks":100}' search_limit_chunks
+result "$(call locate_structure '{"structure":"minecraft:stronghold"}' | pj '"PASS" if t["found"] and "search_limit_chunks" not in t else "FAIL"')" "stronghold search reports no limit"
 check fishing_status '{}' holding_rod
 check highlight '{"x":0,"y":64,"z":0,"label":"smoke"}' marker_id
 check screenshot '{}'
@@ -111,12 +122,12 @@ check select_slot '{"slot":1}'
 check export_data '{"what":["tags"]}' directory
 # Mod development tools
 check logs '{"logger":"yamcmcp","limit":20}' 'YAMC MCP server listening'
+LOGS=$(call logs '{"logger":"yamcmcp","limit":200}')
+result "$(grep -q 'To connect Claude Code' <<<"$LOGS" && ! grep -qF -- "$TOKEN" <<<"$LOGS" && echo PASS || echo FAIL)" "logs tool shows the connect line without the token"
 check exceptions '{}' distinct
 check asset_audit '{"namespace":"minecraft","limit":5}' entries_with_problems
 check block_inspect '{}' in_sync
 check reload '{"what":"all"}' duration_ms
-# text of a tool result, evaluated with python: t is the parsed JSON
-pj() { python3 -c 'import sys,json; t=json.loads(json.load(sys.stdin)["result"]["content"][0]["text"]); print(eval(sys.argv[1]))' "$1"; }
 read -r PX PY PZ < <(call block_inspect '{}' | pj '"%d %d %d" % (t["client"]["pos"]["x"], t["client"]["pos"]["y"], t["client"]["pos"]["z"])')
 call run_command "{\"command\":\"setblock $((PX + 2)) $PY $PZ minecraft:hopper\"}" >/dev/null
 call run_command "{\"command\":\"summon minecraft:pig $((PX - 2)) $PY $PZ\"}" >/dev/null
@@ -134,6 +145,21 @@ sleep 1
 check packet_log '{"action":"status"}' by_type
 check packet_log '{"action":"stop"}' active
 check mod_config '{"mod_id":"yamcmcp"}' configs
+refuses mod_config '{"mod_id":"yamcmcp","path":"tools.enableActions","value":"false"}' 'only reads'
+if [[ "$NODE" == *-neoforge ]]; then
+    refuses mod_config_set '{"mod_id":"yamcmcp","path":"tools.enableActions","value":"false"}' 'own settings'
+    # Flip one of NeoForge's own on/off settings, read it back, and restore it.
+    setting() { call mod_config '{"mod_id":"neoforge"}' | pj "$1"; }
+    read -r CPATH OLD < <(setting 'next("%s %s" % (v["path"], str(v["value"]).lower()) for c in t["configs"] for v in c.get("values", []) if isinstance(v.get("value"), bool) and "restart" not in v)')
+    NEW=$([ "$OLD" = true ] && echo false || echo true)
+    for V in "$NEW" "$OLD"; do
+        check mod_config_set "{\"mod_id\":\"neoforge\",\"path\":\"$CPATH\",\"value\":\"$V\"}" "value\\\\\":$V"
+        NOW=$(setting "next(str(v['value']).lower() for c in t['configs'] for v in c.get('values', []) if v['path'] == '$CPATH')")
+        result "$([ -n "$V" ] && [ "$NOW" = "$V" ] && echo PASS || echo FAIL)" "neoforge $CPATH reads back as $V (got $NOW)"
+    done
+else
+    refuses mod_config_set '{"mod_id":"minecraft","path":"a","value":"1"}' 'no shared config system'
+fi
 check keybinds '{"query":"jump"}' key.jump
 check key_press '{"name":"key.jump","ticks":2}' pressed
 check perf '{}' mspt_average
@@ -144,8 +170,28 @@ sleep 1
 check screen_widgets '{}' widgets
 check widget_click '{"index":"0"}' handled
 check close_screen '{}'
-check screenshot '{"max_width":320,"hide_hud":true,"save_baseline":"smoke"}' baseline_saved
+refuses screenshot '{"save_baseline":"smoke"}' screenshot_save_baseline
+check screenshot_save_baseline '{"max_width":320,"hide_hud":true,"name":"smoke"}' baseline_saved
 check screenshot '{"max_width":320,"hide_hud":true,"compare_baseline":"smoke"}' differing_pixels
+
+# The labels clients use to decide what to approve, and which tools this loader has.
+LABELS=$(curl -s -m 10 "http://127.0.0.1:$PORT/mcp" -H "Authorization: Bearer $TOKEN" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python3 -c '
+import json, sys
+node, t = sys.argv[1], {x["name"]: x["annotations"] for x in json.load(sys.stdin)["result"]["tools"]}
+reads = lambda n: t[n]["readOnlyHint"] and not t[n]["destructiveHint"]
+changes = lambda n: not t[n]["readOnlyHint"] and not t[n]["destructiveHint"]
+destroys = lambda n: not t[n]["readOnlyHint"] and t[n]["destructiveHint"]
+ok = (all(map(reads, ["screenshot", "mod_config", "block_at"])) and all(map(changes, ["push_settings", "packet_log", "export_data", "look_at"]))
+      and all(map(destroys, ["screenshot_save_baseline", "run_command"]))
+      and (destroys("mod_config_set") if node.endswith("-neoforge") else "mod_config_set" not in t))
+print("PASS" if ok else "FAIL")' "$NODE")
+result "${LABELS:-FAIL}" "tool labels and loader-specific tools"
+
+# Security: a null Origin is refused, and the token is not in the game's logs.
+CODE=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/mcp" -H 'Origin: null' -H "Authorization: Bearer $TOKEN" -d '{}')
+result "$([ "$CODE" = 403 ] && echo PASS || echo FAIL)" "null Origin refused (HTTP $CODE)"
+LEAKS=$(grep -lF -- "$TOKEN" "$LOG" "run-test/$NODE/logs/latest.log" "run-test/$NODE/logs/debug.log" 2>/dev/null)
+result "$([ -z "$LEAKS" ] && echo PASS || echo FAIL)" "token not in the log files ${LEAKS:+(found in: $LEAKS)}"
 
 echo "$NODE: $FAIL failed"
 [ "$FAIL" = 0 ]

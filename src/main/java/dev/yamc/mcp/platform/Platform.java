@@ -13,6 +13,7 @@ import org.jetbrains.annotations.Nullable;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 /**
  * Everything the mod needs from the mod loader. One implementation per loader, handed to
@@ -49,11 +50,8 @@ public interface Platform {
     /** A mod's configs registered with the loader's config system (NeoForge's ModConfigSpec); empty where there is none. */
     List<ConfigSpec> modConfigs(String modId);
 
-    /**
-     * Sets one registered config value, already converted to the type of its default, and saves it; returns the value now
-     * in effect. Throws ToolException where unsupported or not allowed.
-     */
-    Object setModConfig(String modId, String path, Object value);
+    /** Whether this loader has a shared config system at all. */
+    boolean hasModConfigs();
 
     record ModInfo(String id, String name, String version, String description) {}
 
@@ -76,9 +74,11 @@ public interface Platform {
     /**
      * A config value as the loader holds it: Boolean, Number, String, an enum constant or a List of those.
      * @param restart what must restart for a change to apply, or null for nothing
+     * @param setter  sets the value, given in the type of its default, and saves it; returns the value now in effect.
+     *                Throws ToolException if it is not allowed
      */
     record ConfigValue(String path, @Nullable Object value, @Nullable Object def, @Nullable String range, @Nullable String comment,
-                       @Nullable String restart) {}
+                       @Nullable String restart, UnaryOperator<Object> setter) {}
 
     record Slot(ItemStack stack, long amount, long capacity) {}
 

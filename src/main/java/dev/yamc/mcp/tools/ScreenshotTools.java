@@ -21,6 +21,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -35,7 +36,7 @@ final class ScreenshotTools {
     private static final double AT_EYES = 0.75;
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("screenshot").title("Screenshot")
+        r.add(Tool.reading("screenshot").title("Screenshot")
                 .desc("Capture the game as a PNG image so you can see what the player sees (including open GUIs). "
                         + "Freecam: give a camera position (x/y/z, or dx/dy/dz from the player's eyes) and/or a direction (look_at_x/y/z, "
                         + "look_at_entity, or yaw/pitch) to see the world from there without moving the player, e.g. dy=20 pitch=90 for a "
@@ -43,26 +44,37 @@ final class ScreenshotTools {
                         + "Limited to tools.freecamMaxDistance blocks from the player (default 32) and to loaded chunks; off on multiplayer "
                         + "servers unless tools.freecamOnMultiplayer is set. A camera inside solid blocks sees through the world. "
                         + "Freecam always hides the HUD and hand; hide_hud does that for a normal screenshot. "
-                        + "Render regression checks: save_baseline stores the image under a name; compare_baseline compares a new "
-                        + "one (same max_width and window size) and returns how many pixels differ plus a diff image (changes in red).")
-                .schema(Schema.of().integer("max_width", "Downscale to at most this width (default 1280, max 3840).")
-                        .bool("hide_hud", "Hide the HUD and hand, as with F1 (default false).")
-                        .integer("fov", "Field of view in degrees, 30-110 (default: the player's setting).")
-                        .number("x", "Freecam position X (with y and z).").number("y", "Freecam position Y (with x and z).")
-                        .number("z", "Freecam position Z (with x and y).")
-                        .number("dx", "Freecam offset X from the player's eyes.").number("dy", "Freecam offset Y from the player's eyes.")
-                        .number("dz", "Freecam offset Z from the player's eyes.")
-                        .number("look_at_x", "Point the camera at this X (with look_at_y and look_at_z).")
-                        .number("look_at_y", "Point the camera at this Y.")
-                        .number("look_at_z", "Point the camera at this Z. Whole numbers aim at the block center.")
-                        .integer("look_at_entity", "Point the camera at this entity (its center).")
-                        .number("yaw", "Camera yaw (0=south, 90=west, 180=north, -90=east).").number("pitch", "Camera pitch (-90=up, 90=down).")
-                        .integer("max_wait_ms", "Freecam: longest to wait for the view's chunks to finish building (default 3000, max 10000).")
-                        .str("save_baseline", "Also save this image as a baseline with this name (letters, digits, _ - .).")
+                        + "Render regression checks: save a baseline with screenshot_save_baseline; compare_baseline compares a new "
+                        + "image (same max_width and window size) with it and returns how many pixels differ plus a diff image (changes in red).")
+                .schema(viewSchema()
                         .str("compare_baseline", "Compare this image with the baseline of this name.")
                         .integer("diff_threshold", "For compare_baseline: per-channel difference (0-255) a pixel may have and still match (default 16)."))
                 .anyThread()
                 .handler(ScreenshotTools::screenshot));
+
+        r.add(Tool.destructive("screenshot_save_baseline").title("Save a screenshot baseline")
+                .desc("Take a screenshot (same view options as screenshot) and save it under a name, replacing any baseline with "
+                        + "that name, for screenshot's compare_baseline. Saved as a PNG in <game dir>/yamcmcp-baselines.")
+                .schema(viewSchema().reqStr("name", "The baseline's name (1-64 letters, digits, _ - .)."))
+                .anyThread()
+                .handler(ScreenshotTools::saveBaseline));
+    }
+
+    /** What to capture and from where. */
+    private static Schema viewSchema() {
+        return Schema.of().integer("max_width", "Downscale to at most this width (default 1280, max 3840).")
+                .bool("hide_hud", "Hide the HUD and hand, as with F1 (default false).")
+                .integer("fov", "Field of view in degrees, 30-110 (default: the player's setting).")
+                .number("x", "Freecam position X (with y and z).").number("y", "Freecam position Y (with x and z).")
+                .number("z", "Freecam position Z (with x and y).")
+                .number("dx", "Freecam offset X from the player's eyes.").number("dy", "Freecam offset Y from the player's eyes.")
+                .number("dz", "Freecam offset Z from the player's eyes.")
+                .number("look_at_x", "Point the camera at this X (with look_at_y and look_at_z).")
+                .number("look_at_y", "Point the camera at this Y.")
+                .number("look_at_z", "Point the camera at this Z. Whole numbers aim at the block center.")
+                .integer("look_at_entity", "Point the camera at this entity (its center).")
+                .number("yaw", "Camera yaw (0=south, 90=west, 180=north, -90=east).").number("pitch", "Camera pitch (-90=up, 90=down).")
+                .integer("max_wait_ms", "Freecam: longest to wait for the view's chunks to finish building (default 3000, max 10000).");
     }
 
     /** Where the camera goes: an absolute position, an offset from the player's eyes, or (null) the eyes themselves. */
@@ -82,8 +94,7 @@ final class ScreenshotTools {
     private record Angles(@Nullable Float yaw, @Nullable Float pitch) implements Aim {}
 
     /** A screenshot call's arguments. A freecam request has a place, an aim, or both. */
-    private record Request(int maxWidth, long maxWaitMs, @Nullable Integer fov, boolean hideHud, @Nullable Place place, @Nullable Aim aim,
-                           ImageDiff.@Nullable Baseline baseline) {
+    private record Request(int maxWidth, long maxWaitMs, @Nullable Integer fov, boolean hideHud, @Nullable Place place, @Nullable Aim aim) {
         boolean freecam() {
             return place != null || aim != null;
         }
@@ -104,9 +115,7 @@ final class ScreenshotTools {
 
             return new Request(a.integer("max_width", 1280, 64, 3840), a.integer("max_wait_ms", 3000, 0, 10000),
                     a.has("fov") ? a.integer("fov", 70, 30, 110) : null, a.bool("hide_hud", false),
-                    place, aims.isEmpty() ? null : aims.getFirst(), a.has("save_baseline") || a.has("compare_baseline")
-                    ? new ImageDiff.Baseline(a.str("save_baseline", null), a.str("compare_baseline", null), a.integer("diff_threshold", 16, 0, 255))
-                    : null);
+                    place, aims.isEmpty() ? null : aims.getFirst());
         }
 
         /** All three coordinates, none (null), or an error for some. */
@@ -118,8 +127,27 @@ final class ScreenshotTools {
         }
     }
 
-    static ToolResult screenshot(Args a) throws Exception {
-        Request req = Request.parse(a);
+    /** What a tool does with the finished image ({@code png} is {@code img} encoded), besides returning it. */
+    private interface Finish {
+        void apply(NativeImage img, byte[] png, ToolResult result, JsonObject meta) throws IOException;
+    }
+
+    private static ToolResult screenshot(Args a) throws Exception {
+        a.rejectRemoved("screenshot no longer saves baselines. Use screenshot_save_baseline with name.", "save_baseline");
+        String baseline = a.str("compare_baseline", null);
+        int threshold = a.integer("diff_threshold", 16, 0, 255);
+        return capture(Request.parse(a), (img, png, result, meta) -> {
+            if (baseline != null) ImageDiff.addComparison(baseline, threshold, img, result, meta);
+        });
+    }
+
+    private static ToolResult saveBaseline(Args a) throws Exception {
+        String name = a.reqStr("name");
+        return capture(Request.parse(a), (img, png, result, meta) ->
+                meta.addProperty("baseline_saved", ImageDiff.save(name, png).getFileName().toString()));
+    }
+
+    private static ToolResult capture(Request req, Finish finish) throws Exception {
         Minecraft mc = Minecraft.getInstance();
         JsonObject meta = new JsonObject();
         Capture.Shot shot = Ticker.run(() -> {
@@ -132,7 +160,7 @@ final class ScreenshotTools {
         }, req.maxWaitMs() + 15_000);
         if (req.freecam()) meta.addProperty("complete", shot.complete());
         try (NativeImage img = shot.image()) {
-            return image(img, req, meta);
+            return image(img, req.maxWidth(), finish, meta);
         }
     }
 
@@ -197,8 +225,7 @@ final class ScreenshotTools {
         return whole ? p.add(0.5, 0.5, 0.5) : p;
     }
 
-    private static ToolResult image(NativeImage img, Request req, JsonObject meta) throws Exception {
-        int maxW = req.maxWidth();
+    private static ToolResult image(NativeImage img, int maxW, Finish finish, JsonObject meta) throws Exception {
         NativeImage out = img;
         if (img.getWidth() > maxW) {
             out = new NativeImage(maxW, Math.max(1, img.getHeight() * maxW / img.getWidth()), false);
@@ -209,7 +236,7 @@ final class ScreenshotTools {
             meta.addProperty("width", out.getWidth());
             meta.addProperty("height", out.getHeight());
             ToolResult r = new ToolResult().image(Base64.getEncoder().encodeToString(png), "image/png");
-            if (req.baseline() != null) ImageDiff.apply(req.baseline(), out, png, r, meta);
+            finish.apply(out, png, r, meta);
             return r.text(meta.toString());
         } finally {
             if (out != img) out.close();

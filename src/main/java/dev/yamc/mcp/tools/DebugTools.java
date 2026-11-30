@@ -18,7 +18,7 @@ final class DebugTools {
     private enum PacketAction { START, STOP, STATUS }
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("packet_log").title("Packet log")
+        r.add(Tool.changing("packet_log").title("Packet log")
                 .desc("Records the client's network packets: start, exercise the mod, then status shows how many packets of each "
                         + "type were sent and received and the most recent ones. Mod networking appears as custom_payload with the "
                         + "payload id, so you can see whether a mod's packet is sent, arrives, or floods. Recording continues "
@@ -29,16 +29,23 @@ final class DebugTools {
                         .integer("recent", "For status: how many recent packets to list (default 30, max 500)."))
                 .handler(DebugTools::packetLog));
 
-        r.add(Tool.builder("mod_config").title("Mod config")
+        r.add(Tool.reading("mod_config").title("Mod config")
                 .desc("A mod's config. configs: on NeoForge, every value of the mod's registered configs (client, common, server; "
-                        + "server configs load with a world) with default, range and comment; give path and value to change one "
-                        + "(saved to its file; the mod is notified as for an in-game edit). files: the mod's own files in the "
+                        + "server configs load with a world) with default, range and comment (change one with "
+                        + "mod_config_set). files: the mod's own files in the "
                         + "config folder, read-only (Fabric has no shared config system, so this is all there is there). Values "
                         + "and files that may hold credentials are withheld.")
-                .schema(Schema.of().reqStr("mod_id", "The mod id, e.g. mymod.")
-                        .str("path", "To change a value: its dotted path as listed, e.g. general.maxRange.")
-                        .str("value", "The new value as JSON: true, 12, 0.5, \"text\", [\"a\",\"b\"]."))
+                .schema(Schema.of().reqStr("mod_id", "The mod id, e.g. mymod."))
                 .handler(DebugTools::modConfig));
+
+        r.add(Gates.action(Tool.destructive("mod_config_set")).title("Set a mod config value")
+                .desc("NeoForge only. Changes one value of a mod's registered configs, as listed by mod_config (saved to its "
+                        + "file; the mod is notified as for an in-game edit). YAMC MCP's own settings can only be changed by the player.")
+                .schema(Schema.of().reqStr("mod_id", "The mod id, e.g. mymod.")
+                        .reqStr("path", "The value's dotted path as listed by mod_config, e.g. general.maxRange.")
+                        .reqStr("value", "The new value as JSON: true, 12, 0.5, \"text\", [\"a\",\"b\"]."))
+                .gate(Gates.MOD_CONFIGS)
+                .handler(a -> ToolResult.json(ModConfigs.set(loadedMod(a), a.reqStr("path").trim(), a.reqStr("value")))));
     }
 
     private static ToolResult packetLog(Args a) {
@@ -54,11 +61,14 @@ final class DebugTools {
     }
 
     private static ToolResult modConfig(Args a) {
+        a.rejectRemoved("mod_config only reads. Use mod_config_set to change a value.", "path", "value");
+        return ToolResult.json(ModConfigs.describe(loadedMod(a)));
+    }
+
+    private static String loadedMod(Args a) {
         String mod = a.reqStr("mod_id").trim();
         if (YamcMcp.platform().mods().stream().noneMatch(m -> m.id().equals(mod)))
             throw new ToolException("No mod '" + mod + "' is loaded. See mods_list.");
-        if (!a.has("path")) return ToolResult.json(ModConfigs.describe(mod));
-        if (!a.has("value")) throw new ToolException("Give value with path.");
-        return ToolResult.json(ModConfigs.set(mod, a.reqStr("path").trim(), a.reqStr("value")));
+        return mod;
     }
 }

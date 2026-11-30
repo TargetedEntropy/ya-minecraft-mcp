@@ -38,7 +38,7 @@ final class InfoTools {
     private InfoTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("mods_list").title("Loaded mods")
+        r.add(Tool.reading("mods_list").title("Loaded mods")
                 .desc("Mods loaded in this client with id, name, version and description. Works on the title screen.")
                 .schema(Schema.of().str("query", "Substring of mod id or name.").bool("include_description", "Include descriptions (default false).").paging(200))
                 .handler(a -> {
@@ -57,7 +57,7 @@ final class InfoTools {
                     }, 200));
                 }));
 
-        r.add(Tool.builder("item_tooltip").title("Item tooltip")
+        r.add(Tool.reading("item_tooltip").title("Item tooltip")
                 .desc("The tooltip of an item exactly as the game renders it, including lines added by mods (often where mods put key info). Give an item id, or an inventory slot (0-35 main, 36-39 armor feet..head, 40 offhand) to read an actual stack.")
                 .schema(Schema.of().str("item", "Item id (uses a default stack).").integer("slot", "Player inventory slot instead of item id.")
                         .bool("advanced", "Advanced tooltips (F3+H style: ids, durability). Default false.")
@@ -85,14 +85,14 @@ final class InfoTools {
                     return ToolResult.json(o);
                 }));
 
-        r.add(Tool.builder("advancements").title("Advancements")
+        r.add(Tool.reading("advancements").title("Advancements")
                 .desc("Advancement progress known to the client (the server sends visible advancements). Filter by status and query; shows title, description, type, progress and remaining criteria.")
                 .schema(Schema.of().enumStr("status", "Filter (default all).", false, "all", "done", "in_progress", "not_started")
                         .str("query", "Substring of id or title.").bool("include_recipes", "Include recipe-unlock advancements (default false).")
                         .bool("include_criteria", "List remaining criteria (default true).").paging(50))
                 .handler(a -> ToolResult.json(advancements(a))));
 
-        r.add(Tool.builder("statistics").title("Statistics")
+        r.add(Tool.reading("statistics").title("Statistics")
                 .desc("Player statistics (blocks mined, items crafted/used/picked up, mobs killed, distance walked, deaths, play time, ...). Requests fresh values from the server first. Only non-zero stats are returned.")
                 .schema(Schema.of().str("category", "Stat type, e.g. minecraft:custom, minecraft:mined, minecraft:crafted, minecraft:killed, minecraft:used, minecraft:killed_by, minecraft:picked_up.")
                         .str("query", "Substring of stat value id, e.g. 'diamond'.")

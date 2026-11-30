@@ -9,15 +9,22 @@ import java.util.function.BooleanSupplier;
 /**
  * A single MCP tool.
  *
- * @param readOnly reported to clients as readOnlyHint; false for tools that change game state.
+ * @param effect   what calling it can change; reported to clients as readOnlyHint and destructiveHint.
  * @param thread   where the handler runs. CLIENT = on the Minecraft client thread (safe access to game state),
  *                 ANY = on the HTTP worker thread (handler is responsible for hopping threads itself).
  * @param gates    config switches that must all be on for the tool to be listed and callable.
  */
-public record Tool(String name, String title, String description, JsonObject inputSchema, boolean readOnly, Thread thread,
+public record Tool(String name, String title, String description, JsonObject inputSchema, Effect effect, Thread thread,
                    List<Gate> gates, Handler handler) {
 
     public enum Thread { CLIENT, ANY }
+
+    /**
+     * READS changes nothing, neither in the game nor on disk. CHANGES does, but loses nothing worth keeping. DESTRUCTIVE can
+     * overwrite or remove something. A tool that does several of these depending on its arguments has the strongest one.
+     * Independent of gates: a tool that is not an action in the game can still change things.
+     */
+    public enum Effect { READS, CHANGES, DESTRUCTIVE }
 
     /** A config switch that can disable a tool, with the message shown when it is off. */
     public record Gate(BooleanSupplier enabled, String disabledReason) {}
@@ -33,21 +40,32 @@ public record Tool(String name, String title, String description, JsonObject inp
         return null;
     }
 
-    public static Builder builder(String name) {
-        return new Builder(name);
+    // There is no default effect: each tool starts from one of these.
+
+    public static Builder reading(String name) {
+        return new Builder(name, Effect.READS);
+    }
+
+    public static Builder changing(String name) {
+        return new Builder(name, Effect.CHANGES);
+    }
+
+    public static Builder destructive(String name) {
+        return new Builder(name, Effect.DESTRUCTIVE);
     }
 
     public static final class Builder {
         private final String name;
+        private final Effect effect;
         private String title;
         private String description = "";
         private JsonObject schema = Schema.of().build();
-        private boolean readOnly = true;
         private Thread thread = Thread.CLIENT;
         private final List<Gate> gates = new ArrayList<>();
 
-        private Builder(String name) {
+        private Builder(String name, Effect effect) {
             this.name = name;
+            this.effect = effect;
             this.title = name;
         }
 
@@ -66,12 +84,6 @@ public record Tool(String name, String title, String description, JsonObject inp
             return this;
         }
 
-        /** Marks the tool as changing game state. */
-        public Builder mutating() {
-            this.readOnly = false;
-            return this;
-        }
-
         public Builder gate(Gate g) {
             gates.add(g);
             return this;
@@ -83,7 +95,7 @@ public record Tool(String name, String title, String description, JsonObject inp
         }
 
         public Tool handler(Handler h) {
-            return new Tool(name, title, description, schema, readOnly, thread, List.copyOf(gates), h);
+            return new Tool(name, title, description, schema, effect, thread, List.copyOf(gates), h);
         }
     }
 }

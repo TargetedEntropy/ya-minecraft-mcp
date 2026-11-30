@@ -50,16 +50,19 @@ public final class ModConfigs {
 
     /** Sets a registered value from its JSON form (a bare word is taken as a string); returns the value now in effect. */
     public static JsonObject set(String modId, String path, String valueText) {
+        // They hold the limits on what MCP clients may do (enableActions, requireToken, bindAddress...).
+        if (modId.equals(YamcMcp.MOD_ID))
+            throw new ToolException("YAMC MCP's own settings cannot be changed by a tool. Ask the player to change them.");
         Platform.ConfigValue current = YamcMcp.platform().modConfigs(modId).stream()
                 .filter(c -> c.values() != null).flatMap(c -> c.values().stream()).filter(v -> v.path().equals(path)).findFirst()
-                .orElseThrow(() -> new ToolException("No loaded config value '" + path + "' for mod '" + modId + "'. List them with mod_config without path."));
+                .orElseThrow(() -> new ToolException("No loaded config value '" + path + "' for mod '" + modId + "'. List them with mod_config."));
         JsonElement json;
         try {
             json = JsonParser.parseString(valueText);
         } catch (RuntimeException e) {
             json = new JsonPrimitive(valueText); // a bare word: a string or enum name
         }
-        Object now = YamcMcp.platform().setModConfig(modId, path, parse(json, current.def()));
+        Object now = current.setter().apply(parse(json, current.def()));
         JsonObject o = new JsonObject();
         o.addProperty("mod_id", modId);
         o.addProperty("path", path);

@@ -84,8 +84,8 @@ public final class McpProtocol {
             o.add("inputSchema", t.inputSchema());
             JsonObject ann = new JsonObject();
             ann.addProperty("title", t.title());
-            ann.addProperty("readOnlyHint", t.readOnly());
-            ann.addProperty("destructiveHint", false);
+            ann.addProperty("readOnlyHint", t.effect() == Tool.Effect.READS);
+            ann.addProperty("destructiveHint", t.effect() == Tool.Effect.DESTRUCTIVE);
             ann.addProperty("openWorldHint", false);
             o.add("annotations", ann);
             arr.add(o);

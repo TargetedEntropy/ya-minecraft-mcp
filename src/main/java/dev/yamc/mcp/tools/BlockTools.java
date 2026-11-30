@@ -37,11 +37,11 @@ final class BlockTools {
     private BlockTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("block_at").title("Block at position")
+        r.add(Tool.reading("block_at").title("Block at position")
                 .desc("Block state, properties, fluid, light, hardness and block entity at a position (client-loaded chunks only).")
                 .schema(Schema.of().reqInt("x", "X").reqInt("y", "Y").reqInt("z", "Z").bool("include_nbt", "Include client-known block entity NBT (default true)."))
                 .handler(a -> ToolResult.json(BlockJson.at(Ctx.level(), Ctx.reqPos(a), a.bool("include_nbt", true)))));
-        r.add(Tool.builder("blocks_at").title("Blocks at positions")
+        r.add(Tool.reading("blocks_at").title("Blocks at positions")
                 .desc("Batch version of block_at: block state, fluid, light and block entity type for up to 256 positions in one call.")
                 .schema(Schema.of().reqStr("positions", "Positions as a JSON array of [x,y,z] triples or {x,y,z} objects, e.g. [[1,64,2],[3,65,4]].")
                         .bool("include_nbt", "Include client-known block entity NBT (default false)."))
@@ -70,7 +70,7 @@ final class BlockTools {
                     o.add("blocks", out);
                     return ToolResult.json(o);
                 }));
-        r.add(Tool.builder("scan_area").title("Scan area")
+        r.add(Tool.reading("scan_area").title("Scan area")
                 .desc("Scan a box of blocks (max 32768 blocks). mode=summary (default) returns counts per block id; mode=list returns every non-air block with its position. Box: x1,y1,z1..x2,y2,z2, or a cube of 'radius' around the player.")
                 .schema(Schema.of().integer("x1", "Corner 1 X").integer("y1", "Corner 1 Y").integer("z1", "Corner 1 Z")
                         .integer("x2", "Corner 2 X").integer("y2", "Corner 2 Y").integer("z2", "Corner 2 Z")
@@ -79,7 +79,7 @@ final class BlockTools {
                         .bool("include_air", "Include air in results (default false).")
                         .paging(200))
                 .handler(a -> ToolResult.json(scan(a))));
-        r.add(Tool.builder("find_blocks").title("Find blocks")
+        r.add(Tool.reading("find_blocks").title("Find blocks")
                 .desc("Search client-loaded chunks around the player for a block id or block tag (prefix '#'), nearest first. Note: servers using anti-xray may hide ores.")
                 .schema(Schema.of().reqStr("block", "Block id (minecraft:diamond_ore) or tag (#minecraft:logs, #c:ores).")
                         .integer("radius_chunks", "Chunk radius (default 4, max 16).")

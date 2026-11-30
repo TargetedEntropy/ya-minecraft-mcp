@@ -24,11 +24,11 @@ final class PlayerTools {
     private PlayerTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("player_status").title("Player status")
+        r.add(Tool.reading("player_status").title("Player status")
                 .desc("Current player state (with game_time/timestamp_ms so you can tell when coordinates are stale; re-read before acting on positions): position, rotation, dimension, biome, health, absorption, food, saturation, air, XP, armor, game mode, active effects, movement flags, vehicle and held items.")
                 .handler(a -> ToolResult.json(status())));
 
-        r.add(Tool.builder("player_inventory").title("Player inventory")
+        r.add(Tool.reading("player_inventory").title("Player inventory")
                 .desc("Full player inventory: hotbar (slots 0-8), main (9-35), armor, offhand, selected slot, plus the carried (cursor) stack. Set include_components for complete item data components (enchantments, custom data, modded components).")
                 .schema(Schema.of()
                         .bool("include_components", "Include full encoded data components for each stack (larger output). Default false.")

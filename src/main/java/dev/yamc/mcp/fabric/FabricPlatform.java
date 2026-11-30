@@ -91,9 +91,8 @@ final class FabricPlatform implements Platform {
     }
 
     @Override
-    public Object setModConfig(String modId, String path, Object value) {
-        throw new dev.yamc.mcp.mcp.ToolException("Fabric has no shared config system, so values cannot be set here: edit the mod's file under "
-                + "config/ (shown by mod_config) and restart, or use the mod's own reload command if it has one.");
+    public boolean hasModConfigs() {
+        return false;
     }
 }
 *///?}

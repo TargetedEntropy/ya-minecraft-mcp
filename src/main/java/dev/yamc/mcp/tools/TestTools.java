@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import dev.yamc.mcp.debug.GameTests;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.Schema;
+import dev.yamc.mcp.mcp.Tool;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
@@ -28,7 +29,7 @@ final class TestTools {
     private enum TickAction { STATUS, FREEZE, UNFREEZE, STEP, SPRINT, RATE }
 
     static void register(ToolRegistry r) {
-        r.add(Gates.action("gametest_run").title("Run game tests")
+        r.add(Gates.action(Tool.destructive("gametest_run")).title("Run game tests")
                 .desc("Singleplayer only. Runs game tests (the /test command) and waits for the results: pass/fail of each test, "
                         + "its error message and position. mode=list lists the tests the game knows. Tests are built in the world "
                         + "near the player. On NeoForge before 1.21.5 and on Fabric the test command may need the game test "
@@ -40,7 +41,7 @@ final class TestTools {
                 .anyThread()
                 .handler(TestTools::gametest));
 
-        r.add(Gates.action("tick_control").title("Tick control")
+        r.add(Gates.action(Tool.changing("tick_control")).title("Tick control")
                 .desc("Singleplayer only. The game clock (like /tick): status, freeze, unfreeze, step N ticks while frozen (waits "
                         + "until they ran), sprint N ticks as fast as possible (waits), or set the tick rate. Use freeze + step to "
                         + "advance a machine or mob exactly, then inspect it.")

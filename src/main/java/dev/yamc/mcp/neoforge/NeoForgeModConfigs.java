@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Any mod's NeoForge configs (ModConfigSpec), for mod_config: read every value, set one. */
+/** Any mod's NeoForge configs (ModConfigSpec), for mod_config and mod_config_set. */
 final class NeoForgeModConfigs {
     private NeoForgeModConfigs() {}
 
@@ -32,17 +32,8 @@ final class NeoForgeModConfigs {
         return out;
     }
 
-    static Object set(String modId, String path, Object value) {
-        for (ModConfig c : ModConfigs.getModConfigs(modId)) {
-            if (!(c.getSpec() instanceof ModConfigSpec spec) || !spec.isLoaded()) continue;
-            for (ModConfigSpec.ConfigValue<?> v : values(spec.getValues()))
-                if (path(v).equals(path)) return setValue(v, value);
-        }
-        throw new ToolException("No loaded config value '" + path + "' for mod '" + modId + "'. List them with mod_config without path.");
-    }
-
     @SuppressWarnings("unchecked")
-    private static <T> Object setValue(ModConfigSpec.ConfigValue<T> v, Object value) {
+    private static <T> Object set(ModConfigSpec.ConfigValue<T> v, Object value) {
         if (!v.getSpec().test(value)) {
             Object r = v.getSpec().getRange();
             throw new ToolException("Value " + value + " is not allowed for " + path(v) + (r == null ? "." : " (allowed: " + r + ")."));
@@ -68,7 +59,8 @@ final class NeoForgeModConfigs {
         var restart = spec.restartType();
         return new Platform.ConfigValue(path(v), v.get(), v.getDefault(), range == null ? null : range.toString(),
                 comment == null || comment.isBlank() ? null : comment.trim(),
-                restart == ModConfigSpec.RestartType.NONE ? null : restart.name().toLowerCase(Locale.ROOT));
+                restart == ModConfigSpec.RestartType.NONE ? null : restart.name().toLowerCase(Locale.ROOT),
+                value -> set(v, value));
     }
 
     private static String path(ModConfigSpec.ConfigValue<?> v) {

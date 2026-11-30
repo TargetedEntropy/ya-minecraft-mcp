@@ -43,7 +43,7 @@ final class InspectTools {
     private InspectTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("block_inspect").title("Inspect block (client vs server)")
+        r.add(Tool.reading("block_inspect").title("Inspect block (client vs server)")
                 .desc("One block as the client and (in singleplayer) the integrated server see it: state, block entity NBT, and "
                         + "a comparison of the two. Keys only on the server are data the block entity does not sync to the "
                         + "client (getUpdateTag / update packet). The server side adds scheduled ticks, whether the block entity "
@@ -52,7 +52,7 @@ final class InspectTools {
                 .anyThread()
                 .handler(InspectTools::blockInspect));
 
-        r.add(Tool.builder("entity_inspect").title("Inspect entity (client vs server)")
+        r.add(Tool.reading("entity_inspect").title("Inspect entity (client vs server)")
                 .desc("One entity as the client and (in singleplayer) the integrated server see it: class, position, saved NBT and "
                         + "the NBT keys that differ between the sides. The server side adds AI: goals and target goals (running "
                         + "or not, priority), current target, navigation path, brain activities, running behaviors and memories, "
@@ -62,7 +62,7 @@ final class InspectTools {
                 .anyThread()
                 .handler(InspectTools::entityInspect));
 
-        r.add(Tool.builder("capabilities_at").title("Block storage (capabilities)")
+        r.add(Tool.reading("capabilities_at").title("Block storage (capabilities)")
                 .desc("Singleplayer only. The item, fluid and energy storage a block exposes to other mods (NeoForge capabilities; "
                         + "Fabric Transfer API, plus Team Reborn Energy when installed), read on the server: every slot and tank "
                         + "with amounts and capacities. Also lists which of item/fluid/energy each side exposes, to debug "

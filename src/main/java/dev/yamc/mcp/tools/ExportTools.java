@@ -39,7 +39,7 @@ final class ExportTools {
     private ExportTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("export_data").title("Export data to disk")
+        r.add(Tool.changing("export_data").title("Export data to disk")
                 .desc("Dump registries (ids, names, tags, and codec JSON for data-driven entries), tags and recipes to JSON files under <game dir>/yamcmcp-export/<timestamp>/ for offline analysis or grep. Returns the directory and file counts.")
                 .schema(Schema.of().strArray("what", "Any of registries, tags, recipes (default all).")
                         .str("namespace", "Only registries whose id is in this namespace (registries/tags export).")

@@ -101,15 +101,16 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
 - `gametest_run`: run game tests (`/test`) and wait for per-test pass/fail with errors; `mode=list` lists them.
 - `tick_control`: freeze, step N ticks, sprint, or change the tick rate, waiting until done.
 - `packet_log`: count and list network packets while recording; mod channels show as `custom_payload <id>`.
-- `mod_config`: a mod's NeoForge config values (with defaults, ranges, comments) and setting one, plus its own files in the
+- `mod_config`: a mod's NeoForge config values (with defaults, ranges, comments), plus its own files in the
   config folder (read-only; on Fabric, which has no shared config system, that is all there is). Values and files that look
   like credentials are withheld.
+- `mod_config_set` (an action tool, NeoForge only): change one of those values. It refuses YAMC MCP's own settings.
 - `keybinds` / `key_press`: every key binding (mods' too) and pressing one by name for N ticks, bound or not.
 - `screen_widgets` / `widget_click`: the open screen's widget tree (class, bounds, label, state, text fields) and clicking a
   widget or filling a text field by index.
 - `perf`: FPS, memory, server tick time (average and worst), loaded chunks, entities and ticking block entities by type and mod.
 - `mixins`: loaded mixin configs, and the mixins applied to a given class (to find out why one did not apply).
-- `screenshot` `save_baseline` / `compare_baseline`: render regression checks with a differing-pixel count and a diff image.
+- `screenshot_save_baseline` and `screenshot` `compare_baseline`: render regression checks with a differing-pixel count and a diff image.
 
 **Actions:** `send_chat`, `run_command`, `look_at`, `select_slot`, `interact`, `mine_block`, `move`, `container_click`, `open_inventory`, `close_screen`, `highlight`, `clear_highlights`, `notify_player`
 
@@ -132,10 +133,19 @@ NeoForge: `config/yamcmcp-client.toml`. Fabric: `config/yamcmcp.properties` (sam
 
 - Binds to loopback only.
 - Requires a bearer token.
-- Rejects browser requests from non-localhost `Origin`s (DNS-rebinding protection).
+- Rejects browser requests from non-localhost `Origin`s, including `null` (DNS-rebinding protection).
+- `mod_config_set` refuses to change YAMC MCP's own settings, so it can't loosen these limits.
 - With actions enabled, the AI can chat and run commands as you. On multiplayer servers that is visible to others and may break server rules.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+### Replacing the token
+
+Versions before 0.4.2 wrote the token to the game log. If you shared a log from one, replace the token:
+
+1. Close the game and delete `config/yamcmcp-token.txt`.
+2. Start the game and run `/yamc connect` to copy the new setup command.
+3. Run `claude mcp remove minecraft`, then the new command. In channel mode, just restart Claude Code.
 
 ## Development
 

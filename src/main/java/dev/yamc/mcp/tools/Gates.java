@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.platform.Settings;
 import dev.yamc.mcp.mcp.Tool;
 
@@ -14,8 +15,12 @@ final class Gates {
     static final Tool.Gate LOCATE = new Tool.Gate(() -> Settings.ENABLE_LOCATE.get(),
             "Locate tools are disabled (config: tools.enableLocate=false).");
 
-    /** Builder for a tool that changes game state: not read-only, and gated on tools.enableActions. */
-    static Tool.Builder action(String name) {
-        return Tool.builder(name).mutating().gate(ACTIONS);
+    static final Tool.Gate MOD_CONFIGS = new Tool.Gate(() -> YamcMcp.platform().hasModConfigs(),
+            "This mod loader has no shared config system (NeoForge only): edit the mod's file under config/ (shown by mod_config) "
+                    + "and restart, or use the mod's own reload command if it has one.");
+
+    /** A tool that acts in the game: gated on tools.enableActions. */
+    static Tool.Builder action(Tool.Builder tool) {
+        return tool.gate(ACTIONS);
     }
 }

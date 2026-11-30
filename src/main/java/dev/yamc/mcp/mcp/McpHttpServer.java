@@ -195,9 +195,12 @@ public final class McpHttpServer {
         return MessageDigest.isEqual(given, token.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** DNS-rebinding protection: browsers send Origin; only accept localhost origins. Non-browser clients send none. */
+    /**
+     * DNS-rebinding protection: browsers send Origin; only accept localhost origins. Non-browser clients send none.
+     * "null" is what a sandboxed frame or a local file sends, so it is refused like any other non-local origin.
+     */
     static boolean originAllowed(String origin) {
-        if (origin == null || origin.isEmpty() || "null".equals(origin)) return true;
+        if (origin == null || origin.isEmpty()) return true;
         try {
             String host = URI.create(origin).getHost();
             return host != null && (host.equals("localhost") || host.equals("127.0.0.1") || host.equals("[::1]") || host.equals("::1"));

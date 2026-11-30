@@ -24,7 +24,7 @@ final class EntityTools {
     private EntityTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("nearby_entities").title("Nearby entities")
+        r.add(Tool.reading("nearby_entities").title("Nearby entities")
                 .desc("Entities near the player, nearest first: type, name, entity_id, position, distance, health, hostility. Filter by type id, category (hostile, passive, player, item, other) or name/type substring.")
                 .schema(Schema.of().number("radius", "Search radius (default 32, max 256).")
                         .str("type", "Entity type id, e.g. minecraft:zombie.")
@@ -32,7 +32,7 @@ final class EntityTools {
                         .str("query", "Substring of type id or name.")
                         .paging(50))
                 .handler(a -> ToolResult.json(nearby(a))));
-        r.add(Tool.builder("entity_info").title("Entity details")
+        r.add(Tool.reading("entity_info").title("Entity details")
                 .desc("Details of a single entity by entity_id (from nearby_entities / look_target): equipment, effects, health, attributes, passengers, vehicle, pose.")
                 .schema(Schema.of().reqInt("entity_id", "Numeric entity id."))
                 .handler(a -> ToolResult.json(entityInfo(a.reqInt("entity_id")))));

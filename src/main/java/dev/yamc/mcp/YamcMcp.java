@@ -33,6 +33,8 @@ public final class YamcMcp {
 
     private static Platform platform;
     private static McpHttpServer server;
+    /** In the config folder; both hold the token. */
+    private static final String TOKEN_FILE = "yamcmcp-token.txt", CONNECT_FILE = "yamcmcp-connect.txt";
     private static String token;
     private static String startError;
 
@@ -59,10 +61,11 @@ public final class YamcMcp {
             server = new McpHttpServer(protocol, Settings.BIND_ADDRESS.get(), Settings.PORT.get(), token);
             server.start();
             LOGGER.info("YAMC MCP server listening on {} with {} tools", server.url(), registry.all().size());
-            LOGGER.info("Connect Claude Code with: {}", connectCommand());
-            Files.writeString(platform.configDir().resolve("yamcmcp-connect.txt"),
+            Files.writeString(platform.configDir().resolve(CONNECT_FILE),
                     "# Plain HTTP (tools only, poll events):" + System.lineSeparator() + connectCommand() + System.lineSeparator() + System.lineSeparator()
                             + "# Channel mode (tools + pushed events):" + System.lineSeparator() + channelCommand() + System.lineSeparator(), StandardCharsets.UTF_8);
+            // Never log the command itself: it holds the token, and people share their logs.
+            LOGGER.info("To connect Claude Code, run /yamc connect in game or see {} in the config folder", CONNECT_FILE);
         } catch (Exception e) {
             startError = e.toString();
             LOGGER.error("Failed to start YAMC MCP server", e);
@@ -70,7 +73,7 @@ public final class YamcMcp {
     }
 
     private static String loadOrCreateToken() throws Exception {
-        Path p = platform.configDir().resolve("yamcmcp-token.txt");
+        Path p = platform.configDir().resolve(TOKEN_FILE);
         if (Files.exists(p)) {
             String t = Files.readString(p, StandardCharsets.UTF_8).trim();
             if (!t.isEmpty()) return t;
@@ -95,7 +98,7 @@ public final class YamcMcp {
         String jar = modJar != null ? modJar.toAbsolutePath().toString() : "<path to yamcmcp.jar>";
         String url = server != null ? server.url() : "http://127.0.0.1:" + Settings.PORT.get() + "/mcp";
         String cmd = "claude mcp add minecraft -- java -cp \"" + jar + "\" dev.yamc.mcp.bridge.StdioBridge --url " + url;
-        if (token != null) cmd += " --token-file \"" + platform.configDir().resolve("yamcmcp-token.txt").toAbsolutePath() + "\"";
+        if (token != null) cmd += " --token-file \"" + platform.configDir().resolve(TOKEN_FILE).toAbsolutePath() + "\"";
         return cmd + "\n# then start Claude Code with: claude --dangerously-load-development-channels server:minecraft";
     }
 

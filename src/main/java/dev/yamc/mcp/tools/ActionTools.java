@@ -9,6 +9,7 @@ import dev.yamc.mcp.client.Markers;
 import dev.yamc.mcp.client.Ticker;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.Schema;
+import dev.yamc.mcp.mcp.Tool;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
@@ -45,7 +46,7 @@ final class ActionTools {
     private ActionTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Gates.action("send_chat").title("Send chat message")
+        r.add(Gates.action(Tool.changing("send_chat")).title("Send chat message")
                 .desc("Send a chat message as the player (visible to everyone on the server). Messages starting with '/' are run as commands. Returns 'seq' for wait_for_event.")
                 .schema(Schema.of().reqStr("message", "Text to send."))
                 .handler(a -> {
@@ -57,7 +58,7 @@ final class ActionTools {
                     return seqResult("sent", seq);
                 }));
 
-        r.add(Gates.action("run_command").title("Run command")
+        r.add(Gates.action(Tool.destructive("run_command")).title("Run command")
                 .desc("Run a command as the player (with or without leading '/'), e.g. 'time set day' in singleplayer with cheats. Client-side mod commands are handled too. Output arrives as system_message events: use wait_for_event with the returned seq.")
                 .schema(Schema.of().reqStr("command", "Command text."))
                 .handler(a -> {
@@ -69,7 +70,7 @@ final class ActionTools {
                     return seqResult("command sent", seq);
                 }));
 
-        r.add(Gates.action("look_at").title("Look at")
+        r.add(Gates.action(Tool.changing("look_at")).title("Look at")
                 .desc("Turn the player's view: toward a block position (x,y,z, looks at block center), toward an entity (entity_id), or to absolute yaw/pitch (yaw 0=south, 90=west, 180=north, -90=east; pitch -90=up, 90=down).")
                 .schema(Schema.of().number("x", "Target X").number("y", "Target Y").number("z", "Target Z")
                         .integer("entity_id", "Entity to look at").number("yaw", "Absolute yaw").number("pitch", "Absolute pitch"))
@@ -96,7 +97,7 @@ final class ActionTools {
                     return ToolResult.json(o);
                 }));
 
-        r.add(Gates.action("select_slot").title("Select hotbar slot")
+        r.add(Gates.action(Tool.changing("select_slot")).title("Select hotbar slot")
                 .desc("Select hotbar slot 0-8.")
                 .schema(Schema.of().reqInt("slot", "0-8"))
                 .handler(a -> {
@@ -110,7 +111,7 @@ final class ActionTools {
                     return ToolResult.json(o);
                 }));
 
-        r.add(Gates.action("interact").title("Interact")
+        r.add(Gates.action(Tool.destructive("interact")).title("Interact")
                 .desc("Perform a single interaction like a mouse click. action: use_item (right-click air), use_on_block (right-click a block: x,y,z + face, or the crosshair block), attack (left-click entity by entity_id or crosshair entity), interact_entity (right-click entity), drop (drop one of held item), drop_stack, swap_hands, respawn (when dead). Server enforces reach.")
                 .schema(Schema.of().enumStr("action", "What to do.", true, "use_item", "use_on_block", "attack", "interact_entity", "drop", "drop_stack", "swap_hands", "respawn")
                         .enumStr("hand", "main (default) or off.", false, "main", "off")
@@ -119,13 +120,13 @@ final class ActionTools {
                         .integer("entity_id", "Entity for attack / interact_entity (default: crosshair entity)."))
                 .handler(ActionTools::interact));
 
-        r.add(Gates.action("mine_block").title("Mine block")
+        r.add(Gates.action(Tool.destructive("mine_block")).title("Mine block")
                 .desc("Look at and mine (break) the block at x,y,z with the held tool, waiting until it breaks or the timeout. Must be within reach. In singleplayer the game must not be paused (disable pause-on-focus-loss with F3+P).")
                 .schema(Schema.of().reqInt("x", "X").reqInt("y", "Y").reqInt("z", "Z").integer("timeout_seconds", "Default 15, max 120."))
                 .anyThread()
                 .handler(ActionTools::mine));
 
-        r.add(Gates.action("move").title("Move (hold keys)")
+        r.add(Gates.action(Tool.destructive("move")).title("Move (hold keys)")
                 .desc("Hold movement/action keys for a number of ticks (20 ticks = 1 second), like a player pressing them: forward, back, left, right, jump, sneak, sprint, attack, use. Optionally face a yaw first. Waits for completion and returns the new position. In singleplayer the game must not be paused (F3+P disables pause on focus loss).")
                 .schema(Schema.of().strArray("keys", "Keys to hold, e.g. [\"forward\",\"sprint\"].")
                         .integer("ticks", "Duration in ticks (default 20, max 600).")
@@ -134,7 +135,7 @@ final class ActionTools {
                 .anyThread()
                 .handler(ActionTools::move));
 
-        r.add(Gates.action("container_click").title("Click container slot")
+        r.add(Gates.action(Tool.destructive("container_click")).title("Click container slot")
                 .desc("Click a slot in the open container (slot index from open_container) or, with no screen open, the player inventory menu (slots: 0 craft result, 1-4 craft grid, 5-8 armor, 9-35 main, 36-44 hotbar, 45 offhand). click_type: pickup (default; button 0=left,1=right), quick_move (shift-click), swap (button = hotbar 0-8, or 40 offhand), throw (button 0 one, 1 stack), clone, pickup_all. Slot -999 clicks outside (drops carried).")
                 .schema(Schema.of().reqInt("slot", "Slot index.").integer("button", "Mouse button / hotbar index (default 0).")
                         .enumStr("click_type", "Click type.", false, "pickup", "quick_move", "swap", "clone", "throw", "quick_craft", "pickup_all"))
@@ -152,7 +153,7 @@ final class ActionTools {
                     return ToolResult.json(o);
                 }));
 
-        r.add(Gates.action("open_inventory").title("Open inventory")
+        r.add(Gates.action(Tool.changing("open_inventory")).title("Open inventory")
                 .desc("Open the player's inventory screen.")
                 .handler(a -> {
                     LocalPlayer p = Ctx.player();
@@ -160,7 +161,7 @@ final class ActionTools {
                     return ToolResult.ok("inventory opened");
                 }));
 
-        r.add(Gates.action("close_screen").title("Close screen")
+        r.add(Gates.action(Tool.changing("close_screen")).title("Close screen")
                 .desc("Close the currently open GUI/container (like pressing Escape).")
                 .handler(a -> {
                     Minecraft mc = Ctx.mc();
@@ -172,7 +173,7 @@ final class ActionTools {
                     return ToolResult.ok("closed " + name);
                 }));
 
-        r.add(Gates.action("highlight").title("Highlight in world")
+        r.add(Gates.action(Tool.changing("highlight")).title("Highlight in world")
                 .desc("Draw a colored outline box (visible through walls) with an optional floating label at a block or region, to show the player where something is. Returns a marker id.")
                 .schema(Schema.of().reqInt("x", "X").reqInt("y", "Y").reqInt("z", "Z")
                         .integer("x2", "Optional second corner X").integer("y2", "Y2").integer("z2", "Z2")
@@ -193,7 +194,7 @@ final class ActionTools {
                     return ToolResult.json(o);
                 }));
 
-        r.add(Gates.action("clear_highlights").title("Clear highlights")
+        r.add(Gates.action(Tool.changing("clear_highlights")).title("Clear highlights")
                 .desc("Remove one highlight marker by id, or all markers.")
                 .schema(Schema.of().integer("marker_id", "Marker to remove (default: all)."))
                 .handler(a -> {
@@ -201,7 +202,7 @@ final class ActionTools {
                     return ToolResult.ok("removed " + Markers.clear() + " markers");
                 }));
 
-        r.add(Gates.action("notify_player").title("Notify player")
+        r.add(Gates.action(Tool.changing("notify_player")).title("Notify player")
                 .desc("Show a message to the local player only (not sent to the server): in chat, the action bar, as a title, or as a toast popup.")
                 .schema(Schema.of().reqStr("message", "Text.").enumStr("mode", "Where (default chat).", false, "chat", "actionbar", "title", "toast")
                         .str("title", "Heading for toast/title modes."))

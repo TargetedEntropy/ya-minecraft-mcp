@@ -22,6 +22,14 @@ public final class Args {
         return obj;
     }
 
+    /**
+     * Fails if any of these arguments, which the tool used to take, is given: unknown arguments are ignored, so the call
+     * would look as if it had worked.
+     */
+    public void rejectRemoved(String message, String... keys) {
+        for (String k : keys) if (has(k)) throw new ToolException(message);
+    }
+
     public boolean has(String key) {
         return obj.has(key) && !obj.get(key).isJsonNull();
     }

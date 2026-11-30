@@ -44,7 +44,7 @@ final class DevTools {
     private enum Reload { ALL, RESOURCES, DATA }
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("logs").title("Game log")
+        r.add(Tool.reading("logs").title("Game log")
                 .desc("Recent lines of the game log (INFO and above, every mod), newest last, with stack traces for exceptions. "
                         + "Filter by level, logger (e.g. your mod id or package) and text; pass the returned latest_seq as since_seq "
                         + "to see only what is new." + UNTRUSTED)
@@ -58,7 +58,7 @@ final class DevTools {
                 .anyThread()
                 .handler(DevTools::logs));
 
-        r.add(Tool.builder("exceptions").title("Exceptions and crash reports")
+        r.add(Tool.reading("exceptions").title("Exceptions and crash reports")
                 .desc("Every distinct exception logged since startup, grouped by where it was thrown (type and top frames), with "
                         + "how often and when it happened and a sample stack trace; plus the newest crash reports. Use package to "
                         + "keep those passing through your mod's code. crash_report reads one report." + UNTRUSTED)
@@ -70,7 +70,7 @@ final class DevTools {
                 .anyThread()
                 .handler(DevTools::exceptions));
 
-        r.add(Gates.action("reload").title("Reload resources / data")
+        r.add(Gates.action(Tool.changing("reload")).title("Reload resources / data")
                 .desc("Reloads resource packs (models, textures, lang, shaders: like F3+T) and/or data packs (recipes, tags, loot "
                         + "tables, advancements: like /reload, singleplayer only), waits until done and returns the warnings and "
                         + "errors logged meanwhile. Use after editing assets or data of a mod running in a dev environment. "
@@ -79,7 +79,7 @@ final class DevTools {
                 .anyThread()
                 .handler(DevTools::reload));
 
-        r.add(Tool.builder("asset_audit").title("Asset audit")
+        r.add(Tool.reading("asset_audit").title("Asset audit")
                 .desc("Checks every block, item and entity type of a namespace (mod id) for what makes them show up broken in game: "
                         + "missing translations (raw keys like item.mymod.foo), missing or unreadable blockstate / item model files, "
                         + "models referring to models or textures that do not exist (the purple-black checkerboard), and, in "

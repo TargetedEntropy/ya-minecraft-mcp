@@ -86,8 +86,8 @@ final class NeoForgePlatform implements Platform {
     }
 
     @Override
-    public Object setModConfig(String modId, String path, Object value) {
-        return NeoForgeModConfigs.set(modId, path, value);
+    public boolean hasModConfigs() {
+        return true;
     }
 }
 //?}

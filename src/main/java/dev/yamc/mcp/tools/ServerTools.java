@@ -25,13 +25,17 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
 import net.minecraft.world.level.storage.loot.LootTable;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -40,29 +44,29 @@ final class ServerTools {
     private ServerTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("loot_table").title("Loot table")
+        r.add(Tool.reading("loot_table").title("Loot table")
                 .desc("Singleplayer only. A loot table (blocks/..., entities/..., chests/..., gameplay/...) with a flattened list of possible item drops and tag drops, plus the full table JSON. Find ids with registry_entries registry=minecraft:loot_table.")
                 .schema(Schema.of().reqStr("id", "Loot table id, e.g. minecraft:chests/simple_dungeon or minecraft:blocks/diamond_ore.")
                         .bool("include_raw", "Include full table JSON (default true)."))
                 .gate(Gates.INTEGRATED_SERVER)
                 .handler(a -> ToolResult.json(lootTable(a))));
 
-        r.add(Tool.builder("structure_info").title("Structure info")
+        r.add(Tool.reading("structure_info").title("Structure info")
                 .desc("Singleplayer only. A structure's biomes it can generate in, generation step, the structure sets that place it (spacing/separation/salt) and the full JSON.")
                 .schema(Schema.of().reqStr("id", "Structure id, e.g. minecraft:village_plains or minecraft:ancient_city.")
                         .bool("include_raw", "Include full structure JSON (default false)."))
                 .gate(Gates.INTEGRATED_SERVER)
                 .handler(a -> ToolResult.json(structureInfo(a))));
 
-        r.add(Tool.builder("locate_structure").title("Locate structure")
-                .desc("Singleplayer only (like /locate structure). Nearest structure (id or #tag) to the player or given x/z in the player's current dimension. The returned Y is approximate.")
+        r.add(Tool.reading("locate_structure").title("Locate structure")
+                .desc("Singleplayer only (like /locate structure). Finds a nearby structure (id or #tag) around the player or given x/z in the player's current dimension. Like /locate, it searches outward over each structure's placement grid and stops at the first ring with a match, so a closer one may exist, and a match can lie beyond the radius (see within_radius). Runs on the server thread: the game pauses during a long search, so use a small radius for rare structures. The returned Y is approximate.")
                 .schema(Schema.of().reqStr("structure", "Structure id or #tag, e.g. minecraft:stronghold, #minecraft:village.")
                         .integer("x", "Search origin X (default player).").integer("z", "Search origin Z (default player).")
-                        .integer("radius_chunks", "Search radius in chunks (default 100, max 300)."))
+                        .integer("radius_chunks", "Search radius in chunks (default 1000, max 4000). search_limit_chunks in the result is how far a search that finds nothing covers: less than the radius for densely placed structures. When searching several structures, those on a wider grid are searched farther. Structures placed in rings around the world origin (strongholds) ignore the radius, and a search for only those has no search_limit_chunks."))
                 .gate(Gates.INTEGRATED_SERVER).gate(Gates.LOCATE).anyThread()
                 .handler(ServerTools::locateStructure));
 
-        r.add(Tool.builder("locate_biome").title("Locate biome")
+        r.add(Tool.reading("locate_biome").title("Locate biome")
                 .desc("Singleplayer only (like /locate biome). Nearest biome (id or #tag) in the player's current dimension.")
                 .schema(Schema.of().reqStr("biome", "Biome id or #tag, e.g. minecraft:cherry_grove, #minecraft:is_ocean.")
                         .integer("x", "Origin X (default player).").integer("z", "Origin Z (default player).")
@@ -153,16 +157,19 @@ final class ServerTools {
         return o;
     }
 
-    /** A search run on the server thread: returns the found position and the matched entry, or null. */
+    /**
+     * @param hit         the found position and the matched entry, or null
+     * @param limitChunks how far the search goes before giving up, in chunks; empty if it is not a search over placement grids
+     */
+    private record SearchResult(@Nullable Pair<BlockPos, ? extends Holder<?>> hit, OptionalInt limitChunks) {}
+
+    /** Parses its arguments against the server registries and searches; runs on the server thread. */
     private interface Search {
-        Pair<BlockPos, ? extends Holder<?>> find(ServerLevel level, BlockPos origin);
+        SearchResult run(ServerLevel level, BlockPos origin);
     }
 
-    /**
-     * Runs a locate search on the integrated server around the player (or x/z) in the player's dimension.
-     * {@code prepare} parses the arguments against the server registries, on the server thread.
-     */
-    private static ToolResult locate(Args a, String foundKey, java.util.function.Function<ServerLevel, Search> prepare) throws Exception {
+    /** Runs a locate search on the integrated server around the player (or x/z) in the player's dimension. */
+    private static ToolResult locate(Args a, String foundKey, int radiusBlocks, Search search) throws Exception {
         record Origin(ResourceKey<Level> dim, BlockPos pos) {}
         Origin org = ClientThread.call(() -> {
             var p = Ctx.player();
@@ -170,39 +177,59 @@ final class ServerTools {
             return new Origin(p.level().dimension(), new BlockPos(a.integer("x", b.getX()), b.getY(), a.integer("z", b.getZ())));
         });
         return ToolResult.json(IntegratedServer.inLevel(org.dim(), 90_000, lvl -> {
-            Search search = prepare.apply(lvl);
             long t0 = System.currentTimeMillis();
-            var found = search.find(lvl, org.pos());
+            SearchResult result = search.run(lvl, org.pos());
+            var hit = result.hit();
             JsonObject o = new JsonObject();
-            o.addProperty("found", found != null);
+            o.addProperty("found", hit != null);
             o.addProperty("dimension", Mc.id(org.dim()).toString());
             o.add("origin", Json.pos(org.pos()));
-            if (found != null) {
-                o.addProperty(foundKey, found.getSecond().getRegisteredName());
-                o.add("pos", Json.pos(found.getFirst()));
-                double dx = found.getFirst().getX() - org.pos().getX(), dz = found.getFirst().getZ() - org.pos().getZ();
-                o.addProperty("horizontal_distance", Math.round(Math.sqrt(dx * dx + dz * dz)));
+            result.limitChunks().ifPresent(chunks -> o.addProperty("search_limit_chunks", chunks));
+            if (hit != null) {
+                o.addProperty(foundKey, hit.getSecond().getRegisteredName());
+                o.add("pos", Json.pos(hit.getFirst()));
+                double dx = hit.getFirst().getX() - org.pos().getX(), dz = hit.getFirst().getZ() - org.pos().getZ();
+                double distance = Math.sqrt(dx * dx + dz * dz);
+                o.addProperty("horizontal_distance", Math.round(distance));
+                o.addProperty("within_radius", distance <= radiusBlocks);
             }
             o.addProperty("search_ms", System.currentTimeMillis() - t0);
             return o;
         }));
     }
 
+    /** What /locate searches. Candidates grow with the square of it, and the search blocks the server thread. */
+    private static final int MAX_GRID_STEPS = 100;
+
     static ToolResult locateStructure(Args a) throws Exception {
         String spec = a.reqStr("structure");
-        int radius = a.integer("radius_chunks", 100, 1, 300);
-        return locate(a, "structure", lvl -> {
-            HolderSet<Structure> set = Regs.holderSet(Mc.registryOrThrow(lvl.registryAccess(), Registries.STRUCTURE), spec);
-            return (l, origin) -> l.getChunkSource().getGenerator().findNearestMapStructure(l, set, origin, radius, false);
+        int radius = a.integer("radius_chunks", 1000, 1, 4000);
+        return locate(a, "structure", radius * 16, (level, origin) -> {
+            HolderSet<Structure> set = Regs.holderSet(Mc.registryOrThrow(level.registryAccess(), Registries.STRUCTURE), spec);
+            // The game's radius counts steps of each structure's placement grid, not chunks, and is the same number of steps
+            // for all of them: enough for the densest grid to cover the radius. Without a grid (strongholds) it is unused.
+            OptionalInt spacing = gridSpacing(level, set);
+            int steps = spacing.isPresent() ? Math.min(MAX_GRID_STEPS, Mth.positiveCeilDiv(radius, spacing.getAsInt())) : 0;
+            var hit = level.getChunkSource().getGenerator().findNearestMapStructure(level, set, origin, steps, false);
+            return new SearchResult(hit, spacing.isPresent() ? OptionalInt.of(Math.min(radius, steps * spacing.getAsInt())) : spacing);
         });
+    }
+
+    /** The smallest placement grid spacing of the structures, in chunks; empty if none is placed on a grid. */
+    private static OptionalInt gridSpacing(ServerLevel level, HolderSet<Structure> structures) {
+        var state = level.getChunkSource().getGeneratorState();
+        return structures.stream().flatMap(s -> state.getPlacementsForStructure(s).stream())
+                .filter(RandomSpreadStructurePlacement.class::isInstance)
+                .mapToInt(p -> ((RandomSpreadStructurePlacement) p).spacing())
+                .min();
     }
 
     static ToolResult locateBiome(Args a) throws Exception {
         String spec = a.reqStr("biome");
         int radius = a.integer("radius", 6400, 64, 12800);
-        return locate(a, "biome", lvl -> {
-            HolderSet<Biome> set = Regs.holderSet(Mc.registryOrThrow(lvl.registryAccess(), Registries.BIOME), spec);
-            return (l, origin) -> l.findClosestBiome3d(set::contains, origin, radius, 32, 64);
+        return locate(a, "biome", radius, (level, origin) -> {
+            HolderSet<Biome> set = Regs.holderSet(Mc.registryOrThrow(level.registryAccess(), Registries.BIOME), spec);
+            return new SearchResult(level.findClosestBiome3d(set::contains, origin, radius, 32, 64), OptionalInt.empty());
         });
     }
 }

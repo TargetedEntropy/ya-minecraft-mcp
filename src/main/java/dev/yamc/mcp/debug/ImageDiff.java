@@ -48,23 +48,14 @@ public final class ImageDiff {
     }
 
     /**
-     * A screenshot's baseline options: save it under a name, compare it with a saved one, or both (compared first, so
-     * the same name compares with the previous image and then replaces it).
+     * Compares a finished screenshot with a baseline: adds a {@code comparison} object to {@code meta} and, if anything
+     * differs, the diff image to the result.
      * @param threshold per-channel difference (0-255) a pixel may have and still match
      */
-    public record Baseline(@Nullable String save, @Nullable String compare, int threshold) {}
-
-    /**
-     * Applies the baseline options to a finished screenshot ({@code img}, encoded as {@code png}): a comparison adds a
-     * {@code comparison} object to {@code meta} and, if anything differs, the diff image to the result.
-     */
-    public static void apply(Baseline b, NativeImage img, byte[] png, ToolResult result, JsonObject meta) throws IOException {
-        if (b.compare() != null) {
-            Result d = compare(img, b.compare(), b.threshold());
-            meta.add("comparison", d.json(b.compare()));
-            if (d.diffPng() != null) result.image(Base64.getEncoder().encodeToString(d.diffPng()), "image/png");
-        }
-        if (b.save() != null) meta.addProperty("baseline_saved", save(b.save(), png).getFileName().toString());
+    public static void addComparison(String name, int threshold, NativeImage img, ToolResult result, JsonObject meta) throws IOException {
+        Result d = compare(img, name, threshold);
+        meta.add("comparison", d.json(name));
+        if (d.diffPng() != null) result.image(Base64.getEncoder().encodeToString(d.diffPng()), "image/png");
     }
 
     public static Path file(String name) {
@@ -81,7 +72,7 @@ public final class ImageDiff {
 
     public static Result compare(NativeImage current, String name, int threshold) throws IOException {
         Path f = file(name);
-        if (!Files.isRegularFile(f)) throw new ToolException("No baseline '" + name + "'. Save one first with save_baseline.");
+        if (!Files.isRegularFile(f)) throw new ToolException("No baseline '" + name + "'. Save one first with screenshot_save_baseline.");
         try (InputStream in = Files.newInputStream(f); NativeImage base = NativeImage.read(in)) {
             int w = current.getWidth(), h = current.getHeight();
             if (base.getWidth() != w || base.getHeight() != h)

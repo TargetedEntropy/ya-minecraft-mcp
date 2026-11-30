@@ -32,13 +32,13 @@ final class ScreenTools {
     private ScreenTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("open_container").title("Open screen / container")
+        r.add(Tool.reading("open_container").title("Open screen / container")
                 .desc("The currently open GUI. For container screens (chests, furnaces, crafting, villager trades, anvils, modded machines) lists every slot with its index (use with container_click), plus furnace progress, brewing, enchanting costs and villager offers.")
                 .schema(Schema.of().bool("include_empty", "Include empty slots (default false).")
                         .bool("include_player_inventory", "Include the player's inventory slots of the menu (default false).")
                         .bool("include_components", "Full item components (default false)."))
                 .handler(a -> ToolResult.json(openContainer(a))));
-        r.add(Tool.builder("hud").title("HUD info")
+        r.add(Tool.reading("hud").title("HUD info")
                 .desc("Text shown on the HUD: scoreboard sidebar, boss bars, current title/subtitle and action bar message. Elements that are not currently shown are omitted (boss_bars is always present, possibly empty).")
                 .handler(a -> ToolResult.json(hud())));
     }

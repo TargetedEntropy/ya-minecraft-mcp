@@ -35,7 +35,7 @@ final class RegistryTools {
     static final String SOURCE_DESC = "Where to read the registry: auto (default: client view, falling back to the integrated server for server-only registries), client, or server (singleplayer/LAN host only; full fidelity incl. structures, worldgen, loot tables).";
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("registry_list").title("List registries")
+        r.add(Tool.reading("registry_list").title("List registries")
                 .desc("List every registry visible to the client: static (blocks, items, entity types, ... incl. modded registries), synced data-driven (biome, damage_type, enchantment, ...) and - in singleplayer - server-only data-driven ones (worldgen/structure, loot_table, ...). Shows entry count, tag count, source and whether entries can be dumped as JSON.")
                 .schema(Schema.of().idFilters().paging(200))
                 .handler(a -> {
@@ -53,7 +53,7 @@ final class RegistryTools {
                     }, 200));
                 }));
 
-        r.add(Tool.builder("registry_entries").title("List registry entries")
+        r.add(Tool.reading("registry_entries").title("List registry entries")
                 .desc("List entry ids of any registry with filtering and paging. Works for blocks, items, biomes, damage types, enchantments, entity types, structures (singleplayer), loot tables (singleplayer) and any modded registry. Filter by namespace (mod id), query (matches id or localized display name), regex, or tag membership.")
                 .schema(Schema.of().reqStr("registry", "Registry id, e.g. minecraft:block, minecraft:item, minecraft:worldgen/biome, minecraft:damage_type, minecraft:worldgen/structure, minecraft:loot_table.")
                         .idFilters()
@@ -64,7 +64,7 @@ final class RegistryTools {
                         .paging(100))
                 .handler(a -> ToolResult.json(withRegistry(a, RegistryTools::entries))));
 
-        r.add(Tool.builder("registry_entry").title("Registry entry details")
+        r.add(Tool.reading("registry_entry").title("Registry entry details")
                 .desc("Full details of one registry entry. Data-driven entries (biomes, damage types, enchantments, structures, worldgen features, loot tables, modded datapack registries, ...) are encoded to JSON with their own codec. Static entries get a type-specific summary (blocks: hardness, states, loot table; items: default components; entities: size, category; effects; attributes; ...). Always includes tags.")
                 .schema(Schema.of().reqStr("registry", "Registry id, e.g. minecraft:block.")
                         .reqStr("id", "Entry id, e.g. minecraft:oak_log.")
@@ -72,7 +72,7 @@ final class RegistryTools {
                         .source(SOURCE_DESC))
                 .handler(a -> ToolResult.json(withRegistry(a, RegistryTools::entry))));
 
-        r.add(Tool.builder("tags_list").title("List tags")
+        r.add(Tool.reading("tags_list").title("List tags")
                 .desc("List tags of a registry (with member counts), filtered by namespace/query/regex on the tag id. Common convention tags live in the 'c' namespace (e.g. #c:ingots).")
                 .schema(Schema.of().reqStr("registry", "Registry id, e.g. minecraft:item.")
                         .idFilters()
@@ -80,7 +80,7 @@ final class RegistryTools {
                         .paging(100))
                 .handler(a -> ToolResult.json(withRegistry(a, RegistryTools::tagsList))));
 
-        r.add(Tool.builder("tag_members").title("Tag members")
+        r.add(Tool.reading("tag_members").title("Tag members")
                 .desc("Resolve a tag to its member entries (nested tags are already flattened).")
                 .schema(Schema.of().reqStr("registry", "Registry id, e.g. minecraft:block.")
                         .reqStr("tag", "Tag id, e.g. #minecraft:logs or c:ingots.")
@@ -89,7 +89,7 @@ final class RegistryTools {
                         .paging(200))
                 .handler(a -> ToolResult.json(withRegistry(a, RegistryTools::tagMembers))));
 
-        r.add(Tool.builder("tags_of").title("Tags of an entry")
+        r.add(Tool.reading("tags_of").title("Tags of an entry")
                 .desc("Reverse lookup: every tag that contains the given entry.")
                 .schema(Schema.of().reqStr("registry", "Registry id.").reqStr("id", "Entry id.")
                         .source(SOURCE_DESC))

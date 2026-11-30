@@ -39,7 +39,7 @@ final class RecipeTools {
     static final String SOURCE_DESC = "auto (default: integrated server in singleplayer for full tag info, else the recipes the server synced to this client), client, or server.";
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("recipe_types").title("Recipe types")
+        r.add(Tool.reading("recipe_types").title("Recipe types")
                 .desc("All recipe types with recipe counts (vanilla and modded machines, e.g. create:mixing, mekanism:crushing).")
                 .schema(Schema.of().idFilters().source(SOURCE_DESC))
                 .handler(a -> {
@@ -64,7 +64,7 @@ final class RecipeTools {
                     return ToolResult.json(o);
                 }));
 
-        r.add(Tool.builder("recipes_search").title("Search recipes")
+        r.add(Tool.reading("recipes_search").title("Search recipes")
                 .desc("Search all recipes (vanilla and modded) by type, output item/tag, input item/tag ('what uses X'), recipe-id namespace, or query (matches recipe id and output name). Paged; each result has result stack and ingredients.")
                 .schema(Schema.of()
                         .str("type", "Recipe type id, e.g. minecraft:crafting, minecraft:smelting, create:mixing.")
@@ -76,7 +76,7 @@ final class RecipeTools {
                         .paging(25))
                 .handler(a -> ToolResult.json(search(a))));
 
-        r.add(Tool.builder("recipe_get").title("Get recipe")
+        r.add(Tool.reading("recipe_get").title("Get recipe")
                 .desc("Full details of one recipe by id: type, serializer, result, ingredients (with tags when known), shaped pattern, cooking time/xp, plus the raw codec-encoded JSON which covers modded recipe fields.")
                 .schema(Schema.of().reqStr("id", "Recipe id, e.g. minecraft:iron_pickaxe.")
                         .bool("include_raw", "Include the raw codec JSON (default true).")
@@ -90,7 +90,7 @@ final class RecipeTools {
                     return ToolResult.json(o);
                 }));
 
-        r.add(Tool.builder("craft_plan").title("Crafting plan")
+        r.add(Tool.reading("craft_plan").title("Crafting plan")
                 .desc("Recursive crafting plan for an item: chooses recipes, expands intermediate ingredients, subtracts what the player already has, and returns ordered craft steps, raw materials needed and what is missing. Reversible recipes (storage blocks, nuggets, compression/decompression tiers) are not used for intermediate steps unless the inventory already holds their input, so items like logs and ingots are treated as raw materials.")
                 .schema(Schema.of().reqStr("item", "Item id to craft.")
                         .integer("count", "How many (default 1).")
@@ -102,7 +102,7 @@ final class RecipeTools {
                         .source(SOURCE_DESC))
                 .handler(a -> ToolResult.json(CraftPlanner.plan(a, RecipeSource.from(a)))));
 
-        r.add(Tool.builder("craftable_now").title("Craftable now")
+        r.add(Tool.reading("craftable_now").title("Craftable now")
                 .desc("Recipes the player can craft right now from their inventory (ingredient counts only; reports whether a crafting table is needed).")
                 .schema(Schema.of().str("type", "Recipe type (default minecraft:crafting).")
                         .idFilters()

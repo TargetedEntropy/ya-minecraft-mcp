@@ -35,17 +35,17 @@ final class WorldTools {
     private WorldTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("world_info").title("World info")
+        r.add(Tool.reading("world_info").title("World info")
                 .desc("World/session info: dimension, day/time, weather, moon phase, difficulty, world border, build limits, server address/brand, singleplayer flag, FPS, loaded chunks. With x/y/z (defaults: player position) also biome, light levels and surface heights at that position.")
                 .schema(Schema.of().integer("x", "X (default player)").integer("y", "Y (default player)").integer("z", "Z (default player)"))
                 .handler(a -> ToolResult.json(worldInfo(a))));
-        r.add(Tool.builder("look_target").title("Crosshair target")
+        r.add(Tool.reading("look_target").title("Crosshair target")
                 .desc("What the player is looking at: the block (with state, face, block entity) and/or entity along the view ray, up to max_distance. Reports whether it is within interaction reach.")
                 .schema(Schema.of().number("max_distance", "Ray length in blocks (default 32, max 256).")
                         .bool("include_fluids", "Stop the ray at fluids (default false).")
                         .bool("include_nbt", "Include client-known block entity NBT (default false)."))
                 .handler(a -> ToolResult.json(lookTarget(a))));
-        r.add(Tool.builder("players_online").title("Online players")
+        r.add(Tool.reading("players_online").title("Online players")
                 .desc("Players in the tab list with ping and game mode.")
                 .schema(Schema.of().paging(100))
                 .handler(a -> {

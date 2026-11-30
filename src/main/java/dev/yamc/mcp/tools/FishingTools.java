@@ -26,14 +26,14 @@ final class FishingTools {
     private FishingTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("fishing_status").title("Fishing status")
+        r.add(Tool.reading("fishing_status").title("Fishing status")
                 .desc("The player's fishing state: which hand holds a rod (durability, enchantments like Lure / Luck of the Sea), whether a line is cast, "
                         + "the bobber's position and state (flying, bobbing, hooked_in_entity), whether it is in water, whether a fish is biting right now, "
                         + "and open-water fishing (needed for treasure; singleplayer only). Fish bites are also recorded as fish_bite events and catches as fish_caught.")
                 .anyThread()
                 .handler(a -> ToolResult.json(status())));
 
-        r.add(Gates.action("fish").title("Fish")
+        r.add(Gates.action(Tool.changing("fish")).title("Fish")
                 .desc("Fish automatically with the held rod: cast, wait for a bite, reel in at the right moment, and collect the catch. Repeats for 'casts' catches. "
                         + "Stops early if the rod is about to break, the line lands outside water, or no fish bites within timeout_seconds. "
                         + "One call runs at most 8 minutes (it then returns what it caught so far; call again to continue). Only one fish call runs at a time. "

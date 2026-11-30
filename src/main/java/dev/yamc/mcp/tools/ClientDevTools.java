@@ -32,13 +32,13 @@ final class ClientDevTools {
     private static final int MAX_WIDGETS = 300;
 
     static void register(ToolRegistry r) {
-        r.add(Tool.builder("keybinds").title("Key bindings")
+        r.add(Tool.reading("keybinds").title("Key bindings")
                 .desc("Every key binding (vanilla and mods): its name (translation key, e.g. key.mymod.open), category, bound "
                         + "key and display name. Filter with query. Press one with key_press.")
                 .schema(Schema.of().str("query", "Case-insensitive substring of the name, display name, category or key."))
                 .handler(ClientDevTools::keybinds));
 
-        r.add(Gates.action("key_press").title("Press a key binding")
+        r.add(Gates.action(Tool.destructive("key_press")).title("Press a key binding")
                 .desc("Presses a key binding by name (from keybinds) as if the player pressed its key: held down for the given "
                         + "ticks and counted as one click, so mods that poll consumeClick() or isDown() react. Works without the "
                         + "key being bound. The game must be in a world with no screen open for most bindings to act.")
@@ -47,20 +47,20 @@ final class ClientDevTools {
                 .anyThread()
                 .handler(ClientDevTools::keyPress));
 
-        r.add(Tool.builder("screen_widgets").title("Screen widgets")
+        r.add(Tool.reading("screen_widgets").title("Screen widgets")
                 .desc("The open screen (any mod GUI): its class, title and size, and every widget in it: class, position and size "
                         + "(GUI coordinates), label, whether active/visible/focused, and text field contents. Each widget has an "
                         + "index for widget_click. Container slots are in open_container.")
                 .handler(a -> ToolResult.json(screenWidgets())));
 
-        r.add(Gates.action("widget_click").title("Click / type in a widget")
+        r.add(Gates.action(Tool.destructive("widget_click")).title("Click / type in a widget")
                 .desc("Clicks a widget of the open screen by its index from screen_widgets (a left click at its center, through "
                         + "the screen like a real click), or with text, replaces a text field's contents.")
                 .schema(Schema.of().reqStr("index", "Widget index from screen_widgets, e.g. 3 or 2.1.")
                         .str("text", "Set this text in a text field instead of clicking."))
                 .handler(ClientDevTools::widgetClick));
 
-        r.add(Tool.builder("perf").title("Performance")
+        r.add(Tool.reading("perf").title("Performance")
                 .desc("Client and (singleplayer) server performance: FPS, memory, server tick time (average, worst of the last "
                         + "100 ticks), tick rate, loaded chunks, and entity and ticking block entity counts by type and by mod, "
                         + "busiest first, to find what a mod adds that costs time.")
@@ -68,7 +68,7 @@ final class ClientDevTools {
                 .anyThread()
                 .handler(a -> ToolResult.json(Perf.snapshot(a.integer("top", 15, 1, 100)))));
 
-        r.add(Tool.builder("mixins").title("Mixins")
+        r.add(Tool.reading("mixins").title("Mixins")
                 .desc("Mixin configs loaded in the game (every mod's), with their package, priority and how many classes they "
                         + "target; filter with config. With target (a class name), the mixins actually applied to that class "
                         + "and the configs that declare it as a target, to find out why a mixin did not apply. Classes are only "

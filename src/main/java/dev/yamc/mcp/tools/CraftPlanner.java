@@ -2,7 +2,6 @@ package dev.yamc.mcp.tools;
 
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.mcp.Args;
-import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.planning.Plan;
 import dev.yamc.mcp.planning.Planner;
 import dev.yamc.mcp.recipe.RecipeView;
@@ -24,6 +23,7 @@ final class CraftPlanner {
 
     /** Off the client thread. */
     static JsonObject plan(Args a, RecipeSource src) throws Exception {
+        src.needsIdsFor(a, "exclude_namespaces");
         Item target = Ctx.item(a.reqStr("item"));
         int count = a.integer("count", 1, 1, 100000);
         Set<String> types = new HashSet<>();
@@ -34,10 +34,10 @@ final class CraftPlanner {
         Map<Item, Integer> owned = !a.bool("use_inventory", true) ? Map.of() : ClientThread.call(() ->
                 Ctx.mc().player == null ? Map.<Item, Integer>of() : Inventories.counts(Ctx.player().getInventory(), false));
         RecipeGraph graph = RecipeGraph.of(src, types);
-        if (!graph.craftable(target)) throw new ToolException(noRecipe(graph, target, types));
+        if (!graph.craftable(target)) throw src.notFound(noRecipe(graph, target, types));
         Plan<Item, RecipeView> plan = Planner.plan(graph.book(Set.copyOf(a.strList("exclude_namespaces"))), owned, target, count,
                 a.integer("max_depth", 8, 1, 20), raw::contains);
-        return PlanJson.plan(plan, graph, src.source());
+        return PlanJson.plan(plan, graph, src);
     }
 
     private static String noRecipe(RecipeGraph graph, Item target, Set<String> types) {

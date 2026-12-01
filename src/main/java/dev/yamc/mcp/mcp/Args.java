@@ -26,6 +26,11 @@ public final class Args {
         return obj.has(key) && !obj.get(key).isJsonNull();
     }
 
+    /** Whether an argument has something in it: not blank text or an empty list, which clients can send for none. */
+    public boolean hasValue(String key) {
+        return has(key) && (obj.get(key).isJsonArray() ? !obj.getAsJsonArray(key).isEmpty() : !str(key, "").isBlank());
+    }
+
     public String str(String key, String def) {
         if (!has(key)) return def;
         JsonElement e = obj.get(key);

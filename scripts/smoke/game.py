@@ -3,10 +3,10 @@ import os
 import re
 import signal
 import socket
-import subprocess
 import time
 from pathlib import Path
 
+from launcher import Launcher
 from worlds import Worlds
 
 PORT = 25599
@@ -29,7 +29,7 @@ class Game:
         self.dir = Path("run-test") / node
         self.log = Path("build/smoke") / f"{node}.log"
         self.worlds = Worlds(self.dir)
-        self.process = None
+        self.launcher = None
 
     @property
     def neoforge(self):
@@ -53,8 +53,8 @@ class Game:
             text = fml.read_text() if fml.exists() else "earlyWindowControl = false\n"
             fml.write_text(text.replace("earlyWindowControl = true", "earlyWindowControl = false"))
 
-    def start(self, timeout=600):
-        """Starts the game in a new flat world, and waits until the mod's server is up."""
+    def start(self, timeout=600, server=None):
+        """Starts the game in a new flat world, or on a server (host:port), and waits until the mod's server is up."""
         deadline = time.monotonic() + 30  # for a game that is still closing
         while port_busy() and time.monotonic() < deadline:
             time.sleep(0.5)
@@ -62,18 +62,20 @@ class Game:
             raise StartError(f"port {PORT} already in use (another client running?)")
         self._prepare()
         self.worlds.delete_all()  # of runs that did not end normally
-        self.world = self.worlds.new()
-        command = ["./gradlew", f":{self.node}:runTestClient", "--no-configuration-cache", f"-PsmokeWorld={self.world}"]
-        if not os.environ.get("DISPLAY"):
-            command = ["xvfb-run", "-a", *command]
+        if server:
+            where = f"-PjoinServer={server}"
+        else:
+            self.world = self.worlds.new()
+            where = f"-PsmokeWorld={self.world}"
+        command = ["./gradlew", f":{self.node}:runTestClient", "--no-configuration-cache", where]
         with self.log.open("w") as log:
-            self.process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+            self.launcher = Launcher(command, log)
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             text = self.log.read_text(errors="replace")
             if "YAMC MCP server listening" in text:
                 return
-            if self.process.poll() is not None or FAILED.search(text):
+            if self.launcher.ended() or FAILED.search(text):
                 details = [line for line in text.splitlines() if DETAILS.search(line)][:15]
                 raise StartError("\n".join([f"client failed before the server started; see {self.log}", *details]))
             time.sleep(1)
@@ -95,24 +97,32 @@ class Game:
 
     def _running(self):
         """Also looks at the port, in case the game's process was not recognized: its world must not be deleted under it."""
-        return bool(self._pids()) or self.process.poll() is None or port_busy()
+        return bool(self._pids()) or self.launcher.running() or port_busy()
 
     def stop(self):
         """Stops the game, and then deletes its world."""
-        if self.process is None:
+        if self.launcher is None:
             return
-        for sig, wait in ((signal.SIGTERM, 20), (signal.SIGKILL, 10)):
-            for pid in self._pids():
+        # Once the game has stopped, Gradle ends by itself and xvfb-run stops its display, so the launcher is only stopped if
+        # that does not happen, or if there is no game yet.
+        for sig, launcher_sig, wait in ((signal.SIGTERM, None, 20), (signal.SIGKILL, signal.SIGTERM, 10),
+                                        (signal.SIGKILL, signal.SIGKILL, 10)):
+            pids = self._pids()
+            for pid in pids:
                 try:
                     os.kill(pid, sig)
                 except ProcessLookupError:
                     pass
-            if self.process.poll() is None:
-                self.process.send_signal(sig)
+            if launcher_sig is not None:
+                self.launcher.stop(launcher_sig)
+            elif not pids and not self.launcher.ended():
+                continue
             deadline = time.monotonic() + wait
             while self._running() and time.monotonic() < deadline:
                 time.sleep(0.5)
+            if not self._running():
+                break
         if self._running():
-            print(f"the game did not stop, so its world {self.world} was kept; the next run deletes it")
+            print("the game did not stop, so its world (if it made one) was kept; the next run deletes it")
         else:
             self.worlds.delete_all()

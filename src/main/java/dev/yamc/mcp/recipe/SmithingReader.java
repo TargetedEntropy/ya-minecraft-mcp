@@ -20,18 +20,17 @@ final class SmithingReader implements RecipeReader {
     public RawRecipe read(JsonObject json) {
         RawRecipe r = new RawRecipe();
         for (String key : json.keySet()) if (!KNOWN_KEYS.contains(key)) r.gap("unknown field '" + key + "'");
-        for (String key : new String[]{"template", "base", "addition"})
-            if (json.has(key)) r.inputs().add(new RawRecipe.ItemInput(json.get(key), 1, 1));
+        for (String key : new String[]{"template", "base", "addition"}) {
+            if (!json.has(key)) continue;
+            if (key.equals("base")) r.traits(new Traits(r.inputs().size(), null));
+            r.inputs().add(new RawRecipe.ItemInput(json.get(key), 1, 1));
+        }
         JsonElement result = json.get("result");
         if (result == null) {
             r.gap("the result depends on the items used");
             return r;
         }
-        JsonObject stack = new JsonObject();
-        if (result.isJsonObject()) stack = result.getAsJsonObject().deepCopy();
-        else stack.add("id", result);
-        long count = stack.has("count") ? stack.remove("count").getAsLong() : 1;
-        r.outputs().add(new RawRecipe.ItemOutput(stack, count, 1));
+        r.outputs().add(RawRecipe.ItemOutput.of(result));
         return r;
     }
 }

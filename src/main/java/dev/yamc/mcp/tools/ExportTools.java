@@ -91,7 +91,8 @@ final class ExportTools {
                         .forEach(r -> arr.add(RecipeJson.recipe(r, src.regs(), true)));
                 write(dir.resolve("recipes.json"), arr);
                 summary.addProperty("recipes", arr.size());
-                summary.addProperty("recipe_source", src.source());
+                summary.addProperty("recipe_source", src.origin().id());
+                if (!src.origin().limits().isEmpty()) summary.add("recipe_limits", Json.strings(src.origin().limits()));
             } catch (Exception ex) {
                 summary.addProperty("recipes_error", ex.getMessage());
             }

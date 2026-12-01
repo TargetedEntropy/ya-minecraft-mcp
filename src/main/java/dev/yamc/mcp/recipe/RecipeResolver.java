@@ -37,7 +37,7 @@ final class RecipeResolver {
         for (RawRecipe.Input input : raw.inputs()) {
             switch (input) {
                 case RawRecipe.FluidInput f -> inputs.add(new RecipeView.FluidInput(f.ingredient(), f.amount(), f.chance()));
-                case RawRecipe.ItemInput i -> parse(Ingredient.CODEC, i.ingredient()).map(Recipes::ing).ifPresentOrElse(ing -> {
+                case RawRecipe.ItemInput i -> parse(Ingredient.CODEC, i.ingredient()).map(x -> Recipes.ing(x, regs)).ifPresentOrElse(ing -> {
                     inputs.add(new RecipeView.ItemInput(ing, i.amount(), i.chance()));
                     if (ing.matchesNothing()) raw.gap(Recipes.NO_MATCH);
                 }, () -> raw.gap("an ingredient that could not be read"));
@@ -52,8 +52,9 @@ final class RecipeResolver {
                         () -> raw.gap("a result that could not be read"));
             }
         }
-        return new RecipeContents(List.copyOf(inputs), List.copyOf(outputs), raw.requirements(),
-                RecipeView.Coverage.ofReader(raw.gaps()), List.copyOf(raw.gaps()));
+        // Traits refer to inputs by index, so they are wrong if one could not be read.
+        Traits traits = inputs.size() == raw.inputs().size() ? raw.traits() : Traits.NONE;
+        return new RecipeContents(List.copyOf(inputs), List.copyOf(outputs), raw.requirements(), traits, raw.doubts());
     }
 
     private RawRecipe readRaw(RecipeReader reader, String type, Recipe<?> recipe) {

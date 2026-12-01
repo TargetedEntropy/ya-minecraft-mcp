@@ -4,7 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.recipe.Ing;
 import dev.yamc.mcp.recipe.RecipeView;
-import dev.yamc.mcp.recipe.Recipes;
+import dev.yamc.mcp.recipe.Traits;
 import dev.yamc.mcp.util.Json;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -74,12 +74,28 @@ public final class RecipeJson {
         return o;
     }
 
+    /** What to know about using a recipe besides its ingredients and result. The same wherever recipes are shown. */
+    public static void addDetails(JsonObject o, RecipeView r) {
+        if (!r.requirements().isEmpty()) o.add("requirements", r.requirements());
+        if (r.traits().keepsDataOf() != null) o.addProperty("result_keeps_data_of", "ingredient " + (r.traits().keepsDataOf() + 1));
+        Traits.Repeat repeat = r.traits().repeat();
+        if (repeat != null) {
+            JsonObject j = new JsonObject();
+            j.addProperty("min", repeat.min());
+            j.addProperty("max", repeat.max());
+            j.addProperty("note", "shown with the fewest; each one more " + (repeat.addsToResult() ? "makes one more" : "does not make more"));
+            o.add("last_ingredient_count", j);
+        }
+        if (!r.doubts().rules().isEmpty()) o.add("other_rules", Json.strings(r.doubts().rules()));
+        if (!r.doubts().itemsKnown()) o.add("possibly_incomplete", Json.strings(r.doubts().possiblyIncomplete()));
+    }
+
     /** id, type, result, pattern/key or ingredients, cooking data; plus the codec JSON when raw. */
     public static JsonObject recipe(RecipeView r, HolderLookup.Provider regs, boolean raw) {
         JsonObject o = new JsonObject();
         o.addProperty("id", r.id().toString());
         o.addProperty("type", r.type());
-        o.addProperty("serializer", r.serializer());
+        r.serializer().ifPresent(s -> o.addProperty("serializer", s));
         if (!r.group().isEmpty()) o.addProperty("group", r.group());
         if (!r.result().isEmpty()) o.add("result", Stacks.json(r.result(), false, regs));
         if (r.outputs().size() > 1 || r.outputs().stream().anyMatch(x -> x instanceof RecipeView.FluidOutput || !x.guaranteed()))
@@ -119,9 +135,8 @@ public final class RecipeJson {
             o.addProperty("cooking_time_ticks", r.cooking().ticks());
             o.addProperty("experience", r.cooking().experience());
         }
-        if (!r.requirements().isEmpty()) o.add("requirements", r.requirements());
-        if (!r.gaps().isEmpty()) o.add("possibly_incomplete", Json.strings(r.gaps()));
-        if (raw) o.add("raw", Json.encode(Recipes.codec(), r.recipe(), regs));
+        addDetails(o, r);
+        if (raw) o.add("raw", r.raw().encode(regs));
         return o;
     }
 }

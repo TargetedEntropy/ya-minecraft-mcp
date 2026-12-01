@@ -68,10 +68,10 @@ and movement or mining tools can't run.
 |---|---|---|
 | Static registries (blocks, items, entities, fluids, effects, ...; modded registries too) | ✅ | ✅ |
 | Synced data-driven registries (biome, damage_type, enchantment, dimension_type, trims, ...) and their tags | ✅ | ✅ |
-| Recipes, modded included | ✅ up to 1.21.1 (ingredient tags flattened to item lists); ❌ from 1.21.2, servers no longer send recipes to clients | ✅ from the integrated server, tags intact |
+| Recipes, modded included | ✅ up to 1.21.1 (ingredient tags flattened to item lists); ⚠️ from 1.21.2, only the recipes you have unlocked (from the recipe book), because servers don't send the rest | ✅ from the integrated server, tags intact |
 | Structures, structure sets, worldgen features, noise, loot tables, locate | ❌ server-only data | ✅ |
 
-Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`).
+Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
 ## Tools (93)
 
@@ -83,6 +83,10 @@ Every response reports a `source` (`static`, `synced`, `integrated_server`, `cli
   chances, inputs that are not used up, heat and energy. Other modded recipes show what Minecraft's recipe API gives.
 - A recipe that may take or make more than is shown lists why in `possibly_incomplete`, and a search says how many such
   recipes it may have missed. `craft_plan` skips recipes it cannot plan with, and says why.
+- On servers from 1.21.2, these tools use your recipe book (except `recipe_conflicts`, which needs every recipe). It only
+  has recipes you have unlocked, without brewing, some special recipes or many modded machine recipes, so a recipe that
+  isn't found may still exist. It also only shows the items, so any recipe may have other rules, such as keeping an
+  item's data. Results say so in `limits`. Their ids start with `rb:` and only work with these tools.
 
 **Packs:** `resource_trace` (which mods or packs provide a file, and which one is used), `tag_trace` (who put each entry in a tag), `loot_simulate` (rolls a loot table many times to estimate drop rates)
 **Info:** `mods_list`, `item_tooltip`, `advancements`, `statistics`, `chat_history`, `events_since`, `wait_for_event`, `push_settings`, `export_data`
@@ -138,7 +142,8 @@ List tools share the same filters (`namespace`, `query`, which matches the id or
 ## Config
 
 NeoForge: `config/yamcmcp-client.toml`. Fabric: `config/yamcmcp.properties` (same keys without the section prefix, e.g. `port`,
-`enableActions`, `push.eventTypes`; read at startup, so restart the game after editing).
+`enableActions`, `push.eventTypes`; read at startup, so restart the game after editing). After an update, new settings are
+added to your file with their defaults, and your own settings stay as they are.
 
 - `server.port` (25599), `server.bindAddress` (127.0.0.1), `server.requireToken` (true), `server.clientThreadTimeoutMs`
 - `tools.enableActions` (true): set false for a read-only mod. Action tools are then hidden.
@@ -185,11 +190,14 @@ Gradle runs on JDK 25 (Stonecutter needs it); JDK 21 is also used as the toolcha
   singleplayer world named `mcptest`. Headless: `xvfb-run -a ./gradlew :<node>:runTestClient`.
 - `scripts/smoke-test.sh <node>`: starts a test client in a new flat world, checks the tools over MCP, reports pass/fail
   and deletes the world. Needs Python 3. Use `--only GROUP` to run some of the checks.
+- `scripts/server-test.sh <node> --accept-eula`: checks recipes and tasks on Mojang's own server, in a temporary folder and
+  only reachable from this computer. The flag means that you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA).
+  Build the NeoForge node of that version first, which downloads the server. Not for 1.21.1.
 - The source is kept in the `1.21.1-neoforge` state. Version-specific code is marked with Stonecutter comments
   (`//? if >=1.21.2 {` ... `//?} else {` ... `//?}`). To work on another version in the IDE, run
   `./gradlew "Set active project to 26.3-fabric"`, and `./gradlew "Reset active project"` before committing.
 - Where version code lives: `platform/` (what a loader provides), `fabric/` and `neoforge/` (entrypoints, events, config),
-  `recipe/Recipes` (the recipe API), `util/Mc` (small API differences), `util/Inventories`, `client/Markers` (rendering).
+  `recipe/Recipes` (the recipe API), `recipe/RecipeBook` (the recipe book), `util/Mc` (small API differences), `util/Inventories`, `client/Markers` (rendering).
   Tools call these instead of writing version conditions themselves.
 
 ## Publishing

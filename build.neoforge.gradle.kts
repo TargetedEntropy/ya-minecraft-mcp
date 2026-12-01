@@ -35,7 +35,10 @@ neoForge {
             gameDirectory = rootProject.file("run-test/$node")
             // The smoke test gives the name of a new world, which is flat and peaceful.
             val smokeWorld = providers.gradleProperty("smokeWorld").orNull
-            systemProperty("yamcmcp.devAutoWorld", smokeWorld ?: "mcptest")
+            // The server test joins a server instead.
+            val joinServer = providers.gradleProperty("joinServer").orNull
+            if (joinServer != null) programArguments.addAll("--quickPlayMultiplayer", joinServer)
+            else systemProperty("yamcmcp.devAutoWorld", smokeWorld ?: "mcptest")
             if (smokeWorld != null) systemProperty("yamcmcp.devFlatWorld", "true")
             programArguments.addAll("--width", "854", "--height", "480")
         }

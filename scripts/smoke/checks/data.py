@@ -25,14 +25,17 @@ def registries(h):
 def recipes(h):
     h.works("recipe_get", "oak_planks", id="minecraft:oak_planks")
     h.works("recipes_search", "crafting_table", output="minecraft:crafting_table")
+    h.works("recipe_get", '"tags": ["#minecraft:planks"]', id="minecraft:chest", include_raw=False)
     h.works("craft_plan", item="minecraft:chest")
     smithing = h.call("recipe_get", id="minecraft:netherite_sword_smithing", include_raw=False)
     h.check("a smithing recipe is read in full", len(smithing["ingredients"]) == 3
-            and smithing["result"]["id"] == "minecraft:netherite_sword" and "possibly_incomplete" not in smithing, smithing)
+            and smithing["result"]["id"] == "minecraft:netherite_sword" and "possibly_incomplete" not in smithing
+            and smithing["result_keeps_data_of"] == "ingredient 2", smithing)
     found = h.call("recipes_search", type="minecraft:smithing", input="minecraft:netherite_ingot", query="netherite_sword")
     h.check("smithing recipes are found by input", found["total"] == 1, found)
     plan = h.call("craft_plan", item="minecraft:netherite_sword", recipe_types=["minecraft:smithing"], use_inventory=False)
     h.check("craft_plan uses smithing recipes", plan["missing"].get("minecraft:netherite_ingot") == 1, plan)
+    transmuting(h)
     h.works("recipes_search", "possibly_missed", type="minecraft:crafting", output="minecraft:firework_star")
     h.works("craftable_now", "skipped_recipes")
     h.works("recipe_conflicts", "not_checked", page_size=5)
@@ -69,3 +72,46 @@ def packs_and_loot(h):
     h.refuses("loot_simulate", "treasure maps", id="minecraft:chests/shipwreck_map")
     h.refuses("loot_simulate", "yamcsmoke:map makes treasure maps", id="yamcsmoke:map")
     h.refuses("loot_simulate", "give entity_id", id="minecraft:entities/pig")
+
+
+def transmuting(h):
+    """Recipes that keep an item's data. Since 1.21.2 dyeing a shulker box is one, and since 26.1 so is copying a map."""
+    version = h.game.node.rsplit("-", 1)[0]
+    if version == "1.21.1":
+        return
+    found = h.call("recipes_search", type="minecraft:crafting", output="minecraft:red_shulker_box", source="server")["items"]
+    dyeing = [r for r in found if r["serializer"] == "minecraft:crafting_transmute"]
+    h.check("dyeing a shulker box shows its items, and that it has other rules", len(dyeing) == 1
+            and len(dyeing[0]["ingredients"]) == 2 and dyeing[0]["result"]["count"] == 1
+            and dyeing[0]["result_keeps_data_of"] == "ingredient 1" and "would not change" in str(dyeing[0]["other_rules"])
+            and not {"possibly_incomplete", "requirements", "last_ingredient_count"} & dyeing[0].keys(), found)
+    h.area()
+    h.do("give @s minecraft:red_shulker_box", "give @s minecraft:red_dye")
+    h.until("the items arrived", lambda: "red_dye" in str(h.call("player_inventory")))
+    now = [r for r in h.call("craftable_now", query="red_shulker_box")["items"] if r["id"] == dyeing[0]["id"]]
+    h.check("craftable_now says that dyeing has other rules", now and "would not change" in str(now[0]["other_rules"]), now)
+
+    def conflict(ours, theirs):
+        pairs = h.call("recipe_conflicts", namespace="yamcsmoke", page_size=100)["items"]
+        return [p for p in pairs if {r["id"] for r in p["recipes"]} == {ours, theirs}]
+
+    found = conflict("yamcsmoke:red_box", dyeing[0]["id"])
+    h.check("a conflict with a recipe that has other rules is not certain", len(found) == 1 and not found[0]["certain"], found)
+    if not version.startswith("26."):
+        return
+    copying = h.call("recipe_get", id="minecraft:map_cloning", include_raw=False)
+    h.check("copying a map shows the fewest empty maps, and the range", len(copying["ingredients"]) == 2
+            and copying["last_ingredient_count"]["max"] == 8, copying)
+    if version == "26.3":  # makes the same kind of map as the one that is copied
+        h.check("copying a map has no certain result", "result" not in copying
+                and "depends on the items" in str(copying["possibly_incomplete"]), copying)
+        h.refuses("craft_plan", "do not show what they make", item="minecraft:filled_map", use_inventory=False)
+    else:
+        h.check("copying a map makes two with one empty map", copying["result"]["count"] == 2
+                and "possibly_incomplete" not in copying, copying)
+        found = conflict("yamcsmoke:three_maps", "minecraft:map_cloning")
+        h.check("recipe_conflicts checks every number of empty maps, and shows a pair once", len(found) == 1
+                and not found[0]["certain"] and len(found[0]["example_items"]) == 4, found)
+        plan = h.call("craft_plan", item="minecraft:filled_map", count=2, use_inventory=False)
+        h.check("craft_plan copies a map with one empty map", plan["steps"][-1]["recipe"] == "minecraft:map_cloning"
+                and plan["steps"][-1]["crafts"] == 1 and plan["steps"][-1]["produces"] == 2, plan)

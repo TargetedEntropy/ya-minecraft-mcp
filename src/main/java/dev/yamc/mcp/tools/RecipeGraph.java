@@ -63,7 +63,7 @@ final class RecipeGraph {
     private RecipeGraph(List<RecipeView> recipes, Set<String> types) {
         for (RecipeView r : recipes) {
             if (!types.contains(r.type())) continue;
-            if (r.itemOutputs().isEmpty() && !r.gaps().isEmpty()) unknownOutput.merge(r.type(), 1, Integer::sum);
+            if (r.itemOutputs().isEmpty() && !r.doubts().itemsKnown()) unknownOutput.merge(r.type(), 1, Integer::sum);
             Set<Item> made = new HashSet<>();
             for (RecipeView.ItemOutput o : r.itemOutputs()) made.add(o.item().getItem());
             for (Item out : made) {

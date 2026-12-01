@@ -20,6 +20,9 @@ import java.util.List;
  * it if it is the expected item, check that it arrived, and clear what is left in the grid.
  */
 final class CraftTask extends SlotTask {
+    /** How long the server gets to show the result: 5 seconds, as it can pause for a moment. Usually takes a tick or two. */
+    private static final int RESULT_TICKS = 100;
+
     private record Cell(Slot slot, Ing ingredient) {}
 
     private final ItemStack expected;
@@ -83,7 +86,7 @@ final class CraftTask extends SlotTask {
     /** Puts one item in each cell, from the given one on. What is held is kept for the next cell if it fits there too. */
     private Phase fill(int index) {
         return () -> {
-            if (index == cells.size()) return awaitResult(3 * Effects.settleTicks());
+            if (index == cells.size()) return awaitResult(Math.max(RESULT_TICKS, 3 * Effects.settleTicks()));
             Cell cell = cells.get(index);
             if (cell.slot.hasItem()) return stop("something else was put in the grid");
             ItemStack held = menu.getCarried();
@@ -104,7 +107,7 @@ final class CraftTask extends SlotTask {
     /** The server works out the result. */
     private Phase awaitResult(int ticks) {
         return () -> {
-            if (!result.hasItem()) return ticks > 0 ? awaitResult(ticks - 1) : stop("the grid made nothing (the recipe may have rules of its own)");
+            if (!result.hasItem()) return ticks > 0 ? awaitResult(ticks - 1) : stop("no result appeared in the grid (the recipe may have rules of its own, or the server may be slow)");
             if (!result.getItem().is(expected.getItem()))
                 return stop("the grid would make " + result.getItem().getHoverName().getString() + " instead, so it was not taken");
             int had = countResult();

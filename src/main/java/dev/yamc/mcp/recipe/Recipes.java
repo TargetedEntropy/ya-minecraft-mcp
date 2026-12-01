@@ -3,10 +3,9 @@ package dev.yamc.mcp.recipe;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.mojang.serialization.JsonOps;
 import dev.yamc.mcp.YamcMcp;
-import dev.yamc.mcp.recipe.RecipeView.Coverage;
 import dev.yamc.mcp.util.IdentityCache;
+import dev.yamc.mcp.util.Json;
 import dev.yamc.mcp.util.Mc;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -25,35 +24,26 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 
 /**
  * Reads recipes into {@link RecipeView}s. The only place that knows the recipe API of the Minecraft
- * version being built; everything version-specific about recipes is in this file.
+ * version being built; everything version-specific about recipes is in this file, and in {@link RecipeBook} for displays.
  */
 public final class Recipes {
     private Recipes() {}
 
-    /** Recipes are synced to clients only before 1.21.2; later, only the integrated server has them. */
-    //? if >=1.21.2 {
-    /*public static final boolean CLIENT_HAS_RECIPES = false;
-    *///?} else
-    public static final boolean CLIENT_HAS_RECIPES = true;
-
     private static final IdentityCache<RecipeHolder<?>, List<RecipeView>> CACHE = new IdentityCache<>();
 
     /**
-     * Copies a manager's recipes as they are now, on the thread that changes them. Get the views on another thread, with
-     * {@link #views}: big packs have 100k+ recipes, and those with a {@link RecipeReader} are encoded to JSON. They are
+     * Copies a manager's recipes as they are now, on the thread that changes them. Make the views on another
+     * thread: big packs have 100k+ recipes, and those with a {@link RecipeReader} are encoded to JSON. They are
      * kept until a recipe is added, removed or replaced.
      */
-    public static FutureTask<List<RecipeView>> capture(RecipeManager manager, HolderLookup.Provider regs, @Nullable Level level) {
-        return CACHE.capture(manager.getRecipes(), regs, recipes -> readAll(recipes, regs, level));
-    }
-
-    /** The views of captured recipes. */
-    public static List<RecipeView> views(FutureTask<List<RecipeView>> captured) throws Exception {
-        return CACHE.get(captured);
+    public static Callable<List<RecipeView>> capture(RecipeManager manager, HolderLookup.Provider regs, @Nullable Level level) {
+        FutureTask<List<RecipeView>> views = CACHE.capture(manager.getRecipes(), regs, recipes -> readAll(recipes, regs, level));
+        return () -> CACHE.get(views);
     }
 
     private static List<RecipeView> readAll(List<RecipeHolder<?>> recipes, HolderLookup.Provider regs, @Nullable Level level) {
@@ -86,9 +76,9 @@ public final class Recipes {
         if (r instanceof ShapedRecipe sr) {
             width = sr.getWidth();
             height = sr.getHeight();
-            for (var o : sr.getIngredients()) slots.add(o.map(Recipes::ing));
+            for (var o : sr.getIngredients()) slots.add(o.map(i -> ing(i, regs)));
         } else {
-            for (Ingredient i : r.placementInfo().ingredients()) slots.add(Optional.of(ing(i)));
+            for (Ingredient i : r.placementInfo().ingredients()) slots.add(Optional.of(ing(i, regs)));
         }
         RecipeView.Cooking cooking = r instanceof AbstractCookingRecipe cr ? new RecipeView.Cooking(cr.cookingTime(), cr.experience()) : null;
         *///?} else {
@@ -98,15 +88,14 @@ public final class Recipes {
             width = sr.getWidth();
             height = sr.getHeight();
         }
-        for (Ingredient i : r.getIngredients()) slots.add(i.isEmpty() ? Optional.empty() : Optional.of(ing(i)));
+        for (Ingredient i : r.getIngredients()) slots.add(i.isEmpty() ? Optional.empty() : Optional.of(ing(i, regs)));
         RecipeView.Cooking cooking = r instanceof AbstractCookingRecipe cr ? new RecipeView.Cooking(cr.getCookingTime(), cr.getExperience()) : null;
         //?}
-        List<Optional<Ing>> grid = width > 0 ? List.copyOf(slots) : List.of();
+        Layout layout = width > 0 ? new Layout(List.copyOf(slots), width, height) : Layout.NONE;
         RecipeReader.RecipeKind kind = new RecipeReader.RecipeKind(serializer, r.getClass().getName());
         RecipeContents c = RecipeReader.ALL.stream().filter(reader -> reader.reads(kind)).findFirst().map(reader -> resolver.read(reader, type, r))
                 .orElseGet(() -> fromApi(serializer, r.isSpecial(), slots.stream().flatMap(Optional::stream).toList(), result(r, regs, level)));
-        return new RecipeView(id, type, serializer, group, c.inputs(), c.outputs(), c.requirements(), c.coverage(), c.gaps(),
-                grid, width, height, r.isSpecial(), cooking, r);
+        return new RecipeView(id, type, Optional.of(serializer), group, c, layout, r.isSpecial(), cooking, registries -> Json.encode(codec(), r, registries));
     }
 
     static final String NO_MATCH = "an ingredient that no item matches, so it cannot be used";
@@ -123,19 +112,19 @@ public final class Recipes {
         // These always have ingredients. Since 1.21.2 the game shows none of them if one matches nothing.
         boolean hidden = ingredients.isEmpty() && !special && FULLY_SHOWN.contains(serializer);
         boolean matchesNothing = hidden || ingredients.stream().anyMatch(Ing::matchesNothing);
-        List<String> gaps = apiGaps(serializer, special, matchesNothing, !inputs.isEmpty(), !outputs.isEmpty());
-        return new RecipeContents(List.copyOf(inputs), outputs, new JsonObject(), Coverage.ofApi(special, matchesNothing, gaps), gaps);
+        return new RecipeContents(List.copyOf(inputs), outputs, new JsonObject(), Traits.NONE,
+                apiDoubts(serializer, special, matchesNothing, !inputs.isEmpty(), !outputs.isEmpty()));
     }
 
     /** Why what Minecraft's recipe API shows may not be the whole recipe. */
-    static List<String> apiGaps(String serializer, boolean special, boolean matchesNothing, boolean hasInputs, boolean hasResult) {
-        List<String> gaps = new ArrayList<>();
-        if (special) gaps.add("a special recipe, whose result may depend on the items used");
-        if (matchesNothing) gaps.add(NO_MATCH);
-        if (!FULLY_SHOWN.contains(serializer)) gaps.add("only what Minecraft's recipe API shows for " + serializer);
-        if (!hasInputs) gaps.add("no inputs could be read");
-        if (!hasResult) gaps.add("no result could be read");
-        return List.copyOf(gaps);
+    static Doubts apiDoubts(String serializer, boolean special, boolean matchesNothing, boolean hasInputs, boolean hasResult) {
+        List<String> missing = new ArrayList<>(), unchecked = new ArrayList<>();
+        if (special) missing.add("a special recipe, whose result may depend on the items used");
+        if (matchesNothing) missing.add(NO_MATCH);
+        if (!FULLY_SHOWN.contains(serializer)) unchecked.add("only what Minecraft's recipe API shows for " + serializer);
+        if (!hasInputs) unchecked.add("no inputs could be read");
+        if (!hasResult) unchecked.add("no result could be read");
+        return new Doubts(missing, unchecked, List.of());
     }
 
     /** The result stack, or EMPTY when the recipe has none or computing it throws (some modded recipes do). */
@@ -152,12 +141,24 @@ public final class Recipes {
         }
     }
 
-    static Ing ing(Ingredient i) {
+    static Ing ing(Ingredient i, HolderLookup.Provider regs) {
         //? if >=1.21.2 {
         /*List<Item> options = i.items().map(net.minecraft.core.Holder::value).distinct().toList();
         *///?} else
         List<Item> options = java.util.Arrays.stream(i.getItems()).filter(s -> !isEmptyTag(s)).map(ItemStack::getItem).distinct().toList();
-        return new Ing(options, YamcMcp.platform().customIngredient(i), i);
+        return new Ing(options, YamcMcp.platform().customIngredient(i), new FromGame(i, regs));
+    }
+
+    private record FromGame(Ingredient ingredient, HolderLookup.Provider regs) implements Ing.Match {
+        @Override
+        public boolean accepts(ItemStack stack) {
+            return ingredient.test(stack);
+        }
+
+        @Override
+        public List<String> tags() {
+            return Recipes.tags(ingredient, regs);
+        }
     }
 
     /** NeoForge for 1.21.1 shows a barrier with a name for a tag without items. A real barrier ingredient has no name. */
@@ -165,14 +166,13 @@ public final class Recipes {
         return s.isEmpty() || s.is(net.minecraft.world.item.Items.BARRIER) && s.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
     }
 
-    /** Tags in an ingredient's codec form: "#tag" strings (1.21.2+) or {"tag": ...} objects (before). */
-    static List<String> tags(Ingredient i) {
+    /**
+     * Tags in an ingredient's codec form: "#tag" strings (1.21.2+) or {"tag": ...} objects (before). Since 1.21.2 a tag is
+     * encoded as its items without the registries. An ingredient that cannot be encoded has no tag information.
+     */
+    private static List<String> tags(Ingredient i, HolderLookup.Provider regs) {
         List<String> out = new ArrayList<>();
-        try {
-            Ingredient.CODEC.encodeStart(JsonOps.INSTANCE, i).result().ifPresent(j -> collectTags(j, out));
-        } catch (Exception ignored) {
-            // custom or unencodable ingredient: no tag information
-        }
+        collectTags(Json.encode(Ingredient.CODEC, i, regs), out);
         return out;
     }
 

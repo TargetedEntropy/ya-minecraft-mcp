@@ -27,9 +27,7 @@ public final class Guard {
         player = mc.player;
         level = mc.level;
         if (player == null || level == null) throw new ToolException("Not in a world. Join a world first.");
-        if (!mc.hasSingleplayerServer() && !Settings.TASKS_ON_MULTIPLAYER.get())
-            throw new ToolException("Tasks that act on their own are off on multiplayer servers, because many servers forbid automation "
-                    + "(config: tools.tasksOnMultiplayer=false). Only the player can turn this on.");
+        requireAllowed();
         if (mc.isPaused()) throw new ToolException("The game is paused. Close the menu, or press F3+P in game to disable pause-on-focus-loss.");
         if (player.isDeadOrDying()) throw new ToolException("The player is dead.");
         screen = Mc.screen(mc);
@@ -37,6 +35,13 @@ public final class Guard {
         health = health();
         hurtTime = player.hurtTime;
         deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
+    }
+
+    /** Fails if tasks are not allowed here. On the client thread. */
+    public static void requireAllowed() {
+        if (!Minecraft.getInstance().hasSingleplayerServer() && !Settings.TASKS_ON_MULTIPLAYER.get())
+            throw new ToolException("Tasks that act on their own are off on multiplayer servers, because many servers forbid automation "
+                    + "(config: tools.tasksOnMultiplayer=false). Only the player can turn this on.");
     }
 
     private float health() {

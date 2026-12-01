@@ -8,6 +8,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RecipeReaderTest {
@@ -21,6 +22,78 @@ class RecipeReaderTest {
 
     private static RawRecipe gregTech(String json) {
         return read(new GregTechReader(), json);
+    }
+
+    private static RawRecipe transmute(String fields) {
+        return read(new TransmuteReader(), "{\"type\":\"minecraft:crafting_transmute\"," + fields + "}");
+    }
+
+    private static void assertMakes(RawRecipe r, String item, long amount) {
+        assertEquals(List.of(), r.gaps());
+        RawRecipe.ItemOutput out = (RawRecipe.ItemOutput) r.outputs().get(0);
+        assertEquals(item, out.stack().get("id").getAsString());
+        assertFalse(out.stack().has("count"));
+        assertEquals(amount, out.amount());
+    }
+
+    @Test
+    void transmutingTakesOneMaterialInEveryResultFormat() {
+        for (String result : List.of("\"minecraft:red_shulker_box\"", "{\"id\":\"minecraft:red_shulker_box\"}",
+                "{\"id\":\"minecraft:red_shulker_box\",\"count\":1}")) {
+            RawRecipe r = transmute("\"input\":\"#minecraft:shulker_boxes\",\"material\":\"minecraft:red_dye\",\"result\":" + result);
+            assertMakes(r, "minecraft:red_shulker_box", 1);
+            assertEquals(2, r.inputs().size());
+            assertEquals(new Traits(0, null), r.traits());
+            assertTrue(r.requirements().isEmpty());
+            assertFalse(r.doubts().none()); // the game refuses some items
+            assertTrue(r.doubts().itemsKnown());
+        }
+    }
+
+    @Test
+    void copyingAMapShowsTheAmountsOfOneCraft() {
+        RawRecipe r = transmute("""
+                "input":"minecraft:filled_map","material":"minecraft:map","material_count":{"min":1,"max":8},
+                "result":{"id":"minecraft:filled_map"},"add_material_count_to_result":true""");
+        assertMakes(r, "minecraft:filled_map", 2);
+        assertEquals(2, r.inputs().size());
+        assertEquals(new Traits.Repeat(1, 8, true), r.traits().repeat());
+    }
+
+    @Test
+    void transmutingWithSeveralMaterialsHasAnInputForEach() {
+        String rest = ",\"input\":\"a:a\",\"material\":\"a:b\",\"result\":{\"id\":\"a:c\",\"count\":2}";
+        RawRecipe added = transmute("\"material_count\":{\"min\":3},\"add_material_count_to_result\":true" + rest);
+        assertMakes(added, "a:c", 5);
+        assertEquals(4, added.inputs().size());
+        assertTrue(added.inputs().stream().allMatch(i -> i.amount() == 1));
+        assertEquals(new Traits.Repeat(3, 8, true), added.traits().repeat());
+        RawRecipe exact = transmute("\"material_count\":3" + rest);
+        assertMakes(exact, "a:c", 2);
+        assertEquals(4, exact.inputs().size());
+        assertNull(exact.traits().repeat());
+    }
+
+    @Test
+    void transmutingReportsWhatItCannotKnow() {
+        String inputs = "\"input\":\"#minecraft:clonable_maps\",\"material\":\"minecraft:map\"";
+        for (String result : List.of("", ",\"result\":{}", ",\"result\":{\"count\":2}")) {
+            RawRecipe r = transmute(inputs + result);
+            assertEquals(List.of("the result depends on the items used"), r.gaps());
+            assertEquals(List.of(), r.outputs());
+        }
+        assertEquals(List.of("unknown field 'new'"), transmute(inputs + ",\"result\":\"a:b\",\"new\":1").gaps());
+        assertEquals(1, transmute(inputs + ",\"result\":\"a:b\",\"material_count\":{\"min\":4,\"max\":2}").gaps().size());
+        assertEquals(1, transmute("\"input\":\"a:a\",\"result\":\"a:b\"").gaps().size());
+    }
+
+    @Test
+    void upgradingGearKeepsTheDataOfTheBase() {
+        String rest = "\"base\":\"minecraft:diamond_sword\",\"addition\":\"minecraft:netherite_ingot\",\"result\":{\"id\":\"minecraft:netherite_sword\"}}";
+        RawRecipe full = read(new SmithingReader(), "{\"type\":\"minecraft:smithing_transform\",\"template\":\"a:t\"," + rest);
+        assertEquals(new Traits(1, null), full.traits());
+        assertTrue(full.doubts().none());
+        assertEquals(0, read(new SmithingReader(), "{\"type\":\"minecraft:smithing_transform\"," + rest).traits().keepsDataOf());
     }
 
     @Test

@@ -26,7 +26,10 @@ final class FabricPlatform implements Platform {
 
     @Override
     public Settings.Source settings() {
-        if (settings == null) settings = FileSettings.load(configDir().resolve("yamcmcp.properties"));
+        if (settings == null) settings = FileSettings.load(configDir().resolve("yamcmcp.properties"), (message, problem) -> {
+            if (problem == null) YamcMcp.LOGGER.info(message);
+            else YamcMcp.LOGGER.warn(message, problem);
+        });
         return settings;
     }
 

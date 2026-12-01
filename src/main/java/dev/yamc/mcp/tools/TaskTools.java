@@ -10,8 +10,8 @@ import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.recipe.RecipeView;
 import dev.yamc.mcp.tasks.Guard;
+import dev.yamc.mcp.util.ClientThread;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 
 /** Whole tasks, done and checked over many ticks. Each is watched by a {@link Guard}. */
@@ -27,11 +27,22 @@ final class TaskTools {
             return s.integer("timeout_seconds", "Default " + defaultSeconds + ", max " + maxSeconds + ".");
         }
 
-        ToolResult run(Args a, Start task) throws Exception {
+        /** Checks that tasks are allowed before anything else, so that the model is not told to fix an argument first. */
+        ToolResult run(Args a, Preparation task) throws Exception {
+            ClientThread.call(() -> {
+                Guard.requireAllowed();
+                return null;
+            });
+            Start start = task.prepare();
             int seconds = a.integer("timeout_seconds", defaultSeconds, 1, maxSeconds);
             // The guard's own limit comes first, so that the task can clean up and report.
-            return ToolResult.json(Ticker.run(() -> task.start(new Guard(seconds)), (seconds + 20) * 1000L));
+            return ToolResult.json(Ticker.run(() -> start.start(new Guard(seconds)), (seconds + 20) * 1000L));
         }
+    }
+
+    /** Reads the arguments and whatever else the task needs. Not on the client thread. */
+    private interface Preparation {
+        Start prepare() throws Exception;
     }
 
     private interface Start {
@@ -49,14 +60,14 @@ final class TaskTools {
                         .reqInt("count", "How many (1 to 10000).")
                         .enumStr("to", "Where to.", true, Args.choices(TransferTask.To.class).toArray(String[]::new))))
                 .anyThread()
-                .handler(a -> {
+                .handler(a -> TRANSFER.run(a, () -> {
                     Item item = Ctx.item(a.reqStr("item"));
                     int count = a.reqInt("count");
                     if (count < 1 || count > 10_000) throw new ToolException("count must be 1 to 10000.");
                     a.reqStr("to");
                     TransferTask.To to = a.choice("to", TransferTask.To.CONTAINER);
-                    return TRANSFER.run(a, guard -> new TransferTask(guard, item, count, to));
-                }));
+                    return guard -> new TransferTask(guard, item, count, to);
+                })));
 
         r.add(Gates.action(Tool.destructive("craft")).title("Craft")
                 .desc("Crafts one recipe in the open crafting table, or in the inventory's 2x2 grid when no screen is open, with items from the "
@@ -66,15 +77,14 @@ final class TaskTools {
                         .integer("crafts", "How many times to craft it (default 1, max 64). Each makes as many as the recipe's result says.")
                         .recipeSource()))
                 .anyThread()
-                .handler(a -> {
-                    ResourceLocation id = a.reqId("recipe");
-                    RecipeView recipe = RecipeSource.from(a).byId(id).orElseThrow(() -> new ToolException("No recipe '" + id + "'. Use recipes_search."));
+                .handler(a -> CRAFT.run(a, () -> {
+                    RecipeView recipe = RecipeSource.from(a).get(a.reqId("recipe"));
                     if (!recipe.type().equals("minecraft:crafting")) throw new ToolException("Only crafting recipes can be crafted, and this is " + recipe.type() + ".");
                     recipe.blocker().ifPresent(why -> {
                         throw new ToolException("This recipe cannot be crafted automatically: " + why + ".");
                     });
-                    return CRAFT.run(a, guard -> new CraftTask(guard, recipe, a.integer("crafts", 1, 1, 64)));
-                }));
+                    return guard -> new CraftTask(guard, recipe, a.integer("crafts", 1, 1, 64));
+                })));
 
         r.add(Gates.action(Tool.destructive("go_to")).title("Go to")
                 .desc("Walks to a position and checks that the player got there. Only walks, jumps up one block, drops up to 3 and opens doors and gates "
@@ -84,10 +94,10 @@ final class TaskTools {
                 .schema(WALK.addTo(Schema.of().reqInt("x", "X.").reqInt("y", "Y of the feet.").reqInt("z", "Z.")
                         .integer("range", "How close is close enough, in blocks (default 0, max 10), e.g. 2 to reach a chest.")))
                 .anyThread()
-                .handler(a -> {
+                .handler(a -> WALK.run(a, () -> {
                     BlockPos to = Ctx.reqPos(a);
                     int range = a.integer("range", 0, 0, 10);
-                    return WALK.run(a, guard -> new WalkTask(guard, to, range));
-                }));
+                    return guard -> new WalkTask(guard, to, range);
+                })));
     }
 }

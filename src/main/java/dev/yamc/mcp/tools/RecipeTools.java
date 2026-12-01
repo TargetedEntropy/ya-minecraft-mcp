@@ -7,7 +7,6 @@ import dev.yamc.mcp.json.Stacks;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.Schema;
 import dev.yamc.mcp.mcp.Tool;
-import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.planning.ItemLedger;
@@ -17,7 +16,6 @@ import dev.yamc.mcp.recipe.RecipeView;
 import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.IdFilter;
 import dev.yamc.mcp.util.Inventories;
-import dev.yamc.mcp.util.Json;
 import dev.yamc.mcp.util.Paging;
 import dev.yamc.mcp.util.Regs;
 import net.minecraft.resources.ResourceLocation;
@@ -56,14 +54,14 @@ final class RecipeTools {
                         arr.add(o);
                     });
                     JsonObject o = new JsonObject();
-                    o.addProperty("source", s.source());
+                    s.describe(o);
                     o.addProperty("total_recipes", s.recipes().size());
                     o.add("types", arr);
                     return ToolResult.json(o);
                 }));
 
         r.add(Tool.reading("recipes_search").title("Search recipes").anyThread()
-                .desc("Search all recipes (vanilla and modded) by type, output item/tag, input item/tag ('what uses X'), recipe-id namespace, or query (matches recipe id and output name). Paged; each result has its ingredients and result, plus outputs when there are several, or fluids or chances. possibly_incomplete lists why a recipe may take or make more than is shown (never read empty ingredients as needing nothing): see include_raw. possibly_missed counts recipes the output, input or query filter could not fully check.")
+                .desc("Search all recipes (vanilla and modded) by type, output item/tag, input item/tag ('what uses X'), recipe-id namespace, or query (matches recipe id and output name). Paged; each result has its ingredients and result, plus outputs when there are several, or fluids or chances. possibly_incomplete lists why a recipe may take or make more than is shown (never read empty ingredients as needing nothing): see include_raw. other_rules lists rules besides the items. possibly_missed counts recipes the output, input or query filter could not fully check.")
                 .schema(Schema.of()
                         .str("type", "Recipe type id, e.g. minecraft:crafting, minecraft:smelting, create:mixing.")
                         .str("output", "Item id or #tag the recipe produces.")
@@ -81,10 +79,9 @@ final class RecipeTools {
                         .recipeSource())
                 .handler(a -> {
                     RecipeSource s = RecipeSource.from(a);
-                    ResourceLocation id = a.reqId("id");
-                    RecipeView v = s.byId(id).orElseThrow(() -> new ToolException("No recipe '" + id + "'. Use recipes_search."));
+                    RecipeView v = s.get(a.reqId("id"));
                     JsonObject o = RecipeJson.recipe(v, s.regs(), a.bool("include_raw", true));
-                    o.addProperty("source", s.source());
+                    s.describe(o);
                     return ToolResult.json(o);
                 }));
 
@@ -122,6 +119,7 @@ final class RecipeTools {
 
     static JsonObject search(Args a) throws Exception {
         RecipeSource s = RecipeSource.from(a);
+        s.needsIdsFor(a, "namespace", "regex");
         String type = a.has("type") ? Args.parseId(a.str("type", "")).toString() : null;
         Set<Item> out = a.has("output") ? Regs.items(a.reqStr("output")) : null;
         Predicate<RecipeView> input = a.has("input") ? consumesAny(Regs.items(a.reqStr("input"))) : null;
@@ -132,12 +130,12 @@ final class RecipeTools {
         for (RecipeView r : s.recipes()) {
             if (type != null && !type.equals(r.type()) || !f.testId(r.id())) continue;
             if ((out == null || makesAny(r, out)) && (input == null || input.test(r)) && f.test(r.id(), () -> outputNames(r))) list.add(r);
-            else if (!r.gaps().isEmpty()) missed.merge(r.type(), 1, Integer::sum);
+            else if (!r.doubts().itemsKnown()) missed.merge(r.type(), 1, Integer::sum);
         }
         list.sort(Comparator.comparing(RecipeView::id));
         JsonObject o = Paging.page(list, a, r -> RecipeJson.recipe(r, s.regs(), raw), 25);
         if (!missed.isEmpty()) o.add("possibly_missed", possiblyMissed(missed));
-        o.addProperty("source", s.source());
+        s.describe(o);
         return o;
     }
 
@@ -168,6 +166,7 @@ final class RecipeTools {
 
     static JsonObject craftableNow(Args a) throws Exception {
         RecipeSource s = RecipeSource.from(a);
+        s.needsIdsFor(a, "namespace", "regex");
         String type = Args.parseId(a.str("type", "minecraft:crafting")).toString();
         IdFilter f = IdFilter.from(a);
         Map<Item, Integer> inv = ClientThread.call(() -> Inventories.counts(Ctx.player().getInventory(), false));
@@ -196,8 +195,7 @@ final class RecipeTools {
             j.add("result", Stacks.json(c.r.result(), false, s.regs()));
             j.addProperty("max_crafts", c.times);
             j.addProperty("needs_crafting_table", c.table);
-            if (!c.r.requirements().isEmpty()) j.add("requirements", c.r.requirements());
-            if (!c.r.gaps().isEmpty()) j.add("possibly_incomplete", Json.strings(c.r.gaps()));
+            RecipeJson.addDetails(j, c.r);
             return j;
         }, 50);
         if (!skipped.isEmpty()) {
@@ -205,7 +203,7 @@ final class RecipeTools {
             skipped.forEach(reasons::addProperty);
             o.add("skipped_recipes", reasons);
         }
-        o.addProperty("source", s.source());
+        s.describe(o);
         return o;
     }
 }

@@ -2,6 +2,7 @@ package dev.yamc.mcp.tools;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.yamc.mcp.json.RecipeJson;
 import dev.yamc.mcp.planning.Plan;
 import dev.yamc.mcp.recipe.RecipeView;
 import dev.yamc.mcp.util.Json;
@@ -21,13 +22,13 @@ final class PlanJson {
     /** Recipes shown per item when explaining why none was used. */
     private static final int MAX_SKIPPED = 5;
 
-    static JsonObject plan(Plan<Item, RecipeView> p, RecipeGraph graph, String source) {
+    static JsonObject plan(Plan<Item, RecipeView> p, RecipeGraph graph, RecipeSource source) {
         Map<String, Integer> missing = byId(p.missing());
         p.unknown().forEach((recipe, n) -> missing.put("unknown item for " + recipe.id(), n));
         JsonObject o = new JsonObject();
         o.addProperty("item", id(p.root().item()));
         o.addProperty("count", p.root().needed());
-        o.addProperty("source", source);
+        source.describe(o);
         o.addProperty("complete", missing.isEmpty());
         o.add("missing", counts(missing));
         o.add("from_inventory", counts(byId(p.fromInventory())));
@@ -38,7 +39,7 @@ final class PlanJson {
             o.addProperty("note", "Items in treated_as_raw only had reversible recipes (storage blocks, nuggets, compression tiers) and were treated as raw materials. Ask for them directly to plan those.");
         }
         TreeSet<String> incomplete = new TreeSet<>();
-        for (var step : p.steps()) if (!step.recipe().gaps().isEmpty()) incomplete.add(step.recipe().id().toString());
+        for (var step : p.steps()) if (!step.recipe().doubts().itemsKnown()) incomplete.add(step.recipe().id().toString());
         if (!incomplete.isEmpty()) o.add("possibly_incomplete_recipes", Json.strings(incomplete));
         JsonObject skipped = new JsonObject();
         for (Collection<Item> items : List.of(p.notMade(), p.treatedAsRaw().keySet()))
@@ -67,8 +68,7 @@ final class PlanJson {
         o.addProperty("output", id(s.output()));
         o.addProperty("crafts", s.crafts());
         o.addProperty("produces", s.produces());
-        if (!s.recipe().requirements().isEmpty()) o.add("requirements", s.recipe().requirements());
-        if (!s.recipe().gaps().isEmpty()) o.add("possibly_incomplete", Json.strings(s.recipe().gaps()));
+        RecipeJson.addDetails(o, s.recipe());
         return o;
     }
 

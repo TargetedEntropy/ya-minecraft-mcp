@@ -83,7 +83,7 @@ public final class Schema {
 
     /** The source argument of the recipe tools. */
     public Schema recipeSource() {
-        return source("auto (default: integrated server in singleplayer for full tag info, else the recipes the server synced to this client), client, or server.");
+        return source("auto (default: integrated server in singleplayer for full tag info, else what the server sent: every recipe up to 1.21.1, and only unlocked ones from the recipe book from 1.21.2), client (what the server sent), or server.");
     }
 
     public Schema idFilters() {

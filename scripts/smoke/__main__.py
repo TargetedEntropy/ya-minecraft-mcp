@@ -13,6 +13,7 @@ from pathlib import Path
 import checks
 from game import PORT, Game, StartError
 from harness import Harness, PlayerDied
+from launcher import cleaning_up
 from mcp import Client
 
 
@@ -24,13 +25,18 @@ def main():
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[2])
     game = Game(args.node)
+    with cleaning_up(game.stop, keep=args.keep):
+        return run(game, args.only)
+
+
+def run(game, groups):
     try:
         game.start()
         h = Harness(game, Client(PORT, game.token))
         h.until("the player is in the world", lambda: "health" in h.call("player_status"), timeout=300)
         h.wait_for_server()
         checks.prepare(h)
-        for name in args.only:
+        for name in groups:
             try:
                 checks.GROUPS[name](h)
             except PlayerDied:
@@ -44,10 +50,7 @@ def main():
     except (StartError, TimeoutError) as e:
         print(e)
         return 1
-    finally:
-        if not args.keep:
-            game.stop()
-    print(f"{args.node}: {h.failed} failed")
+    print(f"{game.node}: {h.failed} failed")
     return 1 if h.failed else 0
 
 

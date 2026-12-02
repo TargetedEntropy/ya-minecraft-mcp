@@ -496,17 +496,32 @@ public final class Mc {
         return Component.translatable(k.getCategory()).getString();
     }
 
-    /** A left click (press and release) at GUI coordinates, dispatched through the screen; whether the press was handled. */
-    public static boolean click(net.minecraft.client.gui.screens.Screen s, double x, double y) {
+    /**
+     * A click (press and release) at GUI coordinates, dispatched through the screen; whether the press was handled.
+     *
+     * @param button an {@code InputConstants.MOUSE_BUTTON_*} value: they differ between versions (left is 1 from 26.3)
+     */
+    public static boolean click(net.minecraft.client.gui.screens.Screen s, double x, double y, int button) {
         //? if >=1.21.9 {
-        /*var e = new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(0, 0));
+        /*var e = new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(button, 0));
         boolean handled = s.mouseClicked(e, false);
         s.mouseReleased(e);
         *///?} else {
-        boolean handled = s.mouseClicked(x, y, 0);
-        s.mouseReleased(x, y, 0);
+        boolean handled = s.mouseClicked(x, y, button);
+        s.mouseReleased(x, y, button);
         //?}
         return handled;
+    }
+
+    /**
+     * Puts the mouse at GUI coordinates, where the game draws hover effects and tooltips, and tells the screen. Moving the
+     * real mouse afterwards moves it again.
+     */
+    public static void moveMouse(Minecraft mc, net.minecraft.client.gui.screens.Screen s, double x, double y) {
+        var window = mc.getWindow();
+        mc.mouseHandler.xpos = x * window.getScreenWidth() / window.getGuiScaledWidth();
+        mc.mouseHandler.ypos = y * window.getScreenHeight() / window.getGuiScaledHeight();
+        s.mouseMoved(x, y);
     }
 
     // ------------------------------------------------------------------ commands

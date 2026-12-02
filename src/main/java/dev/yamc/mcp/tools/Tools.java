@@ -45,10 +45,10 @@ public final class Tools {
             new ToolSet(ToolGroup.DEV, """
                     - Mod development (a mod running in this client, e.g. a dev environment): logs and exceptions show the game log and every distinct exception (filter by your mod's logger/package); reload reapplies edited assets/data; asset_audit lists missing models, textures, translations and loot tables of a namespace.
                     - Inspecting: block_inspect / entity_inspect compare a block or entity on the client and the integrated server (sync bugs; entity_inspect also shows AI goals, brain and attributes); capabilities_at shows item/fluid/energy storage per side; watch records how the values of a block or entity change over ticks; wait_until waits for a block state, item count or screen.
-                    - Running: gametest_run runs game tests and returns results; tick_control freezes/steps/sprints the game clock; packet_log records network packets (mod channels as custom_payload ids); sound_log lists recent sounds with their positions; mod_config reads mod configs and mod_config_set changes a value; keybinds / key_press list and press key bindings; screen_widgets / widget_click inspect and click any mod GUI.
+                    - Running: gametest_run runs game tests and returns results; tick_control freezes/steps/sprints the game clock; packet_log records network packets (mod channels as custom_payload ids); sound_log lists recent sounds with their positions; mod_config reads mod configs and mod_config_set changes a value; keybinds / key_press list and press key bindings; screen_widgets / widget_click inspect and click any mod GUI; mouse_click / mouse_scroll / mouse_move use the mouse at GUI coordinates on screens that draw their own content.
                     - Performance: perf shows FPS, tick time and entity/block entity counts per mod; profile shows which code the game is busy in, and thread_dump what each thread is doing, even when the game is frozen; mixins shows mixin configs and what applied to a class. screenshot_save_baseline and screenshot compare_baseline (player tools) catch render regressions.
                     """, List.of(DevTools::register, InspectTools::register, TestTools::register, DebugTools::register, ClientDevTools::register,
-                    ThreadTools::register, WatchTools::register)));
+                    MouseTools::register, ThreadTools::register, WatchTools::register)));
 
     public static ToolRegistry createRegistry() {
         ToolRegistry r = new ToolRegistry();

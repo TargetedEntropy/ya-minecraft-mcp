@@ -2,6 +2,7 @@ package dev.yamc.mcp.tools;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.yamc.mcp.client.Ticker;
 import dev.yamc.mcp.debug.Mixins;
 import dev.yamc.mcp.debug.Perf;
@@ -51,8 +52,8 @@ final class ClientDevTools {
 
         r.add(Tool.reading("screen_widgets").title("Screen widgets")
                 .desc("The open screen (any mod GUI): its class, title and size, and every widget in it: class, position and size "
-                        + "(GUI coordinates), label, whether active/visible/focused, and text field contents. Each widget has an "
-                        + "index for widget_click. Container slots are in open_container.")
+                        + "(GUI coordinates, as mouse_click / mouse_move take them), label, whether active/visible/focused/hovered, and "
+                        + "text field contents. Each widget has an index for widget_click. Container slots are in open_container.")
                 .handler(a -> ToolResult.json(screenWidgets())));
 
         r.add(Gates.action(Tool.destructive("widget_click")).title("Click / type in a widget").anyThread()
@@ -143,7 +144,8 @@ final class ClientDevTools {
 
     private record Found(String index, GuiEventListener widget, int depth) {}
 
-    private static Screen screen() {
+    /** The open screen; fails if there is none. */
+    static Screen screen() {
         Screen s = Mc.screen(Ctx.mc());
         if (s == null) throw new ToolException("No screen is open.");
         return s;
@@ -185,6 +187,7 @@ final class ClientDevTools {
                 if (!label.isEmpty()) w.addProperty("label", label);
                 w.addProperty("active", aw.active);
                 w.addProperty("visible", aw.visible);
+                if (aw.isHovered()) w.addProperty("hovered", true);
             }
             if (f.widget().isFocused()) w.addProperty("focused", true);
             if (f.widget() instanceof EditBox e) w.addProperty("text", e.getValue());
@@ -205,15 +208,9 @@ final class ClientDevTools {
         }, 15_000));
     }
 
-    /** What a click might change. A mod's screen can change in ways this does not see. */
+    /** What a click on a widget might change: the screen, and the widget itself. */
     private static Map<String, Object> widgetState(GuiEventListener widget) {
-        Map<String, Object> s = new HashMap<>();
-        Screen screen = Mc.screen(Ctx.mc());
-        if (screen != null) {
-            s.put("screen", screen.getClass().getName());
-            s.put("title", screen.getTitle().getString());
-            s.put("widgets", widgets(screen).size());
-        }
+        Map<String, Object> s = screenState();
         s.put("focused", widget.isFocused());
         if (widget instanceof AbstractWidget w) {
             s.put("label", w.getMessage().getString());
@@ -221,6 +218,35 @@ final class ClientDevTools {
             s.put("visible", w.visible);
         }
         if (widget instanceof EditBox e) s.put("text", e.getValue());
+        return s;
+    }
+
+    /**
+     * How many widgets a screen has and where they are, in short: opening a panel (such as the recipe book) may move widgets
+     * without adding any. The code tells layouts apart without listing every widget.
+     */
+    private record Layout(int count, int code) {
+        static Layout of(List<Found> widgets) {
+            return new Layout(widgets.size(), widgets.stream().map(f -> f.widget() instanceof AbstractWidget w
+                    ? List.of(w.getClass().getName(), w.getX(), w.getY(), w.getWidth(), w.getHeight())
+                    : List.of(f.widget().getClass().getName())).toList().hashCode());
+        }
+
+        @Override
+        public String toString() {
+            return count + " widgets (layout " + Integer.toHexString(code) + ")";
+        }
+    }
+
+    /** What a click on a screen might change. A mod's screen can change in ways this does not see. Client thread. */
+    static Map<String, Object> screenState() {
+        Map<String, Object> s = new HashMap<>();
+        Screen screen = Mc.screen(Ctx.mc());
+        if (screen != null) {
+            s.put("screen", screen.getClass().getName());
+            s.put("title", screen.getTitle().getString());
+            s.put("widgets", Layout.of(widgets(screen)));
+        }
         if (Ctx.mc().player != null) {
             var menu = Ctx.mc().player.containerMenu;
             s.put("carried", menu.getCarried().copy());
@@ -240,7 +266,8 @@ final class ClientDevTools {
             if (!(f.widget() instanceof AbstractWidget w)) throw new ToolException("Widget " + f.index() + " has no position to click.");
             if (!w.visible || !w.active) o.addProperty("warning", "The widget is " + (!w.visible ? "hidden" : "inactive") + "; clicked anyway.");
             double x = w.getX() + w.getWidth() / 2.0, y = w.getY() + w.getHeight() / 2.0;
-            o.addProperty("handled", Mc.click(s, x, y));
+            Mc.moveMouse(Minecraft.getInstance(), s, x, y); // as a player's mouse would be: some widgets check that it is over them
+            o.addProperty("handled", Mc.click(s, x, y, InputConstants.MOUSE_BUTTON_LEFT));
             o.addProperty("x", x);
             o.addProperty("y", y);
         }

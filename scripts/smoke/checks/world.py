@@ -41,8 +41,7 @@ def looking(h, x, y, z):
     h.works("spawn_check", "max_block_light_for_spawning")
     h.works("open_inventory")
     h.until("the inventory screen", lambda: h.call("wait_until", condition="screen", screen="Inventory", timeout_seconds=1)["met"])
-    h.works("screen_widgets", "widgets")
-    h.works("widget_click", "handled", index="0")
+    clicking(h)
     h.works("close_screen")
 
 
@@ -56,6 +55,27 @@ def acting(h, x, y, z):
     h.has(**{"minecraft:iron_hoe": 1})
     used = h.call("interact", action="use_on_block", x=x + 1, y=y - 1, z=z + 1, face="up")
     h.check("interact sees a change in durability only", "note" in used.get("changes", {}).get("main_hand", {}), used)
+
+
+def clicking(h):
+    """With the inventory open. Its first widget is the recipe book button, which opens or closes the book: that adds or
+    removes widgets, and moves the button."""
+    button = h.call("screen_widgets")["widgets"][0]
+    cx, cy = button["x"] + button["width"] / 2, button["y"] + button["height"] / 2
+    h.call("mouse_move", x=cx, y=cy)
+
+    def hovered():
+        return any(w.get("hovered") and w["index"] == button["index"] for w in h.call("screen_widgets")["widgets"])
+
+    h.check("mouse_move hovers over a button", h.until("the button is hovered", hovered))
+    h.works("mouse_scroll", "handled", x=cx, y=cy, amount=-1)
+    clicked = h.call("mouse_click", x=cx, y=cy)
+    h.check("mouse_click clicks a button", clicked["handled"] and clicked["confirmed"], clicked)
+    h.refuses("mouse_click", "outside the screen", x=-5, y=10)
+
+    again = next(w for w in h.call("screen_widgets")["widgets"] if w["class"] == button["class"])
+    clicked = h.call("widget_click", index=again["index"])
+    h.check("widget_click clicks a button", clicked["handled"] and clicked["confirmed"], clicked)
 
 
 def sneaking(h, x, y, z):

@@ -78,6 +78,11 @@ public final class Args {
         return integer(key, 0);
     }
 
+    public double reqDbl(String key) {
+        if (!has(key)) throw new ToolException("Missing required argument '" + key + "'");
+        return dbl(key, 0);
+    }
+
     public double dbl(String key, double def) {
         if (!has(key)) return def;
         try {

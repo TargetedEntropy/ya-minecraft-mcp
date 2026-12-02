@@ -23,6 +23,12 @@ def port_busy():
         return s.connect_ex(("127.0.0.1", PORT)) == 0
 
 
+def is_our_game(arguments, cwd, game_dir):
+    """Whether a process is the game that runs in game_dir. Every Stonecutter project's dev client has versions/<node>/ in
+    its command line, so only the folder it runs in tells this project's apart, and the test must never stop another's."""
+    return bool(arguments) and arguments[0].endswith(b"java") and Path(cwd) == Path(game_dir).resolve()
+
+
 class Game:
     def __init__(self, node):
         self.node = node
@@ -85,16 +91,17 @@ class Game:
         raise StartError(f"server did not start; see {self.log}")
 
     def _pids(self):
-        """The processes running this build's game: their command line names its build folder."""
+        """The processes running this build's game, and no other project's (see is_our_game)."""
         pids = []
         for entry in Path("/proc").iterdir():
             if not entry.name.isdigit():
                 continue
             try:
                 arguments = (entry / "cmdline").read_bytes().split(b"\0")
+                cwd = os.readlink(entry / "cwd")
             except OSError:
                 continue
-            if arguments[0].endswith(b"java") and any(f"versions/{self.node}/".encode() in a for a in arguments):
+            if is_our_game(arguments, cwd, self.dir):
                 pids.append(int(entry.name))
         return pids
 

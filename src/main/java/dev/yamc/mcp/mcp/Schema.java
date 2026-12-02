@@ -41,6 +41,10 @@ public final class Schema {
         return prop(name, "number", desc, false);
     }
 
+    public Schema reqNumber(String name, String desc) {
+        return prop(name, "number", desc, true);
+    }
+
     public Schema bool(String name, String desc) {
         return prop(name, "boolean", desc, false);
     }

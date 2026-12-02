@@ -73,7 +73,7 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
-## Tools (96)
+## Tools (99)
 
 **Player:** `player_status`, `player_inventory`
 **World:** `world_info`, `look_target`, `block_at`, `blocks_at`, `scan_area`, `find_blocks`, `nearby_entities`, `entity_info`, `players_online`, `open_container`, `hud`
@@ -124,6 +124,9 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
 - `screen_widgets` / `widget_click`: the open screen's widget tree (class, bounds, label, state, text fields) and clicking a
   widget or filling a text field by index. On Fabric outside a dev environment, class names are intermediary names
   (such as `class_433`): match widgets by their labels instead.
+- `mouse_click`, `mouse_scroll` and `mouse_move`: the mouse at GUI coordinates (as `screen_widgets` gives them) on the
+  open screen, for screens that draw their own content, such as item grids, where there is no widget to click.
+  `mouse_move` shows hover effects and tooltips (take a screenshot next).
 - `perf`: FPS, memory, server tick time (average and worst), loaded chunks, entities and ticking block entities by type and mod.
 - `profile`: samples the client and server threads and shows which code they are busy in, by mod where that is known.
 - `thread_dump`: what each thread is doing, and deadlocks. Works while the game is frozen.
@@ -139,6 +142,7 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
   watches for up to 1.5 s longer, for changes that arrive late (such as a block a mod places on the server).
 - `interact` with `sneak` sneaks for the click, then stops. `screen_open` in its result names a screen that was already open.
 - `move` and `key_press` also hold keys that you have set to toggle (such as Sneak), then put them back as they were.
+- `close_screen` acts like Escape: a screen that returns to another one (such as a settings page) goes back to it.
 
 **Worlds:** `world_list`, `save_and_quit`, `open_world`
 - `save_and_quit` leaves the world like the pause menu (in singleplayer it closes any screen, pauses, lets chunk loading

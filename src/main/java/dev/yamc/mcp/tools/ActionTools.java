@@ -17,7 +17,6 @@ import dev.yamc.mcp.util.Mc;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
@@ -158,15 +157,16 @@ final class ActionTools {
                 }));
 
         r.add(Gates.action(Tool.changing("close_screen")).title("Close screen")
-                .desc("Close the currently open GUI/container (like pressing Escape).")
+                .desc("Close the open screen like pressing Escape: a container is closed on the server too, and a screen that "
+                        + "returns to another one (such as a settings page) goes back to it; call again to close that.")
                 .handler(a -> {
                     Minecraft mc = Ctx.mc();
                     var screen = Mc.screen(mc);
                     if (screen == null) return ToolResult.ok("no screen open");
                     String name = screen.getClass().getSimpleName();
-                    if (screen instanceof AbstractContainerScreen<?> && mc.player != null) mc.player.closeContainer();
-                    else Mc.setScreen(mc, null);
-                    return ToolResult.ok("closed " + name);
+                    screen.onClose(); // what Escape does; containers close themselves on the server
+                    var now = Mc.screen(mc);
+                    return ToolResult.ok("closed " + name + (now == null ? "" : "; now open: " + now.getClass().getSimpleName()));
                 }));
 
         r.add(Gates.action(Tool.changing("highlight")).title("Highlight in world")

@@ -28,23 +28,25 @@ final class Effects {
     }
 
     /**
-     * After the server has had time to answer, how much longer to wait for a change that has not been seen yet. Some
-     * changes arrive later, such as a block that a mod places only on the server.
+     * For changes in the world: after the server has had time to answer, how much longer to wait for a change that has not
+     * been seen yet. Some arrive later, such as a block that a mod places only on the server.
      */
-    private static final int LATE_TICKS = 30;
+    static final int LATE_TICKS = 30;
 
     /**
      * Sends input, waits for the server, and adds to the input's result what changed: input_sent, confirmed and changes.
      *
-     * @param state what the input might change, by name; read before the input and after the wait. The values must not
-     *              change themselves: give copies of item stacks
+     * @param state     what the input might change, by name; read before the input and after the wait. The values must not
+     *                  change themselves: give copies of item stacks
+     * @param lateTicks how much longer to wait if nothing has changed yet, e.g. {@link #LATE_TICKS}
      */
-    static Ticker.Job<JsonObject> observe(Supplier<Map<String, Object>> state, Supplier<JsonObject> input) {
+    static Ticker.Job<JsonObject> observe(Supplier<Map<String, Object>> state, Supplier<JsonObject> input, int lateTicks) {
         Map<String, Object> before = state.get();
         int wait = settleTicks();
         JsonObject result = input.get();
         return new Ticker.Job<>() {
-            int left = wait, late = LATE_TICKS;
+            int left = wait;
+            int late = lateTicks;
             boolean paused;
 
             @Override
@@ -58,7 +60,8 @@ final class Effects {
                 if (!changes.isEmpty()) result.add("changes", json(changes));
                 else result.addProperty("note", paused
                         ? "The game was paused, so the server may not have handled this yet. Check before doing it again."
-                        : "Nothing that was watched changed. It may have been refused, had no visible effect, or need more time: check before doing it again.");
+                        : "Nothing that was watched changed" + (lateTicks > 0 ? ", also after waiting " + lateTicks + " ticks longer" : "")
+                        + ". It may have been refused, had no visible effect, or need more time: check before doing it again.");
                 return result;
             }
         };

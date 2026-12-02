@@ -55,15 +55,16 @@ final class HeldKeys implements AutoCloseable {
             Hold hold = HOLDS.get(k);
             if (--hold.holders > 0) continue;
             HOLDS.remove(k);
-            k.setDown(false); // does nothing if the key is set to toggle
-            if (k instanceof ToggleKeyMapping toggle && !hold.wasDown) putBack(toggle);
+            if (k instanceof ToggleKeyMapping toggle) putBack(toggle, hold.wasDown);
+            else k.setDown(false);
         }
     }
 
-    private static void putBack(ToggleKeyMapping key) {
-        key.isDown = false;
+    /** Releasing a key that is set to toggle does nothing, so it is set as it was. */
+    private static void putBack(ToggleKeyMapping key, boolean wasDown) {
+        key.isDown = wasDown;
         //? if >=1.21.9 {
-        /*// Forgets that a screen released it while it was held, or closing the screen would switch it on.
+        /*// Forgets that a screen released it while it was held, or closing the screen would set it again.
         key.shouldRestoreStateOnScreenClosed();
         *///?}
     }

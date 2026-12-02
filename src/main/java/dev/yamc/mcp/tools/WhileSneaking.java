@@ -2,7 +2,6 @@ package dev.yamc.mcp.tools;
 
 import dev.yamc.mcp.client.Ticker;
 import dev.yamc.mcp.mcp.ToolException;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import org.jetbrains.annotations.Nullable;
@@ -27,8 +26,7 @@ final class WhileSneaking<R> implements Ticker.Job<R> {
 
     /** @param input sends the input at once, and returns the job that waits for what it does */
     WhileSneaking(Minecraft mc, LocalPlayer player, Supplier<Ticker.Job<R>> input) {
-        Ctx.requireUnpaused();
-        if (Mc.screen(mc) != null) throw new ToolException("Cannot sneak while a screen is open. Use close_screen first. Nothing was sent.");
+        Ctx.requireUnpaused(); // with a screen open it cannot start either: callers check that, as they may need the screen
         if (player.isPassenger()) throw new ToolException("Sneaking would make the player get off what they are riding. Nothing was sent.");
         this.player = player;
         this.input = input;

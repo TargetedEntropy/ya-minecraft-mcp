@@ -11,9 +11,12 @@ import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.IntegratedServer;
 import dev.yamc.mcp.util.Mc;
+import dev.yamc.mcp.util.Poll;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.storage.LevelStorageSource;
@@ -25,17 +28,19 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BooleanSupplier;
 
-/** world_list, open_world and save_and_quit: leaving and opening singleplayer worlds, e.g. to test what a mod saves. */
+/**
+ * world_list, open_world and save_and_quit: leaving and opening singleplayer worlds, e.g. to test what a mod saves.
+ * <p>
+ * While the game saves or loads a world, the client thread runs ticks without running queued tasks, and drops them when it
+ * leaves the world. So after starting either, these tools wait and read the client's state from their own thread, never
+ * with {@link ClientThread#call}.
+ */
 final class WorldSaveTools {
     private WorldSaveTools() {}
 
-    private static final long POLL_MS = 100;
-    /** Longest to wait for the server to pause before quitting. */
+    /** Longest to wait for the server to pause and its chunk loading to settle before quitting. */
     private static final long PAUSE_WAIT_MS = 10_000;
-    /** Polls in a row with no pending chunk tasks and the same chunks loaded: about a second. */
-    private static final int SETTLED_POLLS = 10;
 
     static void register(ToolRegistry r) {
         r.add(Tool.reading("world_list").title("List saved worlds")
@@ -46,9 +51,10 @@ final class WorldSaveTools {
                 .handler(a -> ToolResult.json(list())));
 
         r.add(Gates.action(Tool.changing("save_and_quit")).title("Save and quit")
-                .desc("Leaves the world like the pause menu's button: in singleplayer it pauses first (waiting up to 10 s for chunk "
-                        + "loading to settle), saves and returns to the title screen; on a server it disconnects. Waits until that is "
-                        + "done. The MCP server keeps running; use open_world to open a world again.")
+                .desc("Leaves the world like the pause menu's button: in singleplayer it closes any screen, pauses, waits up to 10 s "
+                        + "for chunk loading to settle (chunk_loading_settled), saves and returns to the title screen. A world open to "
+                        + "LAN cannot pause, and on a server it only disconnects. Waits until that is done. The MCP server keeps "
+                        + "running; use open_world to open a world again.")
                 .schema(Schema.of().integer("timeout_seconds", "Longest to wait for the world to save (default 120, max 540)."))
                 .anyThread()
                 .handler(WorldSaveTools::saveAndQuit));
@@ -63,9 +69,12 @@ final class WorldSaveTools {
                 .handler(WorldSaveTools::openWorld));
     }
 
+    // ------------------------------------------------------------------ world_list
+
     private static JsonObject list() throws Exception {
+        String open = ClientThread.call(WorldSaveTools::openId);
         JsonArray worlds = new JsonArray();
-        for (LevelSummary w : summaries()) {
+        for (LevelSummary w : summaries(open)) {
             JsonObject o = new JsonObject();
             o.addProperty("id", w.getLevelId());
             o.addProperty("name", w.getLevelName());
@@ -74,12 +83,11 @@ final class WorldSaveTools {
             if (w.isHardcore()) o.addProperty("hardcore", true);
             o.addProperty("version", w.getWorldVersionName().getString());
             if (w.isLocked()) o.addProperty("locked", true);
-            if (w.isDisabled() || !w.isCompatible() || w.requiresManualConversion()) o.addProperty("can_open", false);
+            if (w.isDisabled()) o.addProperty("can_open", false); // locked, too old to convert, or from a newer version
             worlds.add(o);
         }
         JsonObject out = new JsonObject();
         out.addProperty("count", worlds.size());
-        String open = ClientThread.call(WorldSaveTools::openId);
         if (open != null) {
             out.addProperty("open_now", open);
             out.addProperty("note", "The open world is not in the list: it is only read once it is closed.");
@@ -89,13 +97,12 @@ final class WorldSaveTools {
     }
 
     /**
-     * The saved worlds, except one that is open. Reading a world checks its session.lock by locking and closing it, and on
-     * Linux closing any handle to that file drops the lock the open world holds. The game itself only lists worlds from the
-     * title screen.
+     * The saved worlds, except the open one. Reading a world checks its session.lock by locking and closing it, and on Linux
+     * closing any handle to that file drops the lock the open world holds. The game itself only lists worlds from the title
+     * screen.
      */
-    private static List<LevelSummary> summaries() throws Exception {
+    private static List<LevelSummary> summaries(@Nullable String open) throws Exception {
         var source = Minecraft.getInstance().getLevelSource();
-        String open = ClientThread.call(WorldSaveTools::openId);
         var candidates = new LevelStorageSource.LevelCandidates(source.findLevelCandidates().levels().stream()
                 .filter(d -> !d.directoryName().equals(open)).toList());
         return source.loadLevelSummaries(candidates).get(30, TimeUnit.SECONDS).stream().sorted().toList();
@@ -110,6 +117,8 @@ final class WorldSaveTools {
         return name == null ? null : name.toString();
     }
 
+    // ------------------------------------------------------------------ save_and_quit
+
     private static ToolResult saveAndQuit(Args a) throws Exception {
         long timeout = a.integer("timeout_seconds", 120, 1, 540) * 1000L;
         Minecraft mc = Minecraft.getInstance();
@@ -118,56 +127,83 @@ final class WorldSaveTools {
             return mc.hasSingleplayerServer();
         });
         long start = System.currentTimeMillis();
-        if (local) pauseFirst(mc);
-        // Not ClientThread.call: saving runs ticks on the client thread until the server has stopped, which can take a while.
-        mc.execute(() -> Mc.quitWorld(mc));
-        boolean done = waitFor(timeout, () -> mc.level == null && !mc.hasSingleplayerServer() && !Mc.waitingScreen(Mc.screen(mc)));
         JsonObject o = new JsonObject();
-        o.addProperty("left", done);
-        o.addProperty(local ? "saved" : "disconnected", done);
+        o.addProperty("from", local ? "singleplayer" : "server");
+        if (local) o.addProperty("chunk_loading_settled", pauseFirst(mc));
+        AtomicReference<RuntimeException> failed = new AtomicReference<>();
+        mc.execute(() -> {
+            try {
+                Mc.quitWorld(mc);
+            } catch (RuntimeException e) {
+                failed.set(e);
+            }
+        });
+        boolean left = Poll.until(timeout, () -> failed.get() != null
+                || mc.level == null && !mc.hasSingleplayerServer() && !Mc.waitingScreen(Mc.screen(mc))) && failed.get() == null;
+        o.addProperty("left", left);
         o.addProperty("ms", System.currentTimeMillis() - start);
-        o.addProperty("screen", ClientThread.call(() -> name(Mc.screen(mc))));
-        if (!done) o.addProperty("note", "Timed out: the game may still be saving. Check the screen before doing anything else.");
+        o.addProperty("screen", name(Mc.screen(mc)));
+        if (failed.get() != null) o.addProperty("error", failed.get().toString());
+        else if (!left) o.addProperty("note", "Timed out: the game may still be saving. Check the screen before doing anything else.");
         return ToolResult.json(o);
     }
 
     /**
-     * Opens the pause menu and waits until the server has paused and its chunk work has settled, as it has when a player
-     * quits from the pause menu. Quitting while chunks are still loading, e.g. right after a teleport, can leave the server
-     * unable to stop (it keeps trying to unload a chunk that is not ready). A paused server finishes what it started, but
-     * starts no new chunk work.
+     * Closes any screen, opens the pause menu and waits until the server has paused and its chunk loading has settled, as
+     * when a player quits from the pause menu. Quitting while chunks are still loading, e.g. right after a teleport, can leave
+     * the server unable to stop: it keeps trying to unload a chunk that is not ready. A paused server finishes the chunk
+     * work it started, but starts no more. Returns whether it settled; false at once for a world open to LAN, which cannot
+     * pause.
      */
-    private static void pauseFirst(Minecraft mc) throws Exception {
-        ClientThread.call(() -> {
+    private static boolean pauseFirst(Minecraft mc) throws Exception {
+        boolean canPause = ClientThread.call(() -> {
+            MinecraftServer server = mc.getSingleplayerServer();
+            if (server == null || server.isPublished()) return false;
+            Screen screen = Mc.screen(mc);
+            if (screen instanceof PauseScreen) return true;
+            // The game only pauses with no screen open.
+            if (screen instanceof AbstractContainerScreen<?> && mc.player != null) mc.player.closeContainer();
+            else if (screen != null) Mc.setScreen(mc, null);
             mc.pauseGame(false);
-            return null;
+            return true;
         });
+        if (!canPause) return false;
         long deadline = System.currentTimeMillis() + PAUSE_WAIT_MS;
-        // A world open to LAN does not pause: then this only waits for a while.
-        boolean paused = waitFor(PAUSE_WAIT_MS, () -> {
+        return Poll.until(PAUSE_WAIT_MS, () -> {
             MinecraftServer server = mc.getSingleplayerServer();
             return server == null || server.isPaused();
-        });
-        if (!paused) return;
-        String last = null;
-        int same = 0;
-        while (same < SETTLED_POLLS && System.currentTimeMillis() < deadline) {
-            String now = IntegratedServer.callIfPresent(WorldSaveTools::chunkWork).orElse("");
-            same = now.equals(last) && now.startsWith("0/") ? same + 1 : 0;
-            last = now;
-            Thread.sleep(POLL_MS);
+        }) && Poll.until(deadline - System.currentTimeMillis(), new Settling());
+    }
+
+    /** Pending chunk tasks and loaded chunks, of all levels. */
+    private record ChunkWork(int pending, int loaded) {
+        static ChunkWork of(MinecraftServer s) {
+            int pending = 0, loaded = 0;
+            for (var level : s.getAllLevels()) {
+                pending += level.getChunkSource().getPendingTasksCount();
+                loaded += level.getChunkSource().getLoadedChunksCount();
+            }
+            return new ChunkWork(pending, loaded);
         }
     }
 
-    /** Pending chunk tasks and loaded chunks of all levels. Server thread. */
-    private static String chunkWork(MinecraftServer s) {
-        int pending = 0, loaded = 0;
-        for (var level : s.getAllLevels()) {
-            pending += level.getChunkSource().getPendingTasksCount();
-            loaded += level.getChunkSource().getLoadedChunksCount();
+    /** Met once no chunk tasks are pending and the same chunks are loaded for about a second. */
+    private static final class Settling implements Poll.Check {
+        private static final int SAME_CHECKS = 10;
+        private @Nullable ChunkWork last;
+        private int same;
+
+        @Override
+        public boolean met() throws Exception {
+            ChunkWork now = IntegratedServer.callIfPresent(ChunkWork::of).orElse(null);
+            if (now == null) return true; // the server stopped
+            same = now.pending() == 0 && now.equals(last) ? same + 1 : 0;
+            last = now;
+            return same >= SAME_CHECKS;
         }
-        return pending + "/" + loaded;
     }
+
+    // ------------------------------------------------------------------ open_world
 
     private static ToolResult openWorld(Args a) throws Exception {
         String id = a.reqStr("id");
@@ -175,7 +211,7 @@ final class WorldSaveTools {
         Minecraft mc = Minecraft.getInstance();
         if (ClientThread.call(() -> mc.level != null || mc.hasSingleplayerServer()))
             throw new ToolException("A world is already open: use save_and_quit first.");
-        List<LevelSummary> all = summaries();
+        List<LevelSummary> all = summaries(null);
         LevelSummary world = all.stream().filter(w -> w.getLevelId().equals(id)).findFirst()
                 .orElseThrow(() -> new ToolException("No world with id '" + id + "'. Worlds: "
                         + String.join(", ", all.stream().limit(20).map(LevelSummary::getLevelId).toList()) + (all.size() > 20 ? ", ..." : "")));
@@ -184,7 +220,7 @@ final class WorldSaveTools {
         AtomicBoolean began = new AtomicBoolean(), cancelled = new AtomicBoolean();
         AtomicReference<RuntimeException> failed = new AtomicReference<>();
         mc.execute(() -> {
-            began.set(true);  // openWorld shows a loading screen at once, so later checks never see the title screen
+            began.set(true); // openWorld shows a loading screen at once, so later checks never see the title screen
             try {
                 mc.createWorldOpenFlows().openWorld(id, () -> {
                     cancelled.set(true);
@@ -195,39 +231,22 @@ final class WorldSaveTools {
             }
         });
         // Done when the player is in the world, or when the game shows a screen that is not loading: it asks something.
-        waitFor(timeout, () -> began.get() && (cancelled.get() || !Mc.waitingScreen(Mc.screen(mc))
-                && (mc.player != null && mc.level != null || !mc.hasSingleplayerServer())));
-        JsonObject o = ClientThread.call(() -> {
-            JsonObject r = new JsonObject();
-            boolean in = mc.player != null && mc.level != null;
-            r.addProperty("opened", in);
-            r.addProperty("id", id);
-            r.addProperty("ms", System.currentTimeMillis() - start);
-            Screen screen = Mc.screen(mc);
-            if (screen != null) {
-                r.addProperty("screen", name(screen));
-                r.addProperty("screen_title", screen.getTitle().getString());
-            }
-            if (failed.get() != null) r.addProperty("error", String.valueOf(failed.get()));
-            else if (!in) r.addProperty("note", cancelled.get() ? "Opening the world was cancelled."
-                    : screen != null && !Mc.waitingScreen(screen) ? "The game is asking something: see screen_widgets."
-                    : "Timed out while the world was loading.");
-            return r;
-        });
-        return ToolResult.json(o);
-    }
-
-    /**
-     * Polls a condition from this thread. Returns whether it became true in time. Not on the client thread: while the game
-     * saves or loads a world, it runs ticks without running queued tasks, and drops them when it leaves the world.
-     */
-    private static boolean waitFor(long timeoutMs, BooleanSupplier condition) throws Exception {
-        long deadline = System.currentTimeMillis() + timeoutMs;
-        while (System.currentTimeMillis() < deadline) {
-            if (condition.getAsBoolean()) return true;
-            Thread.sleep(POLL_MS);
+        boolean done = Poll.until(timeout, () -> failed.get() != null || began.get() && (cancelled.get()
+                || !Mc.waitingScreen(Mc.screen(mc)) && (mc.player != null && mc.level != null || !mc.hasSingleplayerServer())));
+        boolean in = mc.player != null && mc.level != null;
+        JsonObject o = new JsonObject();
+        o.addProperty("opened", in);
+        o.addProperty("id", id);
+        o.addProperty("ms", System.currentTimeMillis() - start);
+        Screen screen = Mc.screen(mc);
+        if (screen != null) {
+            o.addProperty("screen", name(screen));
+            o.addProperty("screen_title", screen.getTitle().getString());
         }
-        return false;
+        if (failed.get() != null) o.addProperty("error", failed.get().toString());
+        else if (!in) o.addProperty("note", !done ? "Timed out while the world was loading."
+                : cancelled.get() ? "Opening the world was cancelled." : "The game is asking something: see screen_widgets.");
+        return ToolResult.json(o);
     }
 
     private static String name(@Nullable Screen screen) {

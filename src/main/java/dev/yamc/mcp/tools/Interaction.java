@@ -128,6 +128,9 @@ sealed interface Interaction {
         String action = a.reqStr("action");
         Interaction interaction = from(action, a, mc, p);
         boolean sneak = a.bool("sneak", false);
+        // A screen that is open: respawn needs its screen; sneaking cannot start with one open; anything else warns of it.
+        if (sneak && interaction.usesScreen()) throw new ToolException("sneak does not apply to " + action + ".");
+        if (sneak && Mc.screen(mc) != null) throw new ToolException("Cannot sneak while a screen is open. Use close_screen first. Nothing was sent.");
         Supplier<Ticker.Job<JsonObject>> input = () -> Effects.observe(() -> state(mc, interaction), () -> {
             JsonObject o = new JsonObject();
             o.addProperty("action", action);
@@ -136,7 +139,7 @@ sealed interface Interaction {
             interaction.send(mc, p, o);
             o.addProperty("seq", EventLog.latest());
             return o;
-        });
+        }, Effects.LATE_TICKS);
         return sneak ? new WhileSneaking<>(mc, p, input) : input.get();
     }
 

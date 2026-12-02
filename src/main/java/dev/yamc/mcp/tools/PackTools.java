@@ -29,7 +29,6 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /** Where the game's assets and data come from: which packs (mods, resource packs, datapacks) provide them. */
@@ -84,7 +83,7 @@ final class PackTools {
         }
         JsonObject o = new JsonObject();
         o.addProperty("path", path.toString());
-        o.addProperty("kind", file.kind().name().toLowerCase(Locale.ROOT));
+        o.addProperty("kind", file.kind().folder());
         o.addProperty("found", !files.isEmpty());
         o.add("files", files);
         if (files.isEmpty())

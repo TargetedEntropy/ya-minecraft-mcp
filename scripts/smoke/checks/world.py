@@ -72,16 +72,20 @@ def sneaking(h, x, y, z):
             holding = threading.Thread(target=lambda: h.call(tool, ticks=ticks, **keys))
             holding.start()
             h.until("the player sneaks", sneaks)
-            seen = [sneaks() for _ in range(10) if not time.sleep(0.05)]
+            seen = []
+            for _ in range(10):
+                seen.append(sneaks())
+                time.sleep(0.05)
             h.check(f"{tool} holds a key that is set to toggle for {ticks} ticks", all(seen), seen)
             holding.join()
             stopped(f"{tool} for {ticks} ticks")
 
-    # A screen that opens while a key is held must not switch it on when it closes.
-    h.call("move", keys=["sneak"], ticks=30, wait=False)
+    # A screen that opens while a key is held must not switch it on when it closes, also if the hold ends first.
+    holding = threading.Thread(target=lambda: h.call("move", keys=["sneak"], ticks=30))
+    holding.start()
     h.until("the player sneaks", sneaks)
     h.call("open_inventory")
-    time.sleep(2)
+    holding.join()
     h.close()
     stopped("closing a screen that opened while sneaking")
 
@@ -105,6 +109,7 @@ def sneaking(h, x, y, z):
     h.check("interact names a screen that was already open", again.get("screen_open") == opened["changes"]["screen"]["after"]
             and "close_screen" in again.get("warning", ""), again)
     h.refuses("interact", "while a screen is open", action="use_on_block", sneak=True, **table)
+    h.refuses("interact", "does not apply to respawn", action="respawn", sneak=True)
     h.close()
     stopped("an interact that was refused")
 

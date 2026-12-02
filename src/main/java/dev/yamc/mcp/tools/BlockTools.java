@@ -19,6 +19,7 @@ import dev.yamc.mcp.util.Json;
 import dev.yamc.mcp.util.Mc;
 import dev.yamc.mcp.util.Paging;
 import dev.yamc.mcp.util.Regs;
+import dev.yamc.mcp.util.Source;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -57,7 +58,7 @@ final class BlockTools {
                         + "values belong together: e.g. with include_storage, to check that moving items between blocks lost nothing. "
                         + "What is moving between them (in pipes, as item entities) is not counted.")
                 .schema(Schema.of().reqStr("positions", "Positions as a JSON array of [x,y,z] triples or {x,y,z} objects, e.g. [[1,64,2],[3,65,4]].")
-                        .choice("source", "client (default) or server.", Side.class)
+                        .source("client (default), server (singleplayer only), or auto: the server when there is one.")
                         .bool("include_nbt", "Include block entity NBT, as far as the source knows it (default false).")
                         .bool("include_storage", "With source=server: include the items, fluids and energy each block exposes without a side, "
                                 + "as capabilities_at does, without empty slots (default false)."))
@@ -79,33 +80,34 @@ final class BlockTools {
                 .handler(a -> ToolResult.json(findBlocks(a))));
     }
 
-    private enum Side { CLIENT, SERVER }
-
     private static final int MAX_POSITIONS = 256;
 
     private static ToolResult blocksAt(Args a) throws Exception {
         List<BlockPos> positions = positions(a);
         boolean nbt = a.bool("include_nbt", false), storage = a.bool("include_storage", false);
-        JsonObject o = new JsonObject();
-        if (a.choice("source", Side.CLIENT) == Side.SERVER) {
+        Source source = a.has("source") ? Source.from(a) : Source.CLIENT;
+        boolean server = source == Source.SERVER || source == Source.AUTO && ClientThread.call(IntegratedServer::get) != null;
+        if (server) {
             ResourceKey<Level> dim = ClientThread.call(() -> Ctx.level().dimension());
             return ToolResult.json(IntegratedServer.inLevel(dim, l -> {
-                o.addProperty("server_tick", l.getServer().getTickCount());
-                return addBlocks(o, positions, pos -> {
+                JsonObject o = blocks(positions, pos -> {
                     JsonObject b = BlockJson.at(l, pos, nbt);
-                    if (storage && l.isLoaded(pos)) addStorage(l, pos, b);
+                    if (storage && !b.has("loaded")) addStorage(l, pos, b); // "loaded" is only there when it is not
                     return b;
                 });
+                o.addProperty("server_tick", l.getServer().getTickCount());
+                return o;
             }));
         }
         if (storage) throw new ToolException("include_storage needs source=server (singleplayer only): the client does not know what blocks store.");
         return ToolResult.json(ClientThread.call(() -> {
             ClientLevel l = Ctx.level();
-            return addBlocks(o, positions, pos -> BlockJson.at(l, pos, nbt));
+            return blocks(positions, pos -> BlockJson.at(l, pos, nbt));
         }));
     }
 
-    private static JsonObject addBlocks(JsonObject o, List<BlockPos> positions, Function<BlockPos, JsonElement> read) {
+    private static JsonObject blocks(List<BlockPos> positions, Function<BlockPos, JsonElement> read) {
+        JsonObject o = new JsonObject();
         o.addProperty("count", positions.size());
         o.add("blocks", Json.array(positions, read));
         return o;

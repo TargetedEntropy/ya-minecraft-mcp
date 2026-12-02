@@ -201,7 +201,7 @@ final class ClientDevTools {
             Screen s = screen();
             Found f = widgets(s).stream().filter(x -> x.index().equals(index)).findFirst()
                     .orElseThrow(() -> new ToolException("No widget " + index + ". List them with screen_widgets."));
-            return Effects.observe(() -> widgetState(f.widget()), () -> clickWidget(a, s, f));
+            return Effects.observe(() -> widgetState(f.widget()), () -> clickWidget(a, s, f), 0); // a screen changes at once
         }, 15_000));
     }
 

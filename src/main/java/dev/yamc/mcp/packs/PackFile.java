@@ -11,7 +11,7 @@ public record PackFile(Kind kind, String id) {
     public enum Kind {
         ASSETS, DATA;
 
-        private String folder() {
+        public String folder() {
             return name().toLowerCase(Locale.ROOT);
         }
     }

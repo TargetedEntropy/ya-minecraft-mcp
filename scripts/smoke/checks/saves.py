@@ -6,11 +6,15 @@ def run(h):
     listed = h.call("world_list")
     world = listed.get("open_now")
     h.check("world_list names the open world, and does not read it", world and all(w["id"] != world for w in listed["worlds"]), listed)
+    if not world:
+        return  # nothing to open again
     h.refuses("open_world", "already open", id=world)
     h.do(f"setblock {x + 2} {y} {z} minecraft:gold_block")
 
+    h.call("open_inventory")  # the game only pauses with no screen open: save_and_quit closes it first
     left = h.call("save_and_quit")
-    h.check("save_and_quit saves and shows the title screen", left["saved"] and left["screen"].endswith("TitleScreen"), left)
+    h.check("save_and_quit lets chunk loading settle, saves and shows the title screen",
+            left["left"] and left["chunk_loading_settled"] and left["screen"].endswith("TitleScreen"), left)
     listed = h.call("world_list")
     h.check("world_list lists the saved world on the title screen",
             "open_now" not in listed and any(w["id"] == world for w in listed["worlds"]), listed)

@@ -11,6 +11,7 @@ import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.util.IntegratedServer;
 import dev.yamc.mcp.util.Json;
 import dev.yamc.mcp.util.Mc;
+import dev.yamc.mcp.util.Poll;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerTickRateManager;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,7 +23,6 @@ import java.util.Locale;
 final class TestTools {
     private TestTools() {}
 
-    private static final long POLL_MS = 100;
     /** The name the game gives the players that tests make. */
     private static final String MOCK_PLAYER = "test-mock-player";
 
@@ -81,10 +81,7 @@ final class TestTools {
             o.addProperty("note", started.commandOk() ? "No tests were started (none matched?)." : "The command failed: see output.");
             return ToolResult.json(o);
         }
-        long deadline = System.currentTimeMillis() + timeout;
-        boolean finished;
-        while (!(finished = IntegratedServer.call(s -> GameTests.done(started.runner()))) && System.currentTimeMillis() < deadline)
-            Thread.sleep(POLL_MS);
+        boolean finished = Poll.until(timeout, () -> IntegratedServer.call(s -> GameTests.done(started.runner())));
         o.addProperty("finished", finished);
         if (!finished) o.addProperty("note", "Timed out: these are the results so far. The game must not be paused for tests to run.");
         o.add("results", IntegratedServer.call(s -> GameTests.results(started.runner())));
@@ -153,12 +150,7 @@ final class TestTools {
 
     /** Waits until the condition is false (or about ten seconds more than {@code ticks} at 20 per second); returns whether it ended. */
     private static boolean waitWhile(IntegratedServer.Task<Boolean> cond, int ticks) throws Exception {
-        long deadline = System.currentTimeMillis() + ticks * 50L + 10_000;
-        while (System.currentTimeMillis() < deadline) {
-            if (!IntegratedServer.call(cond)) return true;
-            Thread.sleep(POLL_MS);
-        }
-        return false;
+        return Poll.until(ticks * 50L + 10_000, () -> !IntegratedServer.call(cond));
     }
 
     private static JsonObject status(MinecraftServer s) {

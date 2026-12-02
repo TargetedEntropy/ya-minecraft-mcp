@@ -135,14 +135,14 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
 
 **Actions:** `send_chat`, `run_command`, `look_at`, `select_slot`, `interact`, `mine_block`, `move`, `container_click`, `open_inventory`, `close_screen`, `highlight`, `clear_highlights`, `notify_player`
 - `interact`, `mine_block` and `widget_click` wait for the server, then return `input_sent` and `confirmed` separately.
-  `confirmed: false` means no change was seen, which is not always a failure. If nothing changes at first, they watch
-  for up to 1.5 s longer, for changes that arrive late (such as a block a mod places on the server).
+  `confirmed: false` means no change was seen, which is not always a failure. If nothing changes at first, `interact`
+  watches for up to 1.5 s longer, for changes that arrive late (such as a block a mod places on the server).
 - `interact` with `sneak` sneaks for the click, then stops. `screen_open` in its result names a screen that was already open.
 - `move` and `key_press` also hold keys that you have set to toggle (such as Sneak), then put them back as they were.
 
 **Worlds:** `world_list`, `save_and_quit`, `open_world`
-- `save_and_quit` leaves the world like the pause menu (in singleplayer it pauses first, lets chunk loading settle and
-  saves), and `open_world` opens a saved world.
+- `save_and_quit` leaves the world like the pause menu (in singleplayer it closes any screen, pauses, lets chunk loading
+  settle and saves), and `open_world` opens a saved world.
   Both wait until done, so you can check what a mod keeps after a reload. `world_list` names the open world, but only
   lists it once it is closed.
 

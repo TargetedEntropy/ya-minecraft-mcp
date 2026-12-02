@@ -28,6 +28,12 @@ final class Effects {
     }
 
     /**
+     * After the server has had time to answer, how much longer to wait for a change that has not been seen yet. Some
+     * changes arrive later, such as a block that a mod places only on the server.
+     */
+    private static final int LATE_TICKS = 30;
+
+    /**
      * Sends input, waits for the server, and adds to the input's result what changed: input_sent, confirmed and changes.
      *
      * @param state what the input might change, by name; read before the input and after the wait. The values must not
@@ -38,7 +44,7 @@ final class Effects {
         int wait = settleTicks();
         JsonObject result = input.get();
         return new Ticker.Job<>() {
-            int left = wait;
+            int left = wait, late = LATE_TICKS;
             boolean paused;
 
             @Override
@@ -46,6 +52,7 @@ final class Effects {
                 paused |= Ctx.mc().isPaused();
                 if (--left > 0) return null;
                 List<Change<Object>> changes = Change.between(before, state.get(), Effects::same);
+                if (changes.isEmpty() && late-- > 0) return null;
                 result.addProperty("input_sent", true);
                 result.addProperty("confirmed", !changes.isEmpty());
                 if (!changes.isEmpty()) result.add("changes", json(changes));

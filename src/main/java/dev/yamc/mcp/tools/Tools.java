@@ -28,7 +28,8 @@ public final class Tools {
                     - interact and mine_block wait for the server: input_sent and confirmed are separate, and confirmed=false is not always a failure. Check before doing it again.
                     - Fishing: fishing_status shows the line/bobber and whether a fish is biting; fish casts, waits for a bite and reels in automatically (face water first).
                     - Tasks (checked when done; confirmed says whether it worked, stopped why not): transfer_items moves items to or from the open container, craft crafts a recipe in the open grid, go_to walks somewhere. They stop when the player takes over or is hurt: ask before trying again.
-                    """, List.of(ActionTools::register, FishingTools::register, TaskTools::register)),
+                    - Worlds: save_and_quit leaves the world (saves in singleplayer) and open_world opens a saved world (ids from world_list), e.g. to check what a mod keeps after a reload. Both wait until done.
+                    """, List.of(ActionTools::register, FishingTools::register, TaskTools::register, WorldSaveTools::register)),
             new ToolSet(ToolGroup.MODPACK, """
                     - Registries: registry_list -> registry_entries (filter by namespace/query/regex/tag, paged with cursor) -> registry_entry. Ids default to the minecraft namespace; tags are written #namespace:path. Static registries also work on the title screen. locate_structure / locate_biome find places (singleplayer/LAN host).
                     - Recipes: recipes_search (output=, input=, type=), recipe_get, craft_plan for full crafting trees vs. inventory, craftable_now, recipe_conflicts (recipes that hide each other). possibly_incomplete and possibly_missed say what could not be fully read.

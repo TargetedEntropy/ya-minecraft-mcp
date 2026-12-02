@@ -349,6 +349,35 @@ public final class Mc {
         mc.setScreen(s);
     }
 
+    /** Leaves the world like the pause menu's Save and Quit (or Disconnect) button, and shows the screen it would. */
+    public static void quitWorld(Minecraft mc) {
+        //? if >=1.21.9 {
+        /*mc.disconnectFromWorld(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE);
+        *///?} else {
+        //? if >=1.21.8 {
+        /*net.minecraft.client.gui.screens.PauseScreen.disconnectFromWorld(mc, net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE);
+        *///?} else {
+        boolean local = mc.isLocalServer();
+        var server = mc.getCurrentServer();
+        if (mc.level != null) mc.level.disconnect();
+        if (local) mc.disconnect(new net.minecraft.client.gui.screens.GenericMessageScreen(Component.translatable("menu.savingLevel")));
+        else mc.disconnect();
+        var title = new net.minecraft.client.gui.screens.TitleScreen();
+        mc.setScreen(local ? title : server != null && server.isRealm() ? new com.mojang.realmsclient.RealmsMainScreen(title)
+                : new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(title));
+        //?}
+        //?}
+    }
+
+    /** Whether a screen only shows that the game is loading, saving or connecting. */
+    public static boolean waitingScreen(@Nullable net.minecraft.client.gui.screens.Screen s) {
+        //? if <1.21.9 {
+        if (s instanceof net.minecraft.client.gui.screens.ReceivingLevelScreen) return true;
+        //?}
+        return s instanceof net.minecraft.client.gui.screens.LevelLoadingScreen || s instanceof net.minecraft.client.gui.screens.GenericMessageScreen
+                || s instanceof net.minecraft.client.gui.screens.ProgressScreen || s instanceof net.minecraft.client.gui.screens.ConnectScreen;
+    }
+
     /** Whether the HUD (and the hand) is hidden, as with F1. */
     public static boolean hudHidden(Minecraft mc) {
         //? if >=26.2 {

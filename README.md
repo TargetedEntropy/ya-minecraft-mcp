@@ -73,7 +73,7 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
-## Tools (93)
+## Tools (96)
 
 **Player:** `player_status`, `player_inventory`
 **World:** `world_info`, `look_target`, `block_at`, `blocks_at`, `scan_area`, `find_blocks`, `nearby_entities`, `entity_info`, `players_online`, `open_container`, `hud`
@@ -113,6 +113,7 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
 - `blocks_at` with `source=server` reads several blocks between the same two ticks, with `include_storage` for what they
   store, so you can check that moving things between them lost nothing.
 - `gametest_run`: run game tests (`/test`) and wait for per-test pass/fail with errors; `mode=list` lists them.
+  It warns when tests left test players on the server: mods that send packets to every player may fail for them.
 - `tick_control`: freeze, step N ticks, sprint, or change the tick rate, waiting until done.
 - `packet_log`: count and list network packets while recording; mod channels show as `custom_payload <id>`.
 - `mod_config`: a mod's NeoForge config values (with defaults, ranges, comments), plus its own files in the
@@ -121,7 +122,8 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
 - `mod_config_set` (an action tool, NeoForge only): change one of those values. It refuses YAMC MCP's own settings.
 - `keybinds` / `key_press`: every key binding (mods' too) and pressing one by name for N ticks, bound or not.
 - `screen_widgets` / `widget_click`: the open screen's widget tree (class, bounds, label, state, text fields) and clicking a
-  widget or filling a text field by index.
+  widget or filling a text field by index. On Fabric outside a dev environment, class names are intermediary names
+  (such as `class_433`): match widgets by their labels instead.
 - `perf`: FPS, memory, server tick time (average and worst), loaded chunks, entities and ticking block entities by type and mod.
 - `profile`: samples the client and server threads and shows which code they are busy in, by mod where that is known.
 - `thread_dump`: what each thread is doing, and deadlocks. Works while the game is frozen.
@@ -133,9 +135,16 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
 
 **Actions:** `send_chat`, `run_command`, `look_at`, `select_slot`, `interact`, `mine_block`, `move`, `container_click`, `open_inventory`, `close_screen`, `highlight`, `clear_highlights`, `notify_player`
 - `interact`, `mine_block` and `widget_click` wait for the server, then return `input_sent` and `confirmed` separately.
+  `confirmed: false` means no change was seen, which is not always a failure. If nothing changes at first, they watch
+  for up to 1.5 s longer, for changes that arrive late (such as a block a mod places on the server).
 - `interact` with `sneak` sneaks for the click, then stops. `screen_open` in its result names a screen that was already open.
 - `move` and `key_press` also hold keys that you have set to toggle (such as Sneak), then put them back as they were.
-  `confirmed: false` means no change was seen, which is not always a failure.
+
+**Worlds:** `world_list`, `save_and_quit`, `open_world`
+- `save_and_quit` leaves the world like the pause menu (in singleplayer it pauses first, lets chunk loading settle and
+  saves), and `open_world` opens a saved world.
+  Both wait until done, so you can check what a mod keeps after a reload. `world_list` names the open world, but only
+  lists it once it is closed.
 
 **Tasks** (actions done over many ticks, then checked): `transfer_items`, `craft`, `go_to`. They stop when you take damage, a
 screen opens or closes, the game pauses or time runs out. `go_to` also stops when you look around or press another

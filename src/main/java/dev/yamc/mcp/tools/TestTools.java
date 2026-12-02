@@ -10,6 +10,7 @@ import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.util.IntegratedServer;
 import dev.yamc.mcp.util.Json;
+import dev.yamc.mcp.util.Mc;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerTickRateManager;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,6 +23,8 @@ final class TestTools {
     private TestTools() {}
 
     private static final long POLL_MS = 100;
+    /** The name the game gives the players that tests make. */
+    private static final String MOCK_PLAYER = "test-mock-player";
 
     /** gametest_run modes: each but LIST is the /test subcommand of the same name. */
     private enum Mode { RUNALL, RUN, RUNCLOSEST, RUNTHESE, RUNTHAT, RUNFAILED, LIST }
@@ -85,7 +88,17 @@ final class TestTools {
         o.addProperty("finished", finished);
         if (!finished) o.addProperty("note", "Timed out: these are the results so far. The game must not be paused for tests to run.");
         o.add("results", IntegratedServer.call(s -> GameTests.results(started.runner())));
+        int mocks = IntegratedServer.call(TestTools::mockPlayers);
+        if (mocks > 0) {
+            o.addProperty("mock_players_left", mocks);
+            o.addProperty("warning", "Tests added players named " + MOCK_PLAYER + " that stay on the server until the world closes. "
+                    + "Mods that send packets to every player may log errors or fail for them, also when the world closes.");
+        }
         return ToolResult.json(o);
+    }
+
+    private static int mockPlayers(MinecraftServer s) {
+        return (int) s.getPlayerList().getPlayers().stream().filter(p -> MOCK_PLAYER.equals(Mc.name(p.getGameProfile()))).count();
     }
 
     private static ServerPlayer player(MinecraftServer s) {

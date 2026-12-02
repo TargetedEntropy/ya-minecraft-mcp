@@ -46,6 +46,9 @@ class Game:
         options = self.dir / "options.txt"
         if not options.exists():
             options.write_text("onboardAccessibility:false\npauseOnLostFocus:false\ntutorialStep:none\nsoundCategory_master:0.0\n")
+        # Sneaking is set to toggle and sprinting to hold, so that both ways of holding keys are checked.
+        lines = [line for line in options.read_text().splitlines() if not line.startswith(("toggleCrouch:", "toggleSprint:"))]
+        options.write_text("\n".join([*lines, "toggleCrouch:true", "toggleSprint:false"]) + "\n")
         # Xvfb has no GLX visual for NeoForge's early loading window on newer versions.
         if self.neoforge and not os.environ.get("DISPLAY"):
             fml = self.dir / "config/fml.toml"

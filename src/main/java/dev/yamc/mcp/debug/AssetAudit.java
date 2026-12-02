@@ -98,7 +98,7 @@ public final class AssetAudit {
         else for (ResourceLocation m : modelRefs(json.get())) modelOk(m, "blockstate", issues);
         if (server != null) {
             ResourceLocation loot = Mc.lootTable(b);
-            if (loot != null && Mc.lootTable(server, loot) == null) issues.add("no loot table " + loot + " (the block drops nothing)");
+            if (loot != null && Mc.lootTable(server, loot) == null) issues.add("no loot table " + loot + " (the block drops nothing, unless its code adds drops)");
         }
     }
 

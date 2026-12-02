@@ -106,12 +106,13 @@ final class ActionTools {
                 }));
 
         r.add(Gates.action(Tool.destructive("interact")).title("Interact")
-                .desc("Perform a single interaction like a mouse click. action: use_item (right-click air), use_on_block (right-click a block: x,y,z + face, or the crosshair block), attack (left-click entity by entity_id or crosshair entity), interact_entity (right-click entity), drop (drop one of held item), drop_stack, swap_hands, respawn (when dead). Server enforces reach. Waits for the server, then returns input_sent, and confirmed with the changes seen (held items, the block and the one in front of it, the target, the screen). confirmed=false means no change was seen, not that it failed.")
+                .desc("Perform a single interaction like a mouse click. action: use_item (right-click air), use_on_block (right-click a block: x,y,z + face, or the crosshair block), attack (left-click entity by entity_id or crosshair entity), interact_entity (right-click entity), drop (drop one of held item), drop_stack, swap_hands, respawn (when dead). sneak=true sneaks for it, e.g. to place a block against one that opens a screen, or for a mod's sneak-click. Server enforces reach. Waits for the server, then returns input_sent, and confirmed with the changes seen (held items, the block and the one in front of it, the target, the screen). confirmed=false means no change was seen, not that it failed. screen_open names a screen that was already open: close it first (close_screen).")
                 .schema(Schema.of().enumStr("action", "What to do.", true, "use_item", "use_on_block", "attack", "interact_entity", "drop", "drop_stack", "swap_hands", "respawn")
                         .enumStr("hand", "main (default) or off.", false, "main", "off")
                         .integer("x", "Block X for use_on_block").integer("y", "Block Y").integer("z", "Block Z")
                         .enumStr("face", "Block face for use_on_block (default: face toward the player).", false, "up", "down", "north", "south", "east", "west")
-                        .integer("entity_id", "Entity for attack / interact_entity (default: crosshair entity)."))
+                        .integer("entity_id", "Entity for attack / interact_entity (default: crosshair entity).")
+                        .bool("sneak", "Sneak while doing it, then stop (default false). Not while riding or with a screen open."))
                 .anyThread()
                 .handler(a -> ToolResult.json(Ticker.run(() -> Interaction.start(a), 15_000))));
 
@@ -122,7 +123,7 @@ final class ActionTools {
                 .handler(ActionTools::mine));
 
         r.add(Gates.action(Tool.destructive("move")).title("Move (hold keys)")
-                .desc("Hold movement/action keys for a number of ticks (20 ticks = 1 second), like a player pressing them: forward, back, left, right, jump, sneak, sprint, attack, use. Optionally face a yaw first. Waits for completion and returns the new position. In singleplayer the game must not be paused (F3+P disables pause on focus loss).")
+                .desc("Hold movement/action keys for a number of ticks (20 ticks = 1 second), like a player holding them: forward, back, left, right, jump, sneak, sprint, attack, use (also if the player set them to toggle). Optionally face a yaw first. Waits for completion and returns the new position. In singleplayer the game must not be paused (F3+P disables pause on focus loss).")
                 .schema(Schema.of().strArray("keys", "Keys to hold, e.g. [\"forward\",\"sprint\"].")
                         .integer("ticks", "Duration in ticks (default 20, max 600).")
                         .number("yaw", "Face this yaw before moving (optional).")
@@ -350,14 +351,14 @@ final class ActionTools {
                 p.yRotO = p.getYRot();
             }
             Vec3 start = p.position();
-            maps.forEach(m -> m.setDown(true));
+            HeldKeys held = HeldKeys.hold(maps);
             return new Ticker.Job<>() {
                 int left = ticks;
 
                 @Override
                 public JsonObject step() {
                     if (--left > 0 && mc.player != null) {
-                        maps.forEach(m -> m.setDown(true));
+                        held.press();
                         return null;
                     }
                     JsonObject o = new JsonObject();
@@ -372,7 +373,7 @@ final class ActionTools {
 
                 @Override
                 public void end(boolean completed) {
-                    maps.forEach(m -> m.setDown(false));
+                    held.close();
                 }
             };
         };

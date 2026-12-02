@@ -24,12 +24,18 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /** One interaction of the player, with its target already found: so what is watched is what is used. Client thread. */
 sealed interface Interaction {
 
     /** Does it, adding what is known at once. */
     void send(Minecraft mc, LocalPlayer p, JsonObject o);
+
+    /** Whether it is meant to be done with a screen open. */
+    default boolean usesScreen() {
+        return false;
+    }
 
     /** Adds what it might change besides the player, by name. */
     default void watch(Minecraft mc, Map<String, Object> state) {}
@@ -105,6 +111,12 @@ sealed interface Interaction {
             p.respawn();
             Mc.setScreen(mc, null);
         }
+
+        /** The death screen. */
+        @Override
+        public boolean usesScreen() {
+            return true;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -115,13 +127,25 @@ sealed interface Interaction {
         LocalPlayer p = Ctx.player();
         String action = a.reqStr("action");
         Interaction interaction = from(action, a, mc, p);
-        return Effects.observe(() -> state(mc, interaction), () -> {
+        boolean sneak = a.bool("sneak", false);
+        Supplier<Ticker.Job<JsonObject>> input = () -> Effects.observe(() -> state(mc, interaction), () -> {
             JsonObject o = new JsonObject();
             o.addProperty("action", action);
+            if (sneak) o.addProperty("sneaking", true);
+            if (!interaction.usesScreen()) warnOfScreen(mc, o);
             interaction.send(mc, p, o);
             o.addProperty("seq", EventLog.latest());
             return o;
         });
+        return sneak ? new WhileSneaking<>(mc, p, input) : input.get();
+    }
+
+    private static void warnOfScreen(Minecraft mc, JsonObject o) {
+        var screen = Mc.screen(mc);
+        if (screen == null) return;
+        o.addProperty("screen_open", screen.getClass().getName());
+        o.addProperty("warning", "This screen was already open. A player could not do this with it open, so it may not work as expected, "
+                + "and if the same screen opens again, no change is seen. Use close_screen first.");
     }
 
     private static Interaction from(String action, Args a, Minecraft mc, LocalPlayer p) {

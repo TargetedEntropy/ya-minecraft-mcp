@@ -1,0 +1,70 @@
+package dev.yamc.mcp.tools;
+
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.ToggleKeyMapping;
+
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Holds keys down until it is closed. Keys that the player has set to toggle (such as sneak) are held too, and are then
+ * put back as they were: pressing those again would switch them off, and releasing them does nothing. Client thread.
+ */
+final class HeldKeys implements AutoCloseable {
+    /** Everything that holds keys now, by key: a key is only released by the last one that holds it. */
+    private static final Map<KeyMapping, Hold> HOLDS = new IdentityHashMap<>();
+
+    private static final class Hold {
+        final boolean wasDown;
+        int holders;
+
+        Hold(boolean wasDown) {
+            this.wasDown = wasDown;
+        }
+    }
+
+    private final List<KeyMapping> keys;
+    private boolean closed;
+
+    private HeldKeys(List<KeyMapping> keys) {
+        this.keys = keys;
+    }
+
+    static HeldKeys hold(List<KeyMapping> keys) {
+        for (KeyMapping k : keys) HOLDS.computeIfAbsent(k, x -> new Hold(x.isDown)).holders++;
+        HeldKeys held = new HeldKeys(keys);
+        held.press();
+        return held;
+    }
+
+    /** Presses the keys again, in case something released them (such as a screen that opened). Call it every tick. */
+    void press() {
+        for (KeyMapping k : keys) {
+            if (k instanceof ToggleKeyMapping) k.isDown = true;
+            else k.setDown(true); // mods can override this
+        }
+    }
+
+    /** Can be called more than once. */
+    @Override
+    public void close() {
+        if (closed) return;
+        closed = true;
+        for (KeyMapping k : keys) {
+            Hold hold = HOLDS.get(k);
+            if (--hold.holders > 0) continue;
+            HOLDS.remove(k);
+            k.setDown(false); // does nothing if the key is set to toggle
+            if (k instanceof ToggleKeyMapping toggle && !hold.wasDown) putBack(toggle);
+        }
+    }
+
+    private static void putBack(ToggleKeyMapping key) {
+        key.isDown = false;
+        //? if >=1.21.9 {
+        /*// Forgets that a screen released it while it was held, or closing the screen would switch it on.
+        key.shouldRestoreStateOnScreenClosed();
+        *///?}
+    }
+}

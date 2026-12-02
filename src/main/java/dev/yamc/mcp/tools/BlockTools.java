@@ -1,22 +1,31 @@
 package dev.yamc.mcp.tools;
 
-import dev.yamc.mcp.util.Mc;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.json.BlockJson;
+import dev.yamc.mcp.json.StorageJson;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.Schema;
 import dev.yamc.mcp.mcp.Tool;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
+import dev.yamc.mcp.util.ClientThread;
+import dev.yamc.mcp.util.IntegratedServer;
 import dev.yamc.mcp.util.Json;
+import dev.yamc.mcp.util.Mc;
 import dev.yamc.mcp.util.Paging;
 import dev.yamc.mcp.util.Regs;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -30,6 +39,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /** Blocks in the client level: single and batch lookups, area scans and block search. */
@@ -42,34 +52,17 @@ final class BlockTools {
                 .schema(Schema.of().reqInt("x", "X").reqInt("y", "Y").reqInt("z", "Z").bool("include_nbt", "Include client-known block entity NBT (default true)."))
                 .handler(a -> ToolResult.json(BlockJson.at(Ctx.level(), Ctx.reqPos(a), a.bool("include_nbt", true)))));
         r.add(Tool.reading("blocks_at").title("Blocks at positions")
-                .desc("Batch version of block_at: block state, fluid, light and block entity type for up to 256 positions in one call.")
+                .desc("Batch version of block_at: block state, fluid, light and block entity type for up to " + MAX_POSITIONS + " positions in one call. "
+                        + "source=server (singleplayer only) reads the server's copy, all between the same two ticks, so that the "
+                        + "values belong together: e.g. with include_storage, to check that moving items between blocks lost nothing. "
+                        + "What is moving between them (in pipes, as item entities) is not counted.")
                 .schema(Schema.of().reqStr("positions", "Positions as a JSON array of [x,y,z] triples or {x,y,z} objects, e.g. [[1,64,2],[3,65,4]].")
-                        .bool("include_nbt", "Include client-known block entity NBT (default false)."))
-                .handler(a -> {
-                    com.google.gson.JsonElement raw = a.raw().get("positions");
-                    if (raw != null && raw.isJsonPrimitive()) raw = com.google.gson.JsonParser.parseString(raw.getAsString());
-                    if (raw == null || !raw.isJsonArray()) throw new ToolException("positions must be a JSON array");
-                    JsonArray in = raw.getAsJsonArray();
-                    if (in.size() > 256) throw new ToolException("At most 256 positions per call.");
-                    boolean nbt = a.bool("include_nbt", false);
-                    ClientLevel l = Ctx.level();
-                    JsonArray out = new JsonArray();
-                    for (var e : in) {
-                        BlockPos bp;
-                        if (e.isJsonArray() && e.getAsJsonArray().size() == 3) {
-                            var t = e.getAsJsonArray();
-                            bp = new BlockPos(t.get(0).getAsInt(), t.get(1).getAsInt(), t.get(2).getAsInt());
-                        } else if (e.isJsonObject()) {
-                            var t = e.getAsJsonObject();
-                            bp = new BlockPos(t.get("x").getAsInt(), t.get("y").getAsInt(), t.get("z").getAsInt());
-                        } else throw new ToolException("Bad position: " + e);
-                        out.add(BlockJson.at(l, bp, nbt));
-                    }
-                    JsonObject o = new JsonObject();
-                    o.addProperty("count", out.size());
-                    o.add("blocks", out);
-                    return ToolResult.json(o);
-                }));
+                        .choice("source", "client (default) or server.", Side.class)
+                        .bool("include_nbt", "Include block entity NBT, as far as the source knows it (default false).")
+                        .bool("include_storage", "With source=server: include the items, fluids and energy each block exposes without a side, "
+                                + "as capabilities_at does, without empty slots (default false)."))
+                .anyThread()
+                .handler(BlockTools::blocksAt));
         r.add(Tool.reading("scan_area").title("Scan area")
                 .desc("Scan a box of blocks (max 32768 blocks). mode=summary (default) returns counts per block id; mode=list returns every non-air block with its position. Box: x1,y1,z1..x2,y2,z2, or a cube of 'radius' around the player.")
                 .schema(Box.schema(4, 15)
@@ -84,6 +77,65 @@ final class BlockTools {
                         .integer("min_y", "Minimum Y (optional).").integer("max_y", "Maximum Y (optional).")
                         .integer("limit", "Max results (default 25, max 500)."))
                 .handler(a -> ToolResult.json(findBlocks(a))));
+    }
+
+    private enum Side { CLIENT, SERVER }
+
+    private static final int MAX_POSITIONS = 256;
+
+    private static ToolResult blocksAt(Args a) throws Exception {
+        List<BlockPos> positions = positions(a);
+        boolean nbt = a.bool("include_nbt", false), storage = a.bool("include_storage", false);
+        JsonObject o = new JsonObject();
+        if (a.choice("source", Side.CLIENT) == Side.SERVER) {
+            ResourceKey<Level> dim = ClientThread.call(() -> Ctx.level().dimension());
+            return ToolResult.json(IntegratedServer.inLevel(dim, l -> {
+                o.addProperty("server_tick", l.getServer().getTickCount());
+                return addBlocks(o, positions, pos -> {
+                    JsonObject b = BlockJson.at(l, pos, nbt);
+                    if (storage && l.isLoaded(pos)) addStorage(l, pos, b);
+                    return b;
+                });
+            }));
+        }
+        if (storage) throw new ToolException("include_storage needs source=server (singleplayer only): the client does not know what blocks store.");
+        return ToolResult.json(ClientThread.call(() -> {
+            ClientLevel l = Ctx.level();
+            return addBlocks(o, positions, pos -> BlockJson.at(l, pos, nbt));
+        }));
+    }
+
+    private static JsonObject addBlocks(JsonObject o, List<BlockPos> positions, Function<BlockPos, JsonElement> read) {
+        o.addProperty("count", positions.size());
+        o.add("blocks", Json.array(positions, read));
+        return o;
+    }
+
+    /** One block that cannot be read must not hide the others. */
+    private static void addStorage(ServerLevel l, BlockPos pos, JsonObject block) {
+        try {
+            block.add("storage", StorageJson.of(YamcMcp.platform().storage(l, pos, null), false, l.registryAccess()));
+        } catch (Exception e) {
+            block.addProperty("storage_error", e.toString());
+        }
+    }
+
+    private static List<BlockPos> positions(Args a) {
+        JsonElement raw = a.raw().get("positions");
+        if (raw != null && raw.isJsonPrimitive()) raw = JsonParser.parseString(raw.getAsString());
+        if (raw == null || !raw.isJsonArray()) throw new ToolException("positions must be a JSON array");
+        JsonArray in = raw.getAsJsonArray();
+        if (in.size() > MAX_POSITIONS) throw new ToolException("At most " + MAX_POSITIONS + " positions per call.");
+        List<BlockPos> out = new ArrayList<>();
+        for (JsonElement e : in) {
+            if (e.isJsonArray() && e.getAsJsonArray().size() == 3) {
+                JsonArray t = e.getAsJsonArray();
+                out.add(new BlockPos(t.get(0).getAsInt(), t.get(1).getAsInt(), t.get(2).getAsInt()));
+            } else if (e instanceof JsonObject t && t.has("x") && t.has("y") && t.has("z")) {
+                out.add(new BlockPos(t.get("x").getAsInt(), t.get("y").getAsInt(), t.get("z").getAsInt()));
+            } else throw new ToolException("Bad position: " + e);
+        }
+        return out;
     }
 
     static JsonObject scan(Args a) {

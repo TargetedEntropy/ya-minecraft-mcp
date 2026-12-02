@@ -63,6 +63,10 @@ def packs_and_loot(h):
     h.check("resource_trace finds an asset", asset["found"] and asset["files"][-1]["used"], asset)
     data = h.call("resource_trace", path="minecraft:loot_table/blocks/stone.json", kind="data", include_content=True)
     h.check("resource_trace reads a data file", "pools" in data["files"][-1]["content"], data)
+    full = h.call("resource_trace", path="data/minecraft/loot_table/blocks/stone.json")
+    h.check("resource_trace takes a full path and its kind", full["found"] and full["kind"] == "data"
+            and full["path"] == "minecraft:loot_table/blocks/stone.json", full)
+    h.refuses("resource_trace", "but kind is assets", path="data/minecraft/loot_table/blocks/stone.json", kind="assets")
     h.works("resource_trace", "No pack has this file", path="minecraft:nope.png")
     h.works("tag_trace", "added_by", tag="minecraft:planks", entry="oak")
     h.works("loot_table", id="minecraft:blocks/oak_log")

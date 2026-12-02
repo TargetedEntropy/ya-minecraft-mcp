@@ -3,6 +3,7 @@ package dev.yamc.mcp.tools;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.yamc.mcp.packs.PackFile;
 import dev.yamc.mcp.packs.TagFiles;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.Schema;
@@ -28,13 +29,12 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** Where the game's assets and data come from: which packs (mods, resource packs, datapacks) provide them. */
 final class PackTools {
     private PackTools() {}
-
-    private enum Kind { ASSETS, DATA }
 
     static void register(ToolRegistry r) {
         r.add(Tool.reading("resource_trace").title("Trace a file to its packs")
@@ -42,8 +42,9 @@ final class PackTools {
                         + "Some files are merged instead, so all of them count: lang files, sounds.json, atlases and tags (use tag_trace for tags). "
                         + "kind=assets: the client's files (textures, models, lang). kind=data: recipes, loot tables and so on (singleplayer only). "
                         + "Shows the files as the packs have them, so not changes made by code or scripts while loading (KubeJS, loot modifiers).")
-                .schema(Schema.of().reqStr("path", "The file's id with its folder and extension, e.g. minecraft:textures/block/stone.png or mymod:recipe/gear.json.")
-                        .choice("kind", "assets (default) or data.", Kind.class)
+                .schema(Schema.of().reqStr("path", "The file's id with its folder and extension, e.g. minecraft:textures/block/stone.png or mymod:recipe/gear.json, "
+                                + "or its full path in a pack, e.g. assets/minecraft/textures/block/stone.png.")
+                        .choice("kind", "assets or data (default: from a full path, else assets).", PackFile.Kind.class)
                         .bool("include_content", "Include the text of each version of the file (default false; text files only, cut at " + MAX_CONTENT + " bytes)."))
                 .anyThread()
                 .handler(PackTools::resourceTrace));
@@ -69,10 +70,10 @@ final class PackTools {
     }
 
     private static ToolResult resourceTrace(Args a) throws Exception {
-        ResourceLocation path = a.reqId("path");
-        Kind kind = a.choice("kind", Kind.ASSETS);
+        PackFile file = PackFile.parse(a.reqStr("path"), a.has("kind") ? a.choice("kind", PackFile.Kind.ASSETS) : null);
+        ResourceLocation path = Args.parseId(file.id());
         ResourceManager client = ClientThread.call(() -> Ctx.mc().getResourceManager());
-        List<Resource> found = kind == Kind.DATA ? serverFiles(path) : client.getResourceStack(path);
+        List<Resource> found = file.kind() == PackFile.Kind.DATA ? serverFiles(path) : client.getResourceStack(path);
         JsonArray files = new JsonArray();
         for (int i = 0; i < found.size(); i++) {
             JsonObject o = new JsonObject();
@@ -83,6 +84,7 @@ final class PackTools {
         }
         JsonObject o = new JsonObject();
         o.addProperty("path", path.toString());
+        o.addProperty("kind", file.kind().name().toLowerCase(Locale.ROOT));
         o.addProperty("found", !files.isEmpty());
         o.add("files", files);
         if (files.isEmpty())

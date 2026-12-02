@@ -110,6 +110,8 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
   memories) and attributes with modifiers.
 - `capabilities_at`: the item, fluid and energy storage a block exposes (NeoForge capabilities, Fabric Transfer API and Team
   Reborn Energy), per slot and tank, and which kinds each side exposes.
+- `blocks_at` with `source=server` reads several blocks between the same two ticks, with `include_storage` for what they
+  store, so you can check that moving things between them lost nothing.
 - `gametest_run`: run game tests (`/test`) and wait for per-test pass/fail with errors; `mode=list` lists them.
 - `tick_control`: freeze, step N ticks, sprint, or change the tick rate, waiting until done.
 - `packet_log`: count and list network packets while recording; mod channels show as `custom_payload <id>`.
@@ -131,6 +133,8 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
 
 **Actions:** `send_chat`, `run_command`, `look_at`, `select_slot`, `interact`, `mine_block`, `move`, `container_click`, `open_inventory`, `close_screen`, `highlight`, `clear_highlights`, `notify_player`
 - `interact`, `mine_block` and `widget_click` wait for the server, then return `input_sent` and `confirmed` separately.
+- `interact` with `sneak` sneaks for the click, then stops. `screen_open` in its result names a screen that was already open.
+- `move` and `key_press` also hold keys that you have set to toggle (such as Sneak), then put them back as they were.
   `confirmed: false` means no change was seen, which is not always a failure.
 
 **Tasks** (actions done over many ticks, then checked): `transfer_items`, `craft`, `go_to`. They stop when you take damage, a

@@ -43,7 +43,7 @@ final class ClientDevTools {
         r.add(Gates.action(Tool.destructive("key_press")).title("Press a key binding")
                 .desc("Presses a key binding by name (from keybinds) as if the player pressed its key: held down for the given "
                         + "ticks and counted as one click, so mods that poll consumeClick() or isDown() react. Works without the "
-                        + "key being bound. The game must be in a world with no screen open for most bindings to act.")
+                        + "key being bound. A key that the player set to toggle is held too, and then put back as it was. The game must be in a world with no screen open for most bindings to act.")
                 .schema(Schema.of().reqStr("name", "The binding's name, e.g. key.jump or key.mymod.open.")
                         .integer("ticks", "How long to hold it, in ticks (default 1, max 200)."))
                 .anyThread()
@@ -114,14 +114,14 @@ final class ClientDevTools {
             KeyMapping k = Arrays.stream(Ctx.mc().options.keyMappings).filter(m -> m.getName().equals(name)).findFirst()
                     .orElseThrow(() -> new ToolException("No key binding '" + name + "'. List them with keybinds."));
             k.clickCount++;
-            k.setDown(true);
+            HeldKeys held = HeldKeys.hold(List.of(k));
             return new Ticker.Job<ToolResult>() {
                 int left = ticks;
 
                 @Override
                 public ToolResult step() {
                     if (--left > 0) {
-                        k.setDown(true); // the game resets it from the physical key each tick
+                        held.press();
                         return null;
                     }
                     JsonObject o = new JsonObject();
@@ -133,7 +133,7 @@ final class ClientDevTools {
 
                 @Override
                 public void end(boolean completed) {
-                    k.setDown(false);
+                    held.close();
                 }
             };
         }, ticks * 50L + 15_000);

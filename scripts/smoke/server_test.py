@@ -107,7 +107,28 @@ def when_allowed(server, game, stick, ids):
     h.check("craft makes sticks when it is allowed", (made["made"], made["confirmed"]) == (8, True), made)
     count = server.do(f"clear {PLAYER} minecraft:stick 0", "item")  # 0 only counts them
     h.check("the server also has the sticks", re.search(r"\b8\b.*item", count), count)
+    sneak_click(server, h)
     return h.failed
+
+
+def sneak_click(server, h):
+    """The server must know that the player sneaks before the click, or it opens the table instead of placing the block."""
+    x, y, z = 100, -60, 100
+    server.do(f"tp {PLAYER} {x} {y} {z} 0 0", "Teleported")
+    server.do(f"setblock {x + 2} {y} {z} minecraft:crafting_table", "Changed")
+    server.do(f"item replace entity {PLAYER} weapon.mainhand with minecraft:stone 8", "Replaced")
+    h.until("the player is there", lambda: h.call("player_status")["block_position"] == {"x": x, "y": y, "z": z})
+    h.until("the client sees the table", lambda: h.call("block_at", x=x + 2, y=y, z=z)["id"] == "minecraft:crafting_table")
+    h.has(**{"minecraft:stone": 8})
+    placed = h.call("interact", action="use_on_block", x=x + 2, y=y, z=z, face="up", sneak=True)
+
+    def on_server():
+        return "Test passed" in server.do(f"execute if block {x + 2} {y + 1} {z} minecraft:stone", "Test ")
+
+    there = any(on_server() or time.sleep(1) for _ in range(10))  # the client may report before the server is done
+    h.check("interact with sneak places a block on the server", placed.get("sneaking") and "screen" not in placed.get("changes", {})
+            and there, placed)
+    h.check("no screen opened", not h.call("open_container")["open"])
 
 
 def main():

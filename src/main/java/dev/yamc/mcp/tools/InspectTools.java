@@ -4,9 +4,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.debug.EntityAi;
-import dev.yamc.mcp.json.Stacks;
 import dev.yamc.mcp.platform.Platform;
 import dev.yamc.mcp.json.BlockJson;
+import dev.yamc.mcp.json.StorageJson;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.Schema;
 import dev.yamc.mcp.mcp.Tool;
@@ -66,7 +66,7 @@ final class InspectTools {
                 .desc("Singleplayer only. The item, fluid and energy storage a block exposes to other mods (NeoForge capabilities; "
                         + "Fabric Transfer API, plus Team Reborn Energy when installed), read on the server: every slot and tank "
                         + "with amounts and capacities. Also lists which of item/fluid/energy each side exposes, to debug "
-                        + "sided access (pipes and hoppers on one face).")
+                        + "sided access (pipes and hoppers on one face). To read several blocks at the same moment, use blocks_at.")
                 .schema(Schema.of().reqInt("x", "Block X.").reqInt("y", "Block Y.").reqInt("z", "Block Z.")
                         .enumStr("side", "Side to query from (default: none, the unsided view).", false, "down", "up", "north", "south", "west", "east")
                         .bool("include_empty", "Include empty slots (default false)."))
@@ -194,7 +194,7 @@ final class InspectTools {
             o.add("block", BlockJson.state(l.getBlockState(pos)));
             o.addProperty("side", side == null ? "none" : side.getName());
             Platform.Storage st = p.storage(l, pos, side);
-            o.add("storage", storage(st, empty, l.registryAccess()));
+            o.add("storage", StorageJson.of(st, empty, l.registryAccess()));
             JsonObject sides = new JsonObject();
             for (Direction d : Direction.values()) {
                 Platform.Storage ds = p.storage(l, pos, d);
@@ -208,53 +208,6 @@ final class InspectTools {
             if (!st.any()) o.addProperty("note", "Nothing exposed from " + (side == null ? "the unsided view" : "this side") + ".");
             return o;
         }));
-    }
-
-    private static JsonObject storage(Platform.Storage st, boolean empty, net.minecraft.core.HolderLookup.Provider regs) {
-        JsonObject o = new JsonObject();
-        if (st.items() != null) {
-            JsonArray slots = new JsonArray();
-            for (int i = 0; i < st.items().size(); i++) {
-                Platform.Slot slot = st.items().get(i);
-                if (!empty && slot.amount() == 0) continue;
-                JsonObject x = new JsonObject();
-                x.addProperty("slot", i);
-                if (slot.amount() > 0) x.add("item", Stacks.json(slot.stack(), false, regs));
-                x.addProperty("amount", slot.amount());
-                x.addProperty("capacity", slot.capacity());
-                slots.add(x);
-            }
-            JsonObject items = new JsonObject();
-            items.addProperty("slot_count", st.items().size());
-            items.add("slots", slots);
-            o.add("items", items);
-        }
-        if (st.fluids() != null) {
-            JsonArray tanks = new JsonArray();
-            for (int i = 0; i < st.fluids().size(); i++) {
-                Platform.Tank t = st.fluids().get(i);
-                if (!empty && t.amount() == 0) continue;
-                JsonObject x = new JsonObject();
-                x.addProperty("tank", i);
-                if (t.fluid() != null) x.addProperty("fluid", t.fluid().toString());
-                x.addProperty("amount", t.amount());
-                x.addProperty("capacity", t.capacity());
-                x.addProperty("buckets", Json.round((double) t.amount() / st.fluidPerBucket()));
-                tanks.add(x);
-            }
-            JsonObject fluids = new JsonObject();
-            fluids.addProperty("tank_count", st.fluids().size());
-            fluids.addProperty("unit_per_bucket", st.fluidPerBucket());
-            fluids.add("tanks", tanks);
-            o.add("fluids", fluids);
-        }
-        if (st.energy() != null) {
-            JsonObject e = new JsonObject();
-            e.addProperty("stored", st.energy().stored());
-            e.addProperty("capacity", st.energy().capacity());
-            o.add("energy", e);
-        }
-        return o;
     }
 
     /** Where the two views differ: the block/entity itself, and the keys of their saved data. */

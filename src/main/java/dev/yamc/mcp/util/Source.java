@@ -23,7 +23,7 @@ public enum Source {
         };
     }
 
-    /** Whether to read from the integrated server: SERVER, or AUTO when there is one. Not on the client thread. */
+    /** Whether to read from the integrated server: SERVER, or AUTO when there is one (which may wait for the client thread). */
     public boolean readsServer() throws Exception {
         return this == SERVER || this == AUTO && ClientThread.call(IntegratedServer::get) != null;
     }

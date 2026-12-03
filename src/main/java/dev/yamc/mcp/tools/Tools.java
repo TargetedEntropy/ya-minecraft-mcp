@@ -48,7 +48,7 @@ public final class Tools {
                     - Running: gametest_run runs game tests and returns results; tick_control freezes/steps/sprints the game clock; packet_log records network packets (mod channels as custom_payload ids); sound_log lists recent sounds with their positions; mod_config reads mod configs and mod_config_set changes a value; keybinds / key_press list and press key bindings; screen_widgets / widget_click inspect and click any mod GUI; mouse_click / mouse_scroll / mouse_move use the mouse at GUI coordinates on screens that draw their own content.
                     - Performance: perf shows FPS, tick time and entity/block entity counts per mod; profile shows which code the game is busy in, and thread_dump what each thread is doing, even when the game is frozen; mixins shows mixin configs and what applied to a class. screenshot_save_baseline and screenshot compare_baseline (player tools) catch render regressions.
                     """, List.of(DevTools::register, InspectTools::register, TestTools::register, DebugTools::register, ClientDevTools::register,
-                    MouseTools::register, ThreadTools::register, WatchTools::register)));
+                    ScreenInputTools::register, ThreadTools::register, WatchTools::register)));
 
     public static ToolRegistry createRegistry() {
         ToolRegistry r = new ToolRegistry();

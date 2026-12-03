@@ -13,24 +13,14 @@ import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.events.ContainerEventHandler;
-import net.minecraft.client.gui.components.events.GuiEventListener;
-import net.minecraft.client.gui.screens.Screen;
 
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
 
-/** Mod development on the client: key bindings, the open screen's widgets, performance and mixins. */
+/** Mod development on the client: key bindings, performance and mixins. */
 final class ClientDevTools {
     private ClientDevTools() {}
-
-    private static final int MAX_WIDGETS = 300;
 
     static void register(ToolRegistry r) {
         r.add(Tool.reading("keybinds").title("Key bindings")
@@ -47,19 +37,6 @@ final class ClientDevTools {
                         .integer("ticks", "How long to hold it, in ticks (default 1, max 200)."))
                 .anyThread()
                 .handler(ClientDevTools::keyPress));
-
-        r.add(Tool.reading("screen_widgets").title("Screen widgets")
-                .desc("The open screen (any mod GUI): its class, title and size, and every widget in it: class, position and size "
-                        + "(GUI coordinates, as mouse_click / mouse_move take them), label, whether active/visible/focused/hovered, and "
-                        + "text field contents. Each widget has an index for widget_click. Container slots are in open_container.")
-                .handler(a -> ToolResult.json(screenWidgets())));
-
-        r.add(Gates.action(Tool.destructive("widget_click")).title("Click / type in a widget").anyThread()
-                .desc("Clicks a widget of the open screen by its index from screen_widgets (a left click at its center, through "
-                        + "the screen like a real click), or with text, replaces a text field's contents.")
-                .schema(Schema.of().reqStr("index", "Widget index from screen_widgets, e.g. 3 or 2.1.")
-                        .str("text", "Set this text in a text field instead of clicking."))
-                .handler(ClientDevTools::widgetClick));
 
         r.add(Tool.reading("perf").title("Performance")
                 .desc("Client and (singleplayer) server performance: FPS, memory, server tick time (average, worst of the last "
@@ -136,137 +113,5 @@ final class ClientDevTools {
                 }
             };
         }, ticks * 50L + 15_000);
-    }
-
-    // ------------------------------------------------------------------ screen widgets
-
-    private record Found(String index, GuiEventListener widget, int depth) {}
-
-    /** The open screen; fails if there is none. */
-    static Screen screen() {
-        Screen s = Mc.screen(Ctx.mc());
-        if (s == null) throw new ToolException("No screen is open.");
-        return s;
-    }
-
-    private static List<Found> widgets(Screen s) {
-        List<Found> out = new ArrayList<>();
-        collect(s.children(), "", 0, out);
-        return out;
-    }
-
-    private static void collect(List<? extends GuiEventListener> children, String prefix, int depth, List<Found> out) {
-        for (int i = 0; i < children.size() && out.size() < MAX_WIDGETS; i++) {
-            GuiEventListener w = children.get(i);
-            String index = prefix + i;
-            out.add(new Found(index, w, depth));
-            if (w instanceof ContainerEventHandler c && depth < 4) collect(c.children(), index + ".", depth + 1, out);
-        }
-    }
-
-    private static JsonObject screenWidgets() {
-        Screen s = screen();
-        JsonObject o = new JsonObject();
-        o.addProperty("screen", s.getClass().getName());
-        o.addProperty("title", s.getTitle().getString());
-        o.addProperty("width", s.width);
-        o.addProperty("height", s.height);
-        JsonArray arr = new JsonArray();
-        for (Found f : widgets(s)) {
-            JsonObject w = new JsonObject();
-            w.addProperty("index", f.index());
-            w.addProperty("class", f.widget().getClass().getName());
-            if (f.widget() instanceof AbstractWidget aw) {
-                w.addProperty("x", aw.getX());
-                w.addProperty("y", aw.getY());
-                w.addProperty("width", aw.getWidth());
-                w.addProperty("height", aw.getHeight());
-                String label = aw.getMessage().getString();
-                if (!label.isEmpty()) w.addProperty("label", label);
-                w.addProperty("active", aw.active);
-                w.addProperty("visible", aw.visible);
-                if (aw.isHovered()) w.addProperty("hovered", true);
-            }
-            if (f.widget().isFocused()) w.addProperty("focused", true);
-            if (f.widget() instanceof EditBox e) w.addProperty("text", e.getValue());
-            arr.add(w);
-        }
-        o.addProperty("count", arr.size());
-        o.add("widgets", arr);
-        return o;
-    }
-
-    private static ToolResult widgetClick(Args a) throws Exception {
-        String index = a.reqStr("index").trim();
-        return ToolResult.json(Ticker.run(() -> {
-            Screen s = screen();
-            Found f = widgets(s).stream().filter(x -> x.index().equals(index)).findFirst()
-                    .orElseThrow(() -> new ToolException("No widget " + index + ". List them with screen_widgets."));
-            return Effects.observe(() -> widgetState(f.widget()), () -> clickWidget(a, s, f), Effects.Watch.SCREEN);
-        }, 15_000));
-    }
-
-    /** What a click on a widget might change: the screen, and the widget itself. */
-    private static Map<String, Object> widgetState(GuiEventListener widget) {
-        Map<String, Object> s = screenState();
-        s.put("focused", widget.isFocused());
-        if (widget instanceof AbstractWidget w) {
-            s.put("label", w.getMessage().getString());
-            s.put("active", w.active);
-            s.put("visible", w.visible);
-        }
-        if (widget instanceof EditBox e) s.put("text", e.getValue());
-        return s;
-    }
-
-    /**
-     * How many widgets a screen has and where they are, in short: opening a panel (such as the recipe book) may move widgets
-     * without adding any. The code tells layouts apart without listing every widget.
-     */
-    private record Layout(int count, int code) {
-        static Layout of(List<Found> widgets) {
-            return new Layout(widgets.size(), widgets.stream().map(f -> f.widget() instanceof AbstractWidget w
-                    ? List.of(w.getClass().getName(), w.getX(), w.getY(), w.getWidth(), w.getHeight())
-                    : List.of(f.widget().getClass().getName())).toList().hashCode());
-        }
-
-        @Override
-        public String toString() {
-            return count + " widgets (layout " + Integer.toHexString(code) + ")";
-        }
-    }
-
-    /** What a click on a screen might change. A mod's screen can change in ways this does not see. Client thread. */
-    static Map<String, Object> screenState() {
-        Map<String, Object> s = new HashMap<>();
-        Screen screen = Mc.screen(Ctx.mc());
-        if (screen != null) {
-            s.put("screen", Mc.screenName(screen));
-            s.put("title", screen.getTitle().getString());
-            s.put("widgets", Layout.of(widgets(screen)));
-        }
-        if (Ctx.mc().player != null) {
-            var menu = Ctx.mc().player.containerMenu;
-            s.put("carried", menu.getCarried().copy());
-            for (int i = 0; i < menu.slots.size(); i++) s.put("slot " + i, menu.getSlot(i).getItem().copy());
-        }
-        return s;
-    }
-
-    private static JsonObject clickWidget(Args a, Screen s, Found f) {
-        JsonObject o;
-        if (a.has("text")) {
-            if (!(f.widget() instanceof EditBox e)) throw new ToolException("Widget " + f.index() + " is not a text field.");
-            e.setValue(a.str("text", ""));
-            o = new JsonObject();
-            o.addProperty("text", e.getValue());
-            o.addProperty("screen_after", Mc.screenName(Mc.screen(Ctx.mc())));
-        } else {
-            if (!(f.widget() instanceof AbstractWidget w)) throw new ToolException("Widget " + f.index() + " has no position to click.");
-            o = new MouseTools.Point(s, w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0).click(MouseTools.Button.LEFT);
-            if (!w.visible || !w.active) o.addProperty("warning", "The widget is " + (!w.visible ? "hidden" : "inactive") + "; clicked anyway.");
-        }
-        o.addProperty("index", f.index());
-        return o;
     }
 }

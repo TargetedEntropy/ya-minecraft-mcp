@@ -73,9 +73,14 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
-## Tools (99)
+## Tools (101)
 
-**Player:** `player_status`, `player_inventory`
+**Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`
+- `death_info`: where the player last died (kept by the server, also between sessions), the distance and way there, and, if
+  that place is loaded, the items and experience still lying near it.
+- `gear_check`: durability of carried tools, weapons and armor (with warnings when low), attack damage and speed, armor
+  points, and with a block, which carried item to use on it: those that get its drops first, then the fastest.
+
 **World:** `world_info`, `look_target`, `block_at`, `blocks_at`, `scan_area`, `find_blocks`, `nearby_entities`, `entity_info`, `players_online`, `open_container`, `hud`
 **Registries & tags:** `registry_list`, `registry_entries`, `registry_entry`, `tags_list`, `tag_members`, `tags_of`
 **Recipes:** `recipe_types`, `recipes_search`, `recipe_get`, `craft_plan`, `craftable_now`, `recipe_conflicts`

@@ -9,12 +9,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GearTest {
-    private static Gear.Candidate item(String slot, boolean correct, float speed, int efficiency) {
-        return new Gear.Candidate(slot, "x", correct, speed, efficiency);
+    private static Gear.Candidate<String> item(String name, boolean correct, float speed, int efficiency) {
+        return new Gear.Candidate<>(name, correct, speed, efficiency);
     }
 
-    private static List<String> slots(List<Gear.Candidate> ranked) {
-        return ranked.stream().map(Gear.Candidate::slot).toList();
+    private static List<String> names(List<Gear.Candidate<String>> ranked) {
+        return ranked.stream().map(Gear.Candidate::item).toList();
     }
 
     @Test
@@ -29,7 +29,14 @@ class GearTest {
         var wood = item("wood", true, 2, 0);
         var fastWrong = item("shears", false, 15, 0);
         var diamond = item("diamond", true, 8, 0);
-        assertEquals(List.of("diamond", "wood", "shears"), slots(Gear.rank(List.of(wood, fastWrong, diamond), true)));
+        assertEquals(List.of("diamond", "wood", "shears"), names(Gear.rank(List.of(wood, fastWrong, diamond), true)));
+    }
+
+    @Test
+    void anyItemGetsTheDropsOfABlockThatDoesNotNeedTheRightTool() {
+        assertTrue(item("a", false, 1, 0).getsDrops(false));
+        assertFalse(item("a", false, 1, 0).getsDrops(true));
+        assertTrue(item("a", true, 1, 0).getsDrops(true));
     }
 
     @Test
@@ -37,7 +44,7 @@ class GearTest {
         var shovel = item("shovel", true, 4, 0);
         var pickaxe = item("pickaxe", false, 1, 0); // no faster than a hand: left out
         var fastPickaxe = item("efficient", false, 6, 3);
-        assertEquals(List.of("efficient", "shovel"), slots(Gear.rank(List.of(shovel, pickaxe, fastPickaxe), false)));
+        assertEquals(List.of("efficient", "shovel"), names(Gear.rank(List.of(shovel, pickaxe, fastPickaxe), false)));
     }
 
     @Test

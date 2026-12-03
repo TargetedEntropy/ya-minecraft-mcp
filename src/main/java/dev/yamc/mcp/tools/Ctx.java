@@ -13,6 +13,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 
 /** Shared helpers for tool handlers. */
 final class Ctx {
@@ -55,6 +57,14 @@ final class Ctx {
         if (it == Items.AIR && !rl.getPath().equals("air"))
             throw new ToolException("Unknown item '" + rl + "'. Use registry_entries with registry=minecraft:item to search.");
         return it;
+    }
+
+    static Block block(String id) {
+        var rl = Args.parseId(id);
+        Block b = Mc.value(BuiltInRegistries.BLOCK, rl);
+        if (b == Blocks.AIR && !rl.getPath().equals("air"))
+            throw new ToolException("Unknown block '" + rl + "'. Use registry_entries with registry=minecraft:block to search.");
+        return b;
     }
 
     static ClientPacketListener connection() {

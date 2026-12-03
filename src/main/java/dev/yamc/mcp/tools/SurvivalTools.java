@@ -32,18 +32,13 @@ import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /** The player's own survival: where they last died, and the gear they carry. Client thread. */
 final class SurvivalTools {
@@ -106,10 +101,7 @@ final class SurvivalTools {
 
     /** The death of this session at that position, as the event log saw it; only it says when. */
     private static Optional<EventLog.Event> lastDeathEvent(BlockPos pos) {
-        List<EventLog.Event> deaths = EventLog.since(0, Set.of(GameEvent.DEATH), Integer.MAX_VALUE, false);
-        if (deaths.isEmpty()) return Optional.empty();
-        EventLog.Event last = deaths.get(deaths.size() - 1);
-        return Optional.of(last).filter(e -> Json.pos(pos).equals(e.data().get("pos")));
+        return EventLog.last(GameEvent.DEATH).filter(e -> Json.pos(pos).equals(e.data().get("pos")));
     }
 
     /** Items and experience lying near a position, as the client sees them. */
@@ -180,7 +172,8 @@ final class SurvivalTools {
         for (EquipmentSlot s : Inventories.ARMOR) if (p.getItemBySlot(s).isEmpty()) empty.add(s.getName());
         if (!empty.isEmpty()) armor.add("empty_slots", empty);
         out.add("armor", armor);
-        if (a.has("block") || a.has("x")) out.add("for_block", forBlock(a, p, carried));
+        BlockState target = targetBlock(a, p);
+        if (target != null) out.add("for_block", forBlock(target, carried));
         out.add("warnings", warnings);
         return out;
     }
@@ -205,34 +198,31 @@ final class SurvivalTools {
         }
     }
 
-    private static JsonObject forBlock(Args a, LocalPlayer p, List<Carried> carried) {
-        BlockState state;
+    /** The block gear_check was asked about: one named by id, one in the world, or none. */
+    private static @Nullable BlockState targetBlock(Args a, LocalPlayer p) {
         if (a.has("block")) {
-            var id = Args.parseId(a.reqStr("block"));
-            Block b = Mc.value(BuiltInRegistries.BLOCK, id);
-            if (b == Blocks.AIR && !id.getPath().equals("air")) throw new ToolException("Unknown block '" + id + "'.");
-            state = b.defaultBlockState();
-        } else {
-            state = p.level().getBlockState(Ctx.reqPos(a));
+            if (a.has("x") || a.has("y") || a.has("z")) throw new ToolException("Give block or x, y, z, not both.");
+            return Ctx.block(a.reqStr("block")).defaultBlockState();
         }
+        if (a.has("x") || a.has("y") || a.has("z")) return p.level().getBlockState(Ctx.reqPos(a));
+        return null;
+    }
+
+    private static JsonObject forBlock(BlockState state, List<Carried> carried) {
         boolean needsTool = state.requiresCorrectToolForDrops();
-        Map<String, ItemStack> bySlot = new HashMap<>();
-        List<Gear.Candidate> candidates = new ArrayList<>();
-        for (Carried c : carried) bySlot.put(c.slot(), c.stack());
-        for (Carried c : carried)
-            candidates.add(new Gear.Candidate(c.slot(), BuiltInRegistries.ITEM.getKey(c.stack().getItem()).toString(),
-                    c.stack().isCorrectToolForDrops(state), c.stack().getDestroySpeed(state), level(c.stack(), Enchantments.EFFICIENCY)));
+        List<Gear.Candidate<Carried>> candidates = carried.stream().map(c -> new Gear.Candidate<>(c, c.stack().isCorrectToolForDrops(state),
+                c.stack().getDestroySpeed(state), level(c.stack(), Enchantments.EFFICIENCY))).toList();
         JsonObject o = new JsonObject();
         o.addProperty("block", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
         o.addProperty("needs_correct_tool", needsTool);
         JsonArray best = new JsonArray();
-        for (Gear.Candidate c : Gear.rank(candidates, needsTool)) {
+        for (Gear.Candidate<Carried> c : Gear.rank(candidates, needsTool)) {
+            ItemStack stack = c.item().stack();
             JsonObject x = new JsonObject();
-            x.addProperty("slot", c.slot());
-            x.addProperty("item", c.item());
-            x.addProperty("gets_drops", c.correctForDrops() || !needsTool);
+            x.addProperty("slot", c.item().slot());
+            x.addProperty("item", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            x.addProperty("gets_drops", c.getsDrops(needsTool));
             x.addProperty("speed", Json.round(c.effectiveSpeed()));
-            ItemStack stack = bySlot.get(c.slot());
             int silk = level(stack, Enchantments.SILK_TOUCH), fortune = level(stack, Enchantments.FORTUNE);
             if (silk > 0) x.addProperty("silk_touch", true);
             if (fortune > 0) x.addProperty("fortune", fortune);

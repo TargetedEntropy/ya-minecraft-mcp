@@ -30,6 +30,7 @@ def gear(h, x, y, z):
     h.check("gear_check picks the shovel for a dirt block in the world",
             dirt["block"] == "minecraft:dirt" and dirt["best"][0]["item"] == "minecraft:iron_shovel", dirt)
     h.refuses("gear_check", "Unknown block", block="minecraft:no_such_block")
+    h.refuses("gear_check", "not both", block="minecraft:dirt", x=x + 2, y=y, z=z)
 
 
 def death(h, x, y, z):

@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -72,6 +73,17 @@ public final class EventLog {
             if (out.size() > limit) out = new ArrayList<>(out.subList(out.size() - limit, out.size()));
             if (markPolled) lastPolled = seq;
             return out;
+        }
+    }
+
+    /** The newest event of a type that is still in the log. */
+    public static Optional<Event> last(GameEvent type) {
+        synchronized (EVENTS) {
+            for (var it = EVENTS.descendingIterator(); it.hasNext(); ) {
+                Event e = it.next();
+                if (e.type == type) return Optional.of(e);
+            }
+            return Optional.empty();
         }
     }
 

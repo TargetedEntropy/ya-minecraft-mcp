@@ -13,12 +13,13 @@ import java.util.Set;
  * @param missing       what the player has to get
  * @param unknown       needed amounts of ingredients whose items are not known, by the recipe that needs them
  * @param fromInventory how many of the player's own items are needed
+ * @param fromStorage   how many stored items are needed
  * @param leftovers     what is made but not used
  * @param treatedAsRaw  items not made because all of their recipes can be reversed
  * @param notMade       items that are missing and have no recipe that can be used
  */
 public record Plan<T, R>(Node<T, R> root, List<Step<T, R>> steps, Map<T, Integer> missing, Map<R, Integer> unknown,
-                         Map<T, Integer> fromInventory, Map<T, Integer> leftovers, Map<T, Integer> treatedAsRaw, Set<T> notMade) {
+                         Map<T, Integer> fromInventory, Map<T, Integer> fromStorage, Map<T, Integer> leftovers, Map<T, Integer> treatedAsRaw, Set<T> notMade) {
 
     public record Step<T, R>(R recipe, T output, int crafts, int produces) {}
 

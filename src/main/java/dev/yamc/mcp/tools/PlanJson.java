@@ -32,6 +32,7 @@ final class PlanJson {
         o.addProperty("complete", missing.isEmpty());
         o.add("missing", counts(missing));
         o.add("from_inventory", counts(byId(p.fromInventory())));
+        if (!p.fromStorage().isEmpty()) o.add("from_storage", counts(byId(p.fromStorage())));
         o.add("steps", Json.array(p.steps(), PlanJson::step));
         if (!p.leftovers().isEmpty()) o.add("leftovers", counts(byId(p.leftovers())));
         if (!p.treatedAsRaw().isEmpty()) {
@@ -77,6 +78,7 @@ final class PlanJson {
         o.addProperty("item", id(n.item()));
         o.addProperty("needed", n.needed());
         if (n.taken().owned() > 0) o.addProperty("from_inventory", n.taken().owned());
+        if (n.taken().stored() > 0) o.addProperty("from_storage", n.taken().stored());
         if (n.taken().fromEarlierSteps() > 0) o.addProperty("from_earlier_steps", n.taken().fromEarlierSteps());
         if (n.missing() > 0) o.addProperty("missing", n.missing());
         if (n.cutOff()) o.addProperty("truncated", true);

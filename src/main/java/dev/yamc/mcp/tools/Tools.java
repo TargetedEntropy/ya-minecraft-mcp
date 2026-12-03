@@ -33,7 +33,7 @@ public final class Tools {
                     """, List.of(ActionTools::register, FishingTools::register, TaskTools::register, WorldSaveTools::register)),
             new ToolSet(ToolGroup.MODPACK, """
                     - Registries: registry_list -> registry_entries (filter by namespace/query/regex/tag, paged with cursor) -> registry_entry. Ids default to the minecraft namespace; tags are written #namespace:path. Static registries also work on the title screen. locate_structure / locate_biome find places (singleplayer/LAN host).
-                    - Recipes: recipes_search (output=, input=, type=), recipe_get, craft_plan for full crafting trees vs. inventory, craftable_now, recipe_conflicts (recipes that hide each other). possibly_incomplete and possibly_missed say what could not be fully read.
+                    - Recipes: recipes_search (output=, input=, type=), recipe_get, craft_plan for full crafting trees vs. inventory (use_storage=true adds containers the player opened, and which to visit), craftable_now, recipe_conflicts (recipes that hide each other). possibly_incomplete and possibly_missed say what could not be fully read.
                     - Packs: resource_trace shows which mods or packs provide a file and which one is used, tag_trace which put each entry in a tag; loot_simulate rolls a loot table many times to estimate drop rates.
                     """, List.of(RegistryTools::register, RecipeTools::register, RecipeConflicts::register, ServerTools::register,
                     PackTools::register, LootTools::register, ExportTools::register)),

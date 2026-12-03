@@ -102,7 +102,7 @@ final class MemoryTools {
 
     /** Distance from the player, or null if it is in another dimension. */
     @Nullable
-    private static Double distance(String dimension, int x, int y, int z) {
+    static Double distance(String dimension, int x, int y, int z) {
         if (!Mc.id(Ctx.level().dimension()).toString().equals(dimension)) return null;
         return Json.round(Math.sqrt(Ctx.player().blockPosition().distSqr(new BlockPos(x, y, z))));
     }
@@ -153,27 +153,37 @@ final class MemoryTools {
         found.sort(Comparator.comparingLong(WorldStore.Container::seenAt).reversed());
         long now = System.currentTimeMillis();
         JsonObject o = Paging.page(found, a, c -> {
-            JsonObject j = new JsonObject();
-            j.addProperty("block", c.block());
-            j.addProperty("title", c.title());
-            if (c.dimension() == null) {
-                j.addProperty("where", "any ender chest");
-            } else {
-                j.addProperty("dimension", c.dimension());
-                j.add("pos", Json.pos(new BlockPos(c.x(), c.y(), c.z())));
-                Double d = distance(c.dimension(), c.x(), c.y(), c.z());
-                if (d != null) j.addProperty("distance", d);
-                if (ContainerTracker.gone(c)) j.addProperty("gone", true);
-            }
+            JsonObject j = container(c, now);
             JsonObject held = new JsonObject();
             for (Map.Entry<String, Integer> e : c.items().entrySet()) if (ids.contains(e.getKey())) held.addProperty(e.getKey(), e.getValue());
             j.add("items", held);
-            j.addProperty("minutes_ago", (now - c.seenAt()) / 60_000);
             return j;
         }, 25);
         o.addProperty("containers_known", store.containers().size());
+        noteIfNotRemembering(o);
+        return ToolResult.json(o);
+    }
+
+    /** A remembered container: what it is, where, and when it was seen. Client thread. */
+    static JsonObject container(WorldStore.Container c, long now) {
+        JsonObject j = new JsonObject();
+        j.addProperty("block", c.block());
+        j.addProperty("title", c.title());
+        if (c.dimension() == null) {
+            j.addProperty("where", "any ender chest");
+        } else {
+            j.addProperty("dimension", c.dimension());
+            j.add("pos", Json.pos(new BlockPos(c.x(), c.y(), c.z())));
+            Double d = distance(c.dimension(), c.x(), c.y(), c.z());
+            if (d != null) j.addProperty("distance", d);
+            if (ContainerTracker.gone(c)) j.addProperty("gone", true);
+        }
+        j.addProperty("minutes_ago", (now - c.seenAt()) / 60_000);
+        return j;
+    }
+
+    static void noteIfNotRemembering(JsonObject o) {
         if (!Settings.REMEMBER_CONTAINERS.get())
             o.addProperty("note", "Remembering containers is turned off (config: tools.rememberContainers=false), so this is only what was remembered before.");
-        return ToolResult.json(o);
     }
 }

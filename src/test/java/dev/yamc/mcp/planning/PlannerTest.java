@@ -29,7 +29,11 @@ class PlannerTest {
     }
 
     private Plan<String, String> plan(String item, int amount, Map<String, Integer> owned) {
-        return Planner.plan(i -> book.getOrDefault(i, List.of()), owned, item, amount, 8, i -> false);
+        return plan(item, amount, owned, Map.of());
+    }
+
+    private Plan<String, String> plan(String item, int amount, Map<String, Integer> owned, Map<String, Integer> stored) {
+        return Planner.plan(i -> book.getOrDefault(i, List.of()), owned, stored, item, amount, 8, i -> false);
     }
 
     /** Two steps that both need the same circuit, which is not used up. */
@@ -46,8 +50,17 @@ class PlannerTest {
         assertEquals(Map.of("iron", 6), p.fromInventory());
         Plan.Node<String, String> circuit = p.root().making().ingredients().get(1);
         assertFalse(circuit.consumed());
-        assertEquals(new ItemLedger.Taken(0, 0, 1), circuit.taken()); // the one that is missing for the parts
+        assertEquals(new ItemLedger.Taken(0, 0, 0, 1), circuit.taken()); // the one that is missing for the parts
         assertEquals(Map.of(), p.leftovers());
+    }
+
+    @Test
+    void storedItemsMakeUpWhatThePlayerLacksBeforeAnythingIsMissing() {
+        machines();
+        Plan<String, String> p = plan("machine", 3, Map.of("iron", 4), Map.of("iron", 10, "circuit", 2));
+        assertEquals(Map.of(), p.missing());
+        assertEquals(Map.of("iron", 4), p.fromInventory());
+        assertEquals(Map.of("iron", 2, "circuit", 1), p.fromStorage());
     }
 
     @Test

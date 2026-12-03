@@ -91,6 +91,9 @@ final class RecipeTools {
                         .integer("count", "How many (default 1).")
                         .strArray("recipe_types", "Recipe types allowed for intermediate steps (default [minecraft:crafting]). Add minecraft:smelting etc. to include furnaces, or modded types. Recipes that need fluids, or are special or modded and not fully read, are skipped, with the reason; only guaranteed outputs count.")
                         .bool("use_inventory", "Subtract items already in the player inventory (default true).")
+                        .bool("use_storage", "Also use items in the containers the player has opened in this world, as find_item knows them, after "
+                                + "the player's own (default false). They are the contents when last seen, so they may have changed: storage.fetch "
+                                + "says which containers to visit, nearest first, what to take from each, and when each was seen.")
                         .integer("max_depth", "Max recursion depth (default 8).")
                         .strArray("exclude_namespaces", "Ignore recipes whose id is in these namespaces, e.g. [\"allthecompressed\"].")
                         .strArray("raw_materials", "Items or #tags to always treat as raw (never expanded), e.g. [\"#c:ingots\"].")

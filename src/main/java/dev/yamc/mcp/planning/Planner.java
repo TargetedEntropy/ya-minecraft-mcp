@@ -51,9 +51,9 @@ public final class Planner<T, R> {
     private final Set<T> notMade = new HashSet<>();
     private int nodes;
 
-    private Planner(Book<T, R> book, Map<T, Integer> owned, int maxDepth, Predicate<T> raw) {
+    private Planner(Book<T, R> book, Map<T, Integer> owned, Map<T, Integer> stored, int maxDepth, Predicate<T> raw) {
         this.book = book;
-        this.ledger = new ItemLedger<>(owned);
+        this.ledger = new ItemLedger<>(owned, stored);
         this.maxDepth = maxDepth;
         this.raw = raw;
     }
@@ -61,12 +61,16 @@ public final class Planner<T, R> {
     /**
      * Plans to make an amount of an item, besides any the player already has.
      *
-     * @param raw items never to make, unless it is the one asked for
+     * @param owned  what the player carries
+     * @param stored what is in containers, used after what the player carries
+     * @param raw    items never to make, unless it is the one asked for
      */
-    public static <T, R> Plan<T, R> plan(Book<T, R> book, Map<T, Integer> owned, T item, int amount, int maxDepth, Predicate<T> raw) {
-        Planner<T, R> p = new Planner<>(book, owned, maxDepth, raw);
-        Plan.Node<T, R> root = p.make(item, amount, new ItemLedger.Taken(0, 0, 0), Set.of());
-        return new Plan<>(root, p.steps, p.missing, p.unknown, p.ledger.usedOwned(), p.ledger.leftovers(), p.treatedAsRaw, p.notMade);
+    public static <T, R> Plan<T, R> plan(Book<T, R> book, Map<T, Integer> owned, Map<T, Integer> stored, T item, int amount, int maxDepth,
+                                         Predicate<T> raw) {
+        Planner<T, R> p = new Planner<>(book, owned, stored, maxDepth, raw);
+        Plan.Node<T, R> root = p.make(item, amount, ItemLedger.Taken.NONE, Set.of());
+        return new Plan<>(root, p.steps, p.missing, p.unknown, p.ledger.usedOwned(), p.ledger.usedStored(), p.ledger.leftovers(),
+                p.treatedAsRaw, p.notMade);
     }
 
     /** Takes what there is of an ingredient, and makes the rest. */

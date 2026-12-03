@@ -33,11 +33,15 @@ final class CraftPlanner {
         for (String spec : a.strList("raw_materials")) raw.addAll(Regs.items(spec));
         Map<Item, Integer> owned = !a.bool("use_inventory", true) ? Map.of() : ClientThread.call(() ->
                 Ctx.mc().player == null ? Map.<Item, Integer>of() : Inventories.counts(Ctx.player().getInventory(), false));
+        boolean useStorage = a.bool("use_storage", false);
+        StoredItems storage = useStorage ? ClientThread.call(StoredItems::read) : StoredItems.NONE;
         RecipeGraph graph = RecipeGraph.of(src, types);
         if (!graph.craftable(target)) throw src.notFound(noRecipe(graph, target, types));
-        Plan<Item, RecipeView> plan = Planner.plan(graph.book(Set.copyOf(a.strList("exclude_namespaces"))), owned, target, count,
-                a.integer("max_depth", 8, 1, 20), raw::contains);
-        return PlanJson.plan(plan, graph, src);
+        Plan<Item, RecipeView> plan = Planner.plan(graph.book(Set.copyOf(a.strList("exclude_namespaces"))), owned, storage.totals(), target,
+                count, a.integer("max_depth", 8, 1, 20), raw::contains);
+        JsonObject o = PlanJson.plan(plan, graph, src);
+        if (useStorage) o.add("storage", ClientThread.call(() -> storage.fetch(plan.fromStorage())));
+        return o;
     }
 
     private static String noRecipe(RecipeGraph graph, Item target, Set<String> types) {

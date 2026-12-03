@@ -88,6 +88,8 @@ Every response reports a `source` (`static`, `synced`, `integrated_server`, `cli
   chances, inputs that are not used up, heat and energy. Other modded recipes show what Minecraft's recipe API gives.
 - A recipe that may take or make more than is shown lists why in `possibly_incomplete`, and a search says how many such
   recipes it may have missed. `craft_plan` skips recipes it cannot plan with, and says why.
+- `craft_plan use_storage=true` also uses what was in the chests you have opened (as `find_item` knows them), after what
+  you carry, and says which ones to visit, nearest first, what to take from each, and when each was last seen.
 - On servers from 1.21.2, these tools use your recipe book (except `recipe_conflicts`, which needs every recipe). It only
   has recipes you have unlocked, without brewing, some special recipes or many modded machine recipes, so a recipe that
   isn't found may still exist. It also only shows the items, so any recipe may have other rules, such as keeping an

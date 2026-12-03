@@ -7,37 +7,74 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The items a plan can use, by where they come from: owned by the player, made by earlier steps, or expected (missing, so
- * the player has to get them, but there for later steps once they are no longer in use). Uses no Minecraft classes.
+ * The items a plan can use, by where they come from: owned by the player, stored in containers the player has seen, made
+ * by earlier steps, or expected (missing, so the player has to get them, but there for later steps once they are no longer
+ * in use). Uses no Minecraft classes.
  */
 public final class ItemLedger<T> {
-    private final Map<T, Integer> start;
-    private final Map<T, Integer> owned;
-    /** The fewest owned there ever were. What was lent and given back counts as used once, however often that happens. */
-    private final Map<T, Integer> fewestOwned;
+    private final Pool<T> owned;
+    private final Pool<T> stored;
     private final Map<T, Integer> made;
     private final Map<T, Integer> expected;
 
     public ItemLedger(Map<T, Integer> owned) {
-        this(owned, owned, owned, Map.of(), Map.of());
+        this(owned, Map.of());
     }
 
-    private ItemLedger(Map<T, Integer> start, Map<T, Integer> owned, Map<T, Integer> fewestOwned, Map<T, Integer> made, Map<T, Integer> expected) {
-        this.start = Map.copyOf(start);
-        this.owned = new HashMap<>(owned);
-        this.fewestOwned = new HashMap<>(fewestOwned);
+    public ItemLedger(Map<T, Integer> owned, Map<T, Integer> stored) {
+        this(new Pool<>(owned), new Pool<>(stored), Map.of(), Map.of());
+    }
+
+    private ItemLedger(Pool<T> owned, Pool<T> stored, Map<T, Integer> made, Map<T, Integer> expected) {
+        this.owned = owned;
+        this.stored = stored;
         this.made = new HashMap<>(made);
         this.expected = new HashMap<>(expected);
     }
 
     private ItemLedger<T> copy() {
-        return new ItemLedger<>(start, owned, fewestOwned, made, expected);
+        return new ItemLedger<>(owned.copy(), stored.copy(), made, expected);
+    }
+
+    /**
+     * Items that were there before planning. What was lent and given back counts as used once, however often that
+     * happens, so the fewest there ever were is kept.
+     */
+    private record Pool<T>(Map<T, Integer> start, Map<T, Integer> now, Map<T, Integer> fewest) {
+        Pool(Map<T, Integer> start) {
+            this(Map.copyOf(start), new HashMap<>(start), new HashMap<>(start));
+        }
+
+        Pool<T> copy() {
+            return new Pool<>(start, new HashMap<>(now), new HashMap<>(fewest));
+        }
+
+        int take(T item, int amount) {
+            int n = ItemLedger.take(now, item, amount);
+            if (n > 0) fewest.merge(item, now.get(item), Math::min);
+            return n;
+        }
+
+        void set(Pool<T> to) {
+            replace(now, to.now);
+            replace(fewest, to.fewest);
+        }
+
+        Map<T, Integer> used() {
+            Map<T, Integer> used = new HashMap<>();
+            start.forEach((item, n) -> {
+                if (n > fewest.get(item)) used.put(item, n - fewest.get(item));
+            });
+            return used;
+        }
     }
 
     /** How many of an item were taken, by where they came from. */
-    public record Taken(int owned, int made, int expected) {
+    public record Taken(int owned, int stored, int made, int expected) {
+        public static final Taken NONE = new Taken(0, 0, 0, 0);
+
         public int total() {
-            return owned + made + expected;
+            return owned + stored + made + expected;
         }
 
         public int fromEarlierSteps() {
@@ -46,16 +83,17 @@ public final class ItemLedger<T> {
     }
 
     public int available(T item) {
-        return Amounts.clamp((long) owned.getOrDefault(item, 0) + made.getOrDefault(item, 0) + expected.getOrDefault(item, 0));
+        return Amounts.clamp((long) owned.now.getOrDefault(item, 0) + stored.now.getOrDefault(item, 0)
+                + made.getOrDefault(item, 0) + expected.getOrDefault(item, 0));
     }
 
-    /** Takes as many of an item as there are, up to an amount; the player's own last. */
+    /** Takes as many of an item as there are, up to an amount: the player's own after what earlier steps give, and stored ones last. */
     public Taken take(T item, int amount) {
         int fromMade = take(made, item, amount);
         int fromExpected = take(expected, item, amount - fromMade);
-        int fromOwned = take(owned, item, amount - fromMade - fromExpected);
-        if (fromOwned > 0) fewestOwned.merge(item, owned.get(item), Math::min);
-        return new Taken(fromOwned, fromMade, fromExpected);
+        int fromOwned = owned.take(item, amount - fromMade - fromExpected);
+        int fromStored = stored.take(item, amount - fromMade - fromExpected - fromOwned);
+        return new Taken(fromOwned, fromStored, fromMade, fromExpected);
     }
 
     private static <T> int take(Map<T, Integer> from, T item, int amount) {
@@ -66,7 +104,8 @@ public final class ItemLedger<T> {
 
     /** Puts back what was taken but not used up, each where it came from. */
     public void giveBack(T item, Taken taken) {
-        owned.merge(item, taken.owned, Amounts::add);
+        owned.now.merge(item, taken.owned, Amounts::add);
+        stored.now.merge(item, taken.stored, Amounts::add);
         addMade(item, taken.made);
         addExpected(item, taken.expected);
     }
@@ -97,8 +136,8 @@ public final class ItemLedger<T> {
             if (need.kept()) kept.computeIfAbsent(pick, k -> new ArrayList<>()).add(taken);
         }
         kept.forEach((item, all) -> all.forEach(t -> trial.giveBack(item, t)));
-        replace(owned, trial.owned);
-        replace(fewestOwned, trial.fewestOwned);
+        owned.set(trial.owned);
+        stored.set(trial.stored);
         replace(made, trial.made);
         replace(expected, trial.expected);
         return true;
@@ -116,11 +155,12 @@ public final class ItemLedger<T> {
 
     /** How many of the player's own items were needed. */
     public Map<T, Integer> usedOwned() {
-        Map<T, Integer> used = new HashMap<>();
-        start.forEach((item, n) -> {
-            if (n > fewestOwned.get(item)) used.put(item, n - fewestOwned.get(item));
-        });
-        return used;
+        return owned.used();
+    }
+
+    /** How many stored items were needed. */
+    public Map<T, Integer> usedStored() {
+        return stored.used();
     }
 
     /** What was made and not used. */

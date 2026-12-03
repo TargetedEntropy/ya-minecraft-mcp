@@ -2,7 +2,6 @@ package dev.yamc.mcp.tools;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.mojang.blaze3d.platform.InputConstants;
 import dev.yamc.mcp.client.Ticker;
 import dev.yamc.mcp.debug.Mixins;
 import dev.yamc.mcp.debug.Perf;
@@ -14,7 +13,6 @@ import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
@@ -204,7 +202,7 @@ final class ClientDevTools {
             Screen s = screen();
             Found f = widgets(s).stream().filter(x -> x.index().equals(index)).findFirst()
                     .orElseThrow(() -> new ToolException("No widget " + index + ". List them with screen_widgets."));
-            return Effects.observe(() -> widgetState(f.widget()), () -> clickWidget(a, s, f), 0); // a screen changes at once
+            return Effects.observe(() -> widgetState(f.widget()), () -> clickWidget(a, s, f), Effects.Watch.SCREEN);
         }, 15_000));
     }
 
@@ -243,7 +241,7 @@ final class ClientDevTools {
         Map<String, Object> s = new HashMap<>();
         Screen screen = Mc.screen(Ctx.mc());
         if (screen != null) {
-            s.put("screen", screen.getClass().getName());
+            s.put("screen", Mc.screenName(screen));
             s.put("title", screen.getTitle().getString());
             s.put("widgets", Layout.of(widgets(screen)));
         }
@@ -256,23 +254,19 @@ final class ClientDevTools {
     }
 
     private static JsonObject clickWidget(Args a, Screen s, Found f) {
-        JsonObject o = new JsonObject();
-        o.addProperty("index", f.index());
+        JsonObject o;
         if (a.has("text")) {
             if (!(f.widget() instanceof EditBox e)) throw new ToolException("Widget " + f.index() + " is not a text field.");
             e.setValue(a.str("text", ""));
+            o = new JsonObject();
             o.addProperty("text", e.getValue());
+            o.addProperty("screen_after", Mc.screenName(Mc.screen(Ctx.mc())));
         } else {
             if (!(f.widget() instanceof AbstractWidget w)) throw new ToolException("Widget " + f.index() + " has no position to click.");
+            o = new MouseTools.Point(s, w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0).click(MouseTools.Button.LEFT);
             if (!w.visible || !w.active) o.addProperty("warning", "The widget is " + (!w.visible ? "hidden" : "inactive") + "; clicked anyway.");
-            double x = w.getX() + w.getWidth() / 2.0, y = w.getY() + w.getHeight() / 2.0;
-            Mc.moveMouse(Minecraft.getInstance(), s, x, y); // as a player's mouse would be: some widgets check that it is over them
-            o.addProperty("handled", Mc.click(s, x, y, InputConstants.MOUSE_BUTTON_LEFT));
-            o.addProperty("x", x);
-            o.addProperty("y", y);
         }
-        Screen now = Mc.screen(Minecraft.getInstance());
-        o.addProperty("screen_after", now == null ? "none" : now.getClass().getName());
+        o.addProperty("index", f.index());
         return o;
     }
 }

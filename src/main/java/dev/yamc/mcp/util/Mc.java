@@ -497,11 +497,13 @@ public final class Mc {
     }
 
     /**
-     * A click (press and release) at GUI coordinates, dispatched through the screen; whether the press was handled.
+     * A click (press and release) at GUI coordinates, dispatched through the screen with the mouse moved there first, as a
+     * player's would be: some widgets check that it is over them. Returns whether the press was handled.
      *
      * @param button an {@code InputConstants.MOUSE_BUTTON_*} value: they differ between versions (left is 1 from 26.3)
      */
-    public static boolean click(net.minecraft.client.gui.screens.Screen s, double x, double y, int button) {
+    public static boolean click(Minecraft mc, net.minecraft.client.gui.screens.Screen s, double x, double y, int button) {
+        moveMouse(mc, s, x, y);
         //? if >=1.21.9 {
         /*var e = new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(button, 0));
         boolean handled = s.mouseClicked(e, false);
@@ -513,6 +515,12 @@ public final class Mc {
         return handled;
     }
 
+    /** Scrolls the mouse wheel at GUI coordinates, with the mouse moved there first. Returns whether the screen handled it. */
+    public static boolean scroll(Minecraft mc, net.minecraft.client.gui.screens.Screen s, double x, double y, double horizontal, double vertical) {
+        moveMouse(mc, s, x, y);
+        return s.mouseScrolled(x, y, horizontal, vertical);
+    }
+
     /**
      * Puts the mouse at GUI coordinates, where the game draws hover effects and tooltips, and tells the screen. Moving the
      * real mouse afterwards moves it again.
@@ -522,6 +530,11 @@ public final class Mc {
         mc.mouseHandler.xpos = x * window.getScreenWidth() / window.getGuiScaledWidth();
         mc.mouseHandler.ypos = y * window.getScreenHeight() / window.getGuiScaledHeight();
         s.mouseMoved(x, y);
+    }
+
+    /** A screen's class name for results, or "none". */
+    public static String screenName(@Nullable net.minecraft.client.gui.screens.Screen s) {
+        return s == null ? "none" : s.getClass().getName();
     }
 
     // ------------------------------------------------------------------ commands

@@ -22,7 +22,7 @@ import java.util.Locale;
 final class MouseTools {
     private MouseTools() {}
 
-    private enum Button {
+    enum Button {
         LEFT, RIGHT, MIDDLE;
 
         /** The game's number for it, which differs between versions (left is 1 from 26.3). */
@@ -70,9 +70,9 @@ final class MouseTools {
         return s.reqNumber("x", "X in GUI coordinates.").reqNumber("y", "Y in GUI coordinates.");
     }
 
-    /** A point on the open screen. */
-    private record Point(Screen screen, double x, double y) {
-        /** Client thread. */
+    /** A point on the open screen. Client thread. */
+    record Point(Screen screen, double x, double y) {
+        /** The point the arguments give. */
         static Point of(Args a) {
             Screen s = ClientDevTools.screen();
             double x = a.reqDbl("x"), y = a.reqDbl("y");
@@ -85,7 +85,17 @@ final class MouseTools {
             JsonObject o = new JsonObject();
             o.addProperty("x", x);
             o.addProperty("y", y);
-            o.addProperty("screen", screen.getClass().getName());
+            o.addProperty("screen", Mc.screenName(screen));
+            return o;
+        }
+
+        /** Clicks here: whether the screen handled it, and which screen is open after. */
+        JsonObject click(Button button) {
+            Minecraft mc = Ctx.mc();
+            JsonObject o = json();
+            o.addProperty("button", button.name().toLowerCase(Locale.ROOT));
+            o.addProperty("handled", Mc.click(mc, screen, x, y, button.code()));
+            o.addProperty("screen_after", Mc.screenName(Mc.screen(mc)));
             return o;
         }
     }
@@ -94,25 +104,15 @@ final class MouseTools {
         Button button = a.choice("button", Button.LEFT);
         return ToolResult.json(Ticker.run(() -> {
             Point p = Point.of(a);
-            Minecraft mc = Ctx.mc();
-            return Effects.observe(ClientDevTools::screenState, () -> {
-                Mc.moveMouse(mc, p.screen(), p.x(), p.y());
-                JsonObject o = p.json();
-                o.addProperty("button", button.name().toLowerCase(Locale.ROOT));
-                o.addProperty("handled", Mc.click(p.screen(), p.x(), p.y(), button.code()));
-                Screen now = Mc.screen(mc);
-                o.addProperty("screen_after", now == null ? "none" : now.getClass().getName());
-                return o;
-            }, 0); // a screen changes at once, and container slots once the server has answered
+            return Effects.observe(ClientDevTools::screenState, () -> p.click(button), Effects.Watch.SCREEN);
         }, 15_000));
     }
 
     private static ToolResult scroll(Args a) {
         Point p = Point.of(a);
         double amount = a.dbl("amount", 1), horizontal = a.dbl("horizontal", 0);
-        Mc.moveMouse(Ctx.mc(), p.screen(), p.x(), p.y());
         JsonObject o = p.json();
-        o.addProperty("handled", p.screen().mouseScrolled(p.x(), p.y(), horizontal, amount));
+        o.addProperty("handled", Mc.scroll(Ctx.mc(), p.screen(), p.x(), p.y(), horizontal, amount));
         return ToolResult.json(o);
     }
 }

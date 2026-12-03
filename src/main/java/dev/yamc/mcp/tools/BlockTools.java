@@ -85,14 +85,12 @@ final class BlockTools {
     private static ToolResult blocksAt(Args a) throws Exception {
         List<BlockPos> positions = positions(a);
         boolean nbt = a.bool("include_nbt", false), storage = a.bool("include_storage", false);
-        Source source = a.has("source") ? Source.from(a) : Source.CLIENT;
-        boolean server = source == Source.SERVER || source == Source.AUTO && ClientThread.call(IntegratedServer::get) != null;
-        if (server) {
+        if (Source.from(a, Source.CLIENT).readsServer()) {
             ResourceKey<Level> dim = ClientThread.call(() -> Ctx.level().dimension());
             return ToolResult.json(IntegratedServer.inLevel(dim, l -> {
                 JsonObject o = blocks(positions, pos -> {
                     JsonObject b = BlockJson.at(l, pos, nbt);
-                    if (storage && !b.has("loaded")) addStorage(l, pos, b); // "loaded" is only there when it is not
+                    if (storage && l.isLoaded(pos)) addStorage(l, pos, b);
                     return b;
                 });
                 o.addProperty("server_tick", l.getServer().getTickCount());

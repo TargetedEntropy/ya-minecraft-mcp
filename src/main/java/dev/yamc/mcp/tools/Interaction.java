@@ -139,7 +139,7 @@ sealed interface Interaction {
             interaction.send(mc, p, o);
             o.addProperty("seq", EventLog.latest());
             return o;
-        }, Effects.LATE_TICKS);
+        }, Effects.Watch.WORLD);
         return sneak ? new WhileSneaking<>(mc, p, input) : input.get();
     }
 

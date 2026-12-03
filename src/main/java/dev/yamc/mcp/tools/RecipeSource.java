@@ -27,8 +27,7 @@ record RecipeSource(List<RecipeView> recipes, HolderLookup.Provider regs, Origin
 
     /** AUTO: the integrated server when there is one (it has every recipe, with tags), else what the server sent to this client. */
     static RecipeSource of(Source pref) throws Exception {
-        boolean server = pref == Source.SERVER || pref == Source.AUTO && ClientThread.call(IntegratedServer::get) != null;
-        Captured c = server ? fromServer() : ClientThread.call(RecipeSource::fromClient);
+        Captured c = pref.readsServer() ? fromServer() : ClientThread.call(RecipeSource::fromClient);
         return new RecipeSource(c.recipes.call(), c.regs, c.origin);
     }
 

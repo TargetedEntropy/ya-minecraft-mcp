@@ -27,7 +27,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * world_list, open_world and save_and_quit: leaving and opening singleplayer worlds, e.g. to test what a mod saves.
@@ -130,20 +129,12 @@ final class WorldSaveTools {
         JsonObject o = new JsonObject();
         o.addProperty("from", local ? "singleplayer" : "server");
         if (local) o.addProperty("chunk_loading_settled", pauseFirst(mc));
-        AtomicReference<RuntimeException> failed = new AtomicReference<>();
-        mc.execute(() -> {
-            try {
-                Mc.quitWorld(mc);
-            } catch (RuntimeException e) {
-                failed.set(e);
-            }
-        });
-        boolean left = Poll.until(timeout, () -> failed.get() != null
-                || mc.level == null && !mc.hasSingleplayerServer() && !Mc.waitingScreen(Mc.screen(mc))) && failed.get() == null;
+        Step quit = Step.start(mc, () -> Mc.quitWorld(mc));
+        boolean left = quit.await(timeout, () -> leftWorld(mc));
         o.addProperty("left", left);
         o.addProperty("ms", System.currentTimeMillis() - start);
-        o.addProperty("screen", name(Mc.screen(mc)));
-        if (failed.get() != null) o.addProperty("error", failed.get().toString());
+        o.addProperty("screen", Mc.screenName(Mc.screen(mc)));
+        if (quit.error != null) o.addProperty("error", quit.error.toString());
         else if (!left) o.addProperty("note", "Timed out: the game may still be saving. Check the screen before doing anything else.");
         return ToolResult.json(o);
     }
@@ -217,39 +208,69 @@ final class WorldSaveTools {
                         + String.join(", ", all.stream().limit(20).map(LevelSummary::getLevelId).toList()) + (all.size() > 20 ? ", ..." : "")));
         if (world.isLocked()) throw new ToolException("World '" + id + "' is open in another game.");
         long start = System.currentTimeMillis();
-        AtomicBoolean began = new AtomicBoolean(), cancelled = new AtomicBoolean();
-        AtomicReference<RuntimeException> failed = new AtomicReference<>();
-        mc.execute(() -> {
-            began.set(true); // openWorld shows a loading screen at once, so later checks never see the title screen
-            try {
-                mc.createWorldOpenFlows().openWorld(id, () -> {
-                    cancelled.set(true);
-                    Mc.setScreen(mc, new TitleScreen());
-                });
-            } catch (RuntimeException e) {
-                failed.set(e);
-            }
-        });
-        // Done when the player is in the world, or when the game shows a screen that is not loading: it asks something.
-        boolean done = Poll.until(timeout, () -> failed.get() != null || began.get() && (cancelled.get()
-                || !Mc.waitingScreen(Mc.screen(mc)) && (mc.player != null && mc.level != null || !mc.hasSingleplayerServer())));
-        boolean in = mc.player != null && mc.level != null;
+        AtomicBoolean cancelled = new AtomicBoolean();
+        Step open = Step.start(mc, () -> mc.createWorldOpenFlows().openWorld(id, () -> {
+            cancelled.set(true);
+            Mc.setScreen(mc, new TitleScreen());
+        }));
+        boolean done = open.await(timeout, () -> cancelled.get() || inWorldOrAsked(mc));
+        boolean in = inWorld(mc);
         JsonObject o = new JsonObject();
         o.addProperty("opened", in);
         o.addProperty("id", id);
         o.addProperty("ms", System.currentTimeMillis() - start);
         Screen screen = Mc.screen(mc);
         if (screen != null) {
-            o.addProperty("screen", name(screen));
+            o.addProperty("screen", Mc.screenName(screen));
             o.addProperty("screen_title", screen.getTitle().getString());
         }
-        if (failed.get() != null) o.addProperty("error", failed.get().toString());
+        if (open.error != null) o.addProperty("error", open.error.toString());
         else if (!in) o.addProperty("note", !done ? "Timed out while the world was loading."
                 : cancelled.get() ? "Opening the world was cancelled." : "The game is asking something: see screen_widgets.");
         return ToolResult.json(o);
     }
 
-    private static String name(@Nullable Screen screen) {
-        return screen == null ? "none" : screen.getClass().getName();
+    // ------------------------------------------------------------------ waiting
+
+    /** Out of the world, and not on a screen that waits for saving or disconnecting. */
+    private static boolean leftWorld(Minecraft mc) {
+        return mc.level == null && !mc.hasSingleplayerServer() && !Mc.waitingScreen(Mc.screen(mc));
+    }
+
+    private static boolean inWorld(Minecraft mc) {
+        return mc.player != null && mc.level != null;
+    }
+
+    /** In the world, or stopped on a screen that is not a loading one: the game asks something (or it failed to start). */
+    private static boolean inWorldOrAsked(Minecraft mc) {
+        return !Mc.waitingScreen(Mc.screen(mc)) && (inWorld(mc) || !mc.hasSingleplayerServer());
+    }
+
+    /**
+     * Something started on the client thread, whose outcome is read from this thread: while the game saves or loads a
+     * world, the client thread does not run queued tasks.
+     */
+    private static final class Step {
+        private volatile boolean ran;
+        private volatile @Nullable RuntimeException error;
+
+        static Step start(Minecraft mc, Runnable action) {
+            Step step = new Step();
+            mc.execute(() -> {
+                try {
+                    action.run();
+                } catch (RuntimeException e) {
+                    step.error = e;
+                } finally {
+                    step.ran = true;
+                }
+            });
+            return step;
+        }
+
+        /** Waits until it has run and {@code done} is met. False if it failed or the time ran out. */
+        boolean await(long timeoutMs, Poll.Check done) throws Exception {
+            return Poll.until(timeoutMs, () -> ran && (error != null || done.met())) && error == null;
+        }
     }
 }

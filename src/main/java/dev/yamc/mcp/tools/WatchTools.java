@@ -96,7 +96,7 @@ final class WatchTools {
         Subject subject = block ? new BlockSubject(Ctx.reqPos(a)) : new EntitySubject(a.reqInt("entity_id"));
         Source source = Source.from(a);
         ResourceKey<Level> dim = ClientThread.call(() -> Ctx.level().dimension());
-        boolean server = source == Source.SERVER || source == Source.AUTO && ClientThread.call(IntegratedServer::get) != null;
+        boolean server = source.readsServer();
         Sampler sampler = server
                 ? () -> IntegratedServer.inLevel(dim, l -> new Sample(l.getServer().getTickCount(), values(subject, l, keep)))
                 : () -> ClientThread.call(() -> {

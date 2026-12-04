@@ -71,6 +71,7 @@ def by_default(server, game):
     h.refuses("craft", BLOCKED, recipe="minecraft:no_such_recipe")  # not told to look for another one
     h.refuses("go_to", BLOCKED, x=5, y=-60, z=5)
     h.refuses("transfer_items", BLOCKED, item="minecraft:dirt", count=1, to="container")
+    h.refuses("restock", BLOCKED, keep=["minecraft:torch=64"])
 
     before = h.call("recipe_types")["total_recipes"]
     datapack.write(server.world, game.node)

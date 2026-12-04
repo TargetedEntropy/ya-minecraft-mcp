@@ -10,7 +10,7 @@ def run(h):
 def gear(h, x, y, z):
     h.do("give @s minecraft:diamond_pickaxe[damage=1500]", "give @s minecraft:wooden_pickaxe", "give @s minecraft:iron_shovel",
          "give @s minecraft:diamond_sword", "item replace entity @s armor.head with minecraft:iron_helmet",
-         f"setblock {x + 2} {y} {z} minecraft:dirt")
+         f"setblock {x + 2} {y} {z} minecraft:clay")
     h.has(**{"minecraft:diamond_pickaxe": 1, "minecraft:wooden_pickaxe": 1, "minecraft:iron_shovel": 1, "minecraft:diamond_sword": 1})
     h.until("the helmet", lambda: h.call("gear_check")["armor"]["points"] == 2)
 
@@ -26,9 +26,9 @@ def gear(h, x, y, z):
             sword.get("attack_damage") == 7 and sword.get("attack_speed") == 1.6, sword)
     h.check("gear_check lists the empty armor slots", sorted(g["armor"]["empty_slots"]) == ["chest", "feet", "legs"], g["armor"])
 
-    dirt = h.call("gear_check", x=x + 2, y=y, z=z)["for_block"]
-    h.check("gear_check picks the shovel for a dirt block in the world",
-            dirt["block"] == "minecraft:dirt" and dirt["best"][0]["item"] == "minecraft:iron_shovel", dirt)
+    clay = h.call("gear_check", x=x + 2, y=y, z=z)["for_block"]
+    h.check("gear_check picks the shovel for a clay block in the world",
+            clay["block"] == "minecraft:clay" and clay["best"][0]["item"] == "minecraft:iron_shovel", clay)
     h.refuses("gear_check", "Unknown block", block="minecraft:no_such_block")
     h.refuses("gear_check", "not both", block="minecraft:dirt", x=x + 2, y=y, z=z)
 

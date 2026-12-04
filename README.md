@@ -73,13 +73,19 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
-## Tools (101)
+## Tools (107)
 
-**Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`
+**Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`, `enchant_plan`, `brew_plan`, `map_read`
 - `death_info`: where the player last died (kept by the server, also between sessions), the distance and way there, and, if
   that place is loaded, the items and experience still lying near it.
 - `gear_check`: durability of carried tools, weapons and armor (with warnings when low), attack damage and speed, armor
   points, and with a block, which carried item to use on it: those that get its drops first, then the fastest.
+- `enchant_plan`: the cheapest order to put enchanted books on an item in an anvil, with no step "Too Expensive!", and
+  which enchantments don't fit the item or each other.
+- `brew_plan`: the fewest brews from a water bottle to a potion (drinkable, splash or lingering), and how many of each
+  ingredient you carry. On 26.3, brewing recipes are server data, so it needs singleplayer or a LAN world you host.
+- `map_read`: the held map's area in blocks, how much is explored, its markers at world coordinates, and the map as a
+  picture if wanted.
 
 **World:** `world_info`, `look_target`, `block_at`, `blocks_at`, `scan_area`, `find_blocks`, `nearby_entities`, `entity_info`, `players_online`, `open_container`, `hud`
 **Registries & tags:** `registry_list`, `registry_entries`, `registry_entry`, `tags_list`, `tag_members`, `tags_of`
@@ -104,7 +110,7 @@ of the player, without moving the player or sending anything to the server. Up t
 only, and singleplayer/LAN host only unless enabled for multiplayer (see Config).
 **Fishing:** `fishing_status`, `fish` (casts, waits for a bite and reels in; bites and catches are also `fish_bite` / `fish_caught` events)
 **Building:** `region_save`, `region_compare`, `build_materials`, `spawn_check`. Regions keep block states only, not chest contents or entities, so they are not backups.
-**Memory** (for each world, kept between sessions): `waypoints`, `waypoint_set`, `waypoint_remove`, `find_item` (searches the containers you have opened, as last seen), `containers_forget`
+**Memory** (for each world, kept between sessions): `waypoints`, `waypoint_set`, `waypoint_remove`, `find_item` (searches the containers you have opened, as last seen), `containers_forget`, `find_trade` (searches the trades of villagers and traders whose screen you have opened, with prices and where they were), `trades_forget`
 **Mod development** (for a mod you are building, running in the same client, e.g. `runClient`):
 - `logs`: the game log (every mod, INFO and above) with stack traces, filtered by level, logger and text. ERRORs are also `log_error` events.
 - `exceptions`: every distinct exception since startup, grouped by where it was thrown, with counts; plus crash reports.
@@ -157,7 +163,8 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
   Both wait until done, so you can check what a mod keeps after a reload. `world_list` names the open world, but only
   lists it once it is closed.
 
-**Tasks** (actions done over many ticks, then checked): `transfer_items`, `craft`, `go_to`. They stop when you take damage, a
+**Tasks** (actions done over many ticks, then checked): `transfer_items`, `restock` (tops up chosen items from the open
+container, and can put their extras back), `craft`, `go_to`. They stop when you take damage, a
 screen opens or closes, the game pauses or time runs out. `go_to` also stops when you look around or press another
 movement, attack or use key. Off on multiplayer servers by default (see Config).
 
@@ -177,7 +184,9 @@ added to your file with their defaults, and your own settings stay as they are.
   the client after changing it.
 - `tools.rememberContainers` (true): remember what is in the containers you open, for `find_item`. Turning it off keeps
   what was saved before; `containers_forget` deletes it for the current world.
-- `tools.tasksOnMultiplayer` (false): allow `transfer_items`, `craft` and `go_to` on multiplayer servers. Many servers forbid automation.
+- `tools.rememberTrades` (true): remember the trades of the villagers and traders whose screen you open, for `find_trade`.
+  Turning it off keeps what was saved before; `trades_forget` deletes it for the current world.
+- `tools.tasksOnMultiplayer` (false): allow `transfer_items`, `restock`, `craft` and `go_to` on multiplayer servers. Many servers forbid automation.
 - `tools.freecamMaxDistance` (32): how far the screenshot camera may go from the player; 0 turns freecam off.
 - `tools.freecamOnMultiplayer` (false): allow freecam on multiplayer servers. Many servers count freecam as cheating, since it
   can see through walls.

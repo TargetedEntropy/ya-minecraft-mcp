@@ -8,6 +8,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.CompletionException;
@@ -92,6 +93,31 @@ class WorldStoreTest {
         s.see(new WorldStore.Container(null, 1, 1, 1, "minecraft:ender_chest", "", 1, Map.of()));
         s.see(new WorldStore.Container(null, 9, 9, 9, "minecraft:ender_chest", "", 2, Map.of()));
         assertEquals(1, s.containers().size());
+    }
+
+    private static WorldStore.Trader trader(long seenAt) {
+        return new WorldStore.Trader("minecraft:overworld", 1, 64, 2, "minecraft:villager", "Librarian", 3, seenAt,
+                List.of(new WorldStore.Offer("minecraft:emerald", 12, null, 0, "minecraft:enchanted_book", 1, 2, 12)));
+    }
+
+    @Test
+    void tradersAreKeptByUuidReadBackAndTheOldestAreDropped() throws Exception {
+        WorldStore s = open("w");
+        s.see("a", trader(1));
+        s.see("a", trader(2));
+        assertEquals(List.of(trader(2)), List.copyOf(s.traders()));
+        s.save().join();
+        assertEquals(List.of(trader(2)), List.copyOf(open("w").traders()));
+        for (int i = 0; i < WorldStore.MAX_TRADERS; i++) s.see("t" + i, trader(100 + i));
+        assertEquals(WorldStore.MAX_TRADERS, s.traders().size());
+        assertTrue(s.traders().stream().noneMatch(t -> t.seenAt() == 2));
+        assertEquals(WorldStore.MAX_TRADERS, s.forgetTraders());
+    }
+
+    @Test
+    void aFileFromBeforeTradersWereRememberedHasNone() throws Exception {
+        Files.writeString(dir.resolve(WorldStore.fileName("w")), "{\"format\":1,\"world\":\"w\",\"waypoints\":{},\"containers\":{}}");
+        assertTrue(open("w").traders().isEmpty());
     }
 
     @Test

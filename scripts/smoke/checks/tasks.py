@@ -6,6 +6,7 @@ import time
 def run(h):
     walking(h)
     moving_items(h)
+    restocking(h)
     crafting(h)
 
 
@@ -66,6 +67,24 @@ def moving_items(h):
     result = h.call("transfer_items", item="minecraft:coal", count=5, to="container")
     h.check("transfer_items does not replace what a furnace burns",
             (result["moved"], result.get("taken_from_source"), result["confirmed"]) == (4, 5, True), result)
+    h.close()
+
+
+def restocking(h):
+    x, y, z = h.area()
+    h.do(f'setblock {x + 1} {y} {z + 1} minecraft:chest{{Items:[{{Slot:0b,id:"minecraft:torch",count:64}},{{Slot:1b,id:"minecraft:bread",count:3}}]}}',
+         "give @s minecraft:torch 5", "give @s minecraft:bread 40")
+    h.has(**{"minecraft:torch": 5, "minecraft:bread": 40})
+    h.refuses("restock", "overlaps", keep=["minecraft:torch=1", "minecraft:torch=2"])
+    h.refuses("restock", "No container is open", keep=["minecraft:torch=32"])
+    h.open_block(x + 1, y, z + 1)
+    result = h.call("restock", keep=["minecraft:torch=32", "minecraft:bread=16", "minecraft:arrow=8"], put_away=True)
+    items = {i["item"]: i for i in result.get("items", [])}
+    h.check("restock takes torches, puts bread away and says what is short",
+            result["confirmed"] and items["minecraft:torch"]["now"] == 32 and items["minecraft:bread"]["now"] == 16
+            and items["minecraft:arrow"]["short"] == 8, result)
+    again = h.call("restock", keep=["minecraft:torch=32"])
+    h.check("restock moves nothing when the amounts are right", again["confirmed"] and "Nothing" in again.get("note", ""), again)
     h.close()
 
 

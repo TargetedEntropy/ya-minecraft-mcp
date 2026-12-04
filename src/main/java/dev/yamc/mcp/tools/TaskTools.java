@@ -11,8 +11,15 @@ import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.recipe.RecipeView;
 import dev.yamc.mcp.tasks.Guard;
 import dev.yamc.mcp.util.ClientThread;
+import dev.yamc.mcp.util.Regs;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /** Whole tasks, done and checked over many ticks. Each is watched by a {@link Guard}. */
 final class TaskTools {
@@ -49,7 +56,9 @@ final class TaskTools {
         Ticker.Job<JsonObject> start(Guard guard);
     }
 
-    private static final Timeout TRANSFER = new Timeout(30, 120), CRAFT = new Timeout(60, 300), WALK = new Timeout(60, 300);
+    private static final int MAX_KEEP = 20;
+
+    private static final Timeout TRANSFER = new Timeout(30, 120), RESTOCK = new Timeout(60, 300), CRAFT = new Timeout(60, 300), WALK = new Timeout(60, 300);
 
     static void register(ToolRegistry r) {
         r.add(Gates.action(Tool.destructive("transfer_items")).title("Transfer items")
@@ -67,6 +76,21 @@ final class TaskTools {
                     a.reqStr("to");
                     TransferTask.To to = a.choice("to", TransferTask.To.CONTAINER);
                     return guard -> new TransferTask(guard, item, count, to);
+                })));
+
+        r.add(Gates.action(Tool.destructive("restock")).title("Restock")
+                .desc("Tops up items in the player's inventory (hotbar and main slots) from the open container, e.g. keep=[\"minecraft:torch=64\", "
+                        + "\"#c:foods=32\"]: takes what is short, as far as the container has it. With put_away=true, also puts the extras of those "
+                        + "items into the container; nothing else is touched. items says what there was before and after; short is what is still "
+                        + "missing." + STOPS)
+                .schema(RESTOCK.addTo(Schema.of().strArray("keep", "What to keep and how many, as \"<item id or #tag>=<count>\" (count 0 to 2304; at most "
+                                + MAX_KEEP + "). Their items must not overlap.")
+                        .bool("put_away", "Also put extras of these items into the container (default false).")))
+                .anyThread()
+                .handler(a -> RESTOCK.run(a, () -> {
+                    List<RestockTask.Keep> keeps = keeps(a.strList("keep"));
+                    boolean putAway = a.bool("put_away", false);
+                    return guard -> new RestockTask(guard, keeps, putAway);
                 })));
 
         r.add(Gates.action(Tool.destructive("craft")).title("Craft")
@@ -99,5 +123,31 @@ final class TaskTools {
                     int range = a.integer("range", 0, 0, 10);
                     return guard -> new WalkTask(guard, to, range);
                 })));
+    }
+
+    /** Reads "spec=count" entries; refuses items that two of them stand for. */
+    private static List<RestockTask.Keep> keeps(List<String> specs) {
+        if (specs.isEmpty()) throw new ToolException("Give keep, e.g. [\"minecraft:torch=64\"].");
+        if (specs.size() > MAX_KEEP) throw new ToolException("At most " + MAX_KEEP + " entries in keep.");
+        List<RestockTask.Keep> keeps = new ArrayList<>();
+        Set<Item> seen = new HashSet<>();
+        for (String spec : specs) {
+            int eq = spec.lastIndexOf('=');
+            if (eq < 0) throw new ToolException("'" + spec + "' should look like minecraft:torch=64.");
+            String what = spec.substring(0, eq).trim();
+            int count;
+            try {
+                count = Integer.parseInt(spec.substring(eq + 1).trim());
+            } catch (NumberFormatException e) {
+                throw new ToolException("'" + spec + "' should end with =<count>.");
+            }
+            if (count < 0 || count > 36 * 64) throw new ToolException("The count in '" + spec + "' must be 0 to 2304.");
+            Set<Item> items = Regs.items(what);
+            if (items.isEmpty()) throw new ToolException(what + " has no items.");
+            for (Item i : items)
+                if (!seen.add(i)) throw new ToolException(what + " overlaps another entry (" + BuiltInRegistries.ITEM.getKey(i) + "). Give each item once.");
+            keeps.add(new RestockTask.Keep(what, Set.copyOf(items), count));
+        }
+        return keeps;
     }
 }

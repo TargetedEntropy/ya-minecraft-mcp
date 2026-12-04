@@ -9,6 +9,7 @@ def run(h):
     h.refuses("waypoint_remove", "No waypoint", name="smoke")
     double_chest(h, x, y, z)
     craft_from_storage(h, x, y, z)
+    trading(h, x, y, z)
 
 
 def double_chest(h, x, y, z):
@@ -52,3 +53,22 @@ def craft_from_storage(h, x, y, z):
     h.check("craft_plan leaves containers out unless asked", "storage" not in plain and plain["missing"], plain)
     h.do(f"setblock {near[0]} {y} {z + 2} minecraft:air", f"setblock {far[0]} {y} {z + 2} minecraft:air")
     h.works("containers_forget", "forgot 2 ")
+
+
+def trading(h, x, y, z):
+    """A villager's trades are remembered when its screen closes."""
+    h.works("trades_forget", "forgot")
+    h.do(f'summon minecraft:villager {x + 2} {y} {z + 2} {{NoAI:1b,Invulnerable:1b,'
+         f'VillagerData:{{profession:"minecraft:librarian",level:2,type:"minecraft:plains"}},'
+         f'Offers:{{Recipes:[{{buy:{{id:"minecraft:emerald",count:5}},sell:{{id:"minecraft:bookshelf",count:1}},maxUses:12}}]}}}}')
+    villagers = h.until("the villager", lambda: h.call("nearby_entities", type="minecraft:villager", radius=8)["items"])
+    h.call("interact", action="interact_entity", entity_id=villagers[0]["entity_id"])
+    h.until("the trading screen", lambda: h.call("open_container")["open"])
+    h.close()
+    found = h.until("the trade is remembered", lambda: h.call("find_trade", item="minecraft:bookshelf")["items"])
+    offer = found[0]["offers"][0]
+    h.check("find_trade finds what the villager sells, its price and level",
+            offer["sells"] == {"minecraft:bookshelf": 1} and offer["buys"] == {"minecraft:emerald": 5} and found[0].get("level") == 2, found)
+    h.check("find_trade side=buys leaves out what it sells", h.call("find_trade", item="minecraft:bookshelf", side="buys")["items"] == [])
+    h.works("trades_forget", "forgot 1 ")
+    h.do(f"kill @e[type=minecraft:villager,distance=..10]")

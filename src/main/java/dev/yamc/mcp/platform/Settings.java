@@ -34,12 +34,15 @@ public final class Settings {
     public static final Setting.Bool REMEMBER_CONTAINERS = new Setting.Bool("tools", "rememberContainers", true,
             "Remember what is in the containers you open, so that find_item can search them.\n"
                     + "Saved only on this computer, in yamcmcp-memory. Turning it off keeps what is already there: delete it with containers_forget.");
+    public static final Setting.Bool REMEMBER_TRADES = new Setting.Bool("tools", "rememberTrades", true,
+            "Remember the trades of the villagers and traders whose screen you open, so that find_trade can search them.\n"
+                    + "Saved only on this computer, in yamcmcp-memory. Turning it off keeps what is already there: delete it with trades_forget.");
     public static final Setting.Int FREECAM_MAX_DISTANCE = new Setting.Int("tools", "freecamMaxDistance", 32, 0, 256,
             "Farthest the screenshot freecam may be from the player, in blocks; 0 disables freecam.");
     public static final Setting.Bool FREECAM_ON_MULTIPLAYER = new Setting.Bool("tools", "freecamOnMultiplayer", false,
             "Allow the screenshot freecam on multiplayer servers (always allowed in singleplayer/LAN host). Many servers treat freecam as cheating.");
     public static final Setting.Bool TASKS_ON_MULTIPLAYER = new Setting.Bool("tools", "tasksOnMultiplayer", false,
-            "Allow transfer_items, craft and go_to on multiplayer servers (always allowed in singleplayer/LAN host). Many servers forbid automation.");
+            "Allow transfer_items, restock, craft and go_to on multiplayer servers (always allowed in singleplayer/LAN host). Many servers forbid automation.");
     public static final Setting.Int EVENT_BUFFER_SIZE = new Setting.Int("tools", "eventBufferSize", 1000, 50, 20000,
             "Number of recent game events kept for events_since / wait_for_event.");
     public static final Setting.Int LOG_BUFFER_SIZE = new Setting.Int("tools", "logBufferSize", 5000, 100, 100000,
@@ -53,6 +56,6 @@ public final class Settings {
 
     /** In config-file order, grouped by section. */
     public static final List<Setting<?>> ALL = List.of(PORT, BIND_ADDRESS, REQUIRE_TOKEN, CLIENT_THREAD_TIMEOUT_MS,
-            ENABLE_ACTIONS, ENABLE_INTEGRATED_SERVER_TOOLS, TOOL_GROUPS, ENABLE_LOCATE, REMEMBER_CONTAINERS, FREECAM_MAX_DISTANCE, FREECAM_ON_MULTIPLAYER, TASKS_ON_MULTIPLAYER,
+            ENABLE_ACTIONS, ENABLE_INTEGRATED_SERVER_TOOLS, TOOL_GROUPS, ENABLE_LOCATE, REMEMBER_CONTAINERS, REMEMBER_TRADES, FREECAM_MAX_DISTANCE, FREECAM_ON_MULTIPLAYER, TASKS_ON_MULTIPLAYER,
             EVENT_BUFFER_SIZE, LOG_BUFFER_SIZE, PUSH_ENABLED, PUSH_EVENT_TYPES);
 }

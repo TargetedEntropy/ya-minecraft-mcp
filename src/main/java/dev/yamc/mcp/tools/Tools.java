@@ -20,15 +20,16 @@ public final class Tools {
             new ToolSet(ToolGroup.PLAYER, """
                     - Start with player_status / world_info. Most world tools need the player to be in a world; mods_list and item_tooltip also work on the title screen.
                     - death_info: where the player last died, the way there, and what still lies there if it is loaded. gear_check: durability (with warnings), attack values, armor, and which carried tool to use on a block.
+                    - enchant_plan: the cheapest anvil order for enchanted books. brew_plan: the brews from a water bottle to a potion. map_read: a held map's area, markers and picture.
                     - Use item_tooltip to read mod-provided item info. Use screenshot to see the screen; give it a camera position or direction (freecam) to look from elsewhere, e.g. from above or around a corner, without moving the player.
                     - Events: when connected as a Claude Code channel, important events (death, damage, dimension change, ...) are pushed to you as <channel source="minecraft"> messages; adjust with push_settings. Otherwise poll with events_since; wait_for_event blocks until something happens (pass the seq returned by actions).
-                    """, List.of(PlayerTools::register, SurvivalTools::register, WorldTools::register, BlockTools::register, EntityTools::register, ScreenTools::register,
+                    """, List.of(PlayerTools::register, SurvivalTools::register, PlanTools::register, MapTools::register, WorldTools::register, BlockTools::register, EntityTools::register, ScreenTools::register,
                     InfoTools::register, ScreenshotTools::register, EventTools::register)),
             new ToolSet(ToolGroup.ACTIONS, """
                     - Actions (send_chat, run_command, look_at, interact, mine_block, move, container_click, highlight, notify_player) affect the real game; send_chat is visible to other players. Prefer notify_player to talk to the user in game. In singleplayer, movement/mining needs the game unpaused (F3+P disables pause on focus loss).
                     - interact and mine_block wait for the server: input_sent and confirmed are separate, and confirmed=false is not always a failure. Check before doing it again.
                     - Fishing: fishing_status shows the line/bobber and whether a fish is biting; fish casts, waits for a bite and reels in automatically (face water first).
-                    - Tasks (checked when done; confirmed says whether it worked, stopped why not): transfer_items moves items to or from the open container, craft crafts a recipe in the open grid, go_to walks somewhere. They stop when the player takes over or is hurt: ask before trying again.
+                    - Tasks (checked when done; confirmed says whether it worked, stopped why not): transfer_items moves items to or from the open container, restock tops up chosen items from it, craft crafts a recipe in the open grid, go_to walks somewhere. They stop when the player takes over or is hurt: ask before trying again.
                     - Worlds: save_and_quit leaves the world (saves in singleplayer) and open_world opens a saved world (ids from world_list), e.g. to check what a mod keeps after a reload. Both wait until done.
                     """, List.of(ActionTools::register, FishingTools::register, TaskTools::register, WorldSaveTools::register)),
             new ToolSet(ToolGroup.MODPACK, """
@@ -41,7 +42,7 @@ public final class Tools {
                     - Building: region_save saves the blocks of an area (not chest contents), region_compare shows what is missing, wrong or extra, build_materials what it takes to build; spawn_check finds dark spots where mobs might spawn.
                     """, List.of(RegionTools::register, SpawnTools::register)),
             new ToolSet(ToolGroup.MEMORY, """
-                    - Memory (per world, kept between sessions): waypoints / waypoint_set / waypoint_remove for places, find_item for items in containers the player opened (contents as last seen).
+                    - Memory (per world, kept between sessions): waypoints / waypoint_set / waypoint_remove for places, find_item for items in containers the player opened (contents as last seen), find_trade for trades of villagers the player traded with (as last seen).
                     """, List.of(MemoryTools::register)),
             new ToolSet(ToolGroup.DEV, """
                     - Mod development (a mod running in this client, e.g. a dev environment): logs and exceptions show the game log and every distinct exception (filter by your mod's logger/package); reload reapplies edited assets/data; asset_audit lists missing models, textures, translations and loot tables of a namespace.

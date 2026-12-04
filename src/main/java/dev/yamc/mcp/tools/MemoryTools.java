@@ -32,9 +32,10 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-/** Places and container contents remembered between sessions, for each world separately, on this computer. */
+/** Places, container contents and trades remembered between sessions, for each world separately, on this computer. */
 final class MemoryTools {
     private MemoryTools() {}
 
@@ -82,7 +83,25 @@ final class MemoryTools {
                 .desc("Deletes the container contents remembered for this world (what find_item searches). Waypoints are kept.")
                 .anyThread()
                 .handler(a -> change(store -> ToolResult.ok("forgot " + store.forgetContainers() + " containers"))));
+
+        r.add(Tool.reading("find_trade").title("Find a villager trade")
+                .desc("Trades of the villagers and wandering traders whose screen the player has opened in this world that buy or sell an item: "
+                        + "nearest first, then other dimensions. Prices are as shown then, with the player's discounts; stock, prices and the "
+                        + "trader's place may have changed since (minutes_ago), and traders move. Turned off with config tools.rememberTrades=false; "
+                        + "cleared with trades_forget.")
+                .schema(Schema.of().reqStr("item", "Item id or #tag.")
+                        .enumStr("side", "sells: the trader gives the item; buys: the trader wants it; any (default).", false,
+                                Args.choices(Side.class).toArray(String[]::new))
+                        .paging(25))
+                .handler(MemoryTools::findTrade));
+
+        r.add(Tool.destructive("trades_forget").title("Forget trades")
+                .desc("Deletes the villager trades remembered for this world (what find_trade searches). Waypoints and containers are kept.")
+                .anyThread()
+                .handler(a -> change(store -> ToolResult.ok("forgot " + store.forgetTraders() + " traders"))));
     }
+
+    private enum Side { ANY, SELLS, BUYS }
 
     /** Changes the store on the client thread, and waits off it until the change is saved. */
     private static ToolResult change(Function<WorldStore, ToolResult> change) throws Exception {
@@ -185,5 +204,52 @@ final class MemoryTools {
     static void noteIfNotRemembering(JsonObject o) {
         if (!Settings.REMEMBER_CONTAINERS.get())
             o.addProperty("note", "Remembering containers is turned off (config: tools.rememberContainers=false), so this is only what was remembered before.");
+    }
+
+    private static ToolResult findTrade(Args a) {
+        Set<String> ids = Regs.items(a.reqStr("item")).stream().map(i -> BuiltInRegistries.ITEM.getKey(i).toString()).collect(Collectors.toSet());
+        Side side = a.choice("side", Side.ANY);
+        Predicate<WorldStore.Offer> matches = o -> side != Side.BUYS && ids.contains(o.sells())
+                || side != Side.SELLS && (ids.contains(o.buys()) || o.buys2() != null && ids.contains(o.buys2()));
+        WorldStore store = WorldMemory.store();
+        record Found(WorldStore.Trader t, List<WorldStore.Offer> offers, @Nullable Double distance) {}
+        List<Found> found = new ArrayList<>();
+        for (WorldStore.Trader t : store.traders()) {
+            List<WorldStore.Offer> offers = t.offers().stream().filter(matches).toList();
+            if (!offers.isEmpty()) found.add(new Found(t, offers, distance(t.dimension(), t.x(), t.y(), t.z())));
+        }
+        found.sort(Comparator.comparingDouble((Found f) -> f.distance == null ? Double.MAX_VALUE : f.distance)
+                .thenComparing(f -> -f.t.seenAt()));
+        long now = System.currentTimeMillis();
+        JsonObject o = Paging.page(found, a, f -> {
+            JsonObject j = new JsonObject();
+            j.addProperty("type", f.t.type());
+            j.addProperty("title", f.t.title());
+            if (f.t.level() > 0) j.addProperty("level", f.t.level());
+            j.addProperty("dimension", f.t.dimension());
+            j.add("pos", Json.pos(new BlockPos(f.t.x(), f.t.y(), f.t.z())));
+            if (f.distance != null) j.addProperty("distance", f.distance);
+            j.addProperty("minutes_ago", (now - f.t.seenAt()) / 60_000);
+            j.add("offers", Json.array(f.offers, MemoryTools::offer));
+            return j;
+        }, 25);
+        o.addProperty("traders_known", store.traders().size());
+        if (!Settings.REMEMBER_TRADES.get())
+            o.addProperty("note", "Remembering trades is turned off (config: tools.rememberTrades=false), so this is only what was remembered before.");
+        return ToolResult.json(o);
+    }
+
+    private static JsonObject offer(WorldStore.Offer o) {
+        JsonObject j = new JsonObject();
+        JsonObject buys = new JsonObject();
+        buys.addProperty(o.buys(), o.buysCount());
+        if (o.buys2() != null) buys.addProperty(o.buys2(), o.buys2Count());
+        j.add("buys", buys);
+        JsonObject sells = new JsonObject();
+        sells.addProperty(o.sells(), o.sellsCount());
+        j.add("sells", sells);
+        j.addProperty("uses_left", Math.max(0, o.maxUses() - o.uses()));
+        if (o.outOfStock()) j.addProperty("out_of_stock", true);
+        return j;
     }
 }

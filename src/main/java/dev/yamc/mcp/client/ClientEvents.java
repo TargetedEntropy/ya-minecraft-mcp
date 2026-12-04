@@ -3,6 +3,7 @@ package dev.yamc.mcp.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.memory.ContainerTracker;
+import dev.yamc.mcp.memory.TradeTracker;
 import dev.yamc.mcp.memory.WorldMemory;
 import net.minecraft.client.Camera;
 import net.minecraft.client.gui.screens.Screen;
@@ -50,12 +51,14 @@ public final class ClientEvents {
     public static void screenOpening(Screen screen) {
         WATCHER.screenOpening(screen);
         ContainerTracker.screenOpening(screen);
+        TradeTracker.screenOpening(screen);
         if (DEV_AUTO_WORLD != null) DEV_AUTO_WORLD.screenOpening(screen);
     }
 
     public static void screenClosing(Screen screen) {
         WATCHER.screenClosing(screen);
         ContainerTracker.screenClosing(screen);
+        TradeTracker.screenClosing(screen);
     }
 
     /** The player is using (right-clicking) a block, by hand or through a tool. */
@@ -72,6 +75,7 @@ public final class ClientEvents {
     public static void loggingOut() {
         WATCHER.loggingOut();
         ContainerTracker.loggingOut();
+        TradeTracker.loggingOut();
     }
 
     /** World rendering after block entities, in camera-relative world space. */

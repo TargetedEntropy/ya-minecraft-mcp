@@ -30,8 +30,10 @@ def is_our_game(arguments, cwd, game_dir):
 
 
 class Game:
-    def __init__(self, node):
+    def __init__(self, node, gradle_args=()):
+        """gradle_args: more arguments for Gradle, such as -PwithFtbQuests."""
         self.node = node
+        self.gradle_args = list(gradle_args)
         self.dir = Path("run-test") / node
         self.log = Path("build/smoke") / f"{node}.log"
         self.worlds = Worlds(self.dir)
@@ -76,7 +78,7 @@ class Game:
         else:
             self.world = self.worlds.new()
             where = f"-PsmokeWorld={self.world}"
-        command = ["./gradlew", f":{self.node}:runTestClient", "--no-configuration-cache", where]
+        command = ["./gradlew", f":{self.node}:runTestClient", "--no-configuration-cache", where, *self.gradle_args]
         with self.log.open("w") as log:
             self.launcher = Launcher(command, log)
         deadline = time.monotonic() + timeout

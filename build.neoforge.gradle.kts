@@ -45,6 +45,27 @@ neoForge {
     }
 }
 
+// FTB Quests, on the versions that have it: compiled against, never bundled (its code is All Rights Reserved).
+// The test client only loads it with -PwithFtbQuests, so the usual runs stay without it.
+val ftbQuests = runCatching { sc.properties["deps.ftb_quests"] }.getOrNull()
+if (ftbQuests != null) {
+    repositories {
+        maven("https://maven.ftb.dev/releases") { content { includeGroup("dev.ftb.mods") } }
+        maven("https://maven.architectury.dev") { content { includeGroup("dev.architectury") } }
+    }
+    sourceSets.main { java.srcDir(rootProject.file("src/ftbquests/java")) }
+    val ftb = listOf(
+        "dev.ftb.mods:ftb-quests-neoforge:$ftbQuests",
+        "dev.ftb.mods:ftb-library-neoforge:${sc.properties["deps.ftb_library"]}",
+        "dev.ftb.mods:ftb-teams-neoforge:${sc.properties["deps.ftb_teams"]}",
+        "dev.architectury:architectury-neoforge:${sc.properties["deps.architectury"]}",
+    )
+    dependencies {
+        val configs = listOfNotNull("compileOnly", "runtimeOnly".takeIf { providers.gradleProperty("withFtbQuests").isPresent })
+        for (c in configs) for (it in ftb) add(c, it) { (this as ExternalModuleDependency).isTransitive = false }
+    }
+}
+
 dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

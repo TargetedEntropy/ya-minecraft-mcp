@@ -19,6 +19,9 @@ final class Gates {
             "This mod loader has no shared config system (NeoForge only): edit the mod's file under config/ (shown by mod_config) "
                     + "and restart, or use the mod's own reload command if it has one.");
 
+    static final Tool.Gate QUESTS = new Tool.Gate(dev.yamc.mcp.quests.Quests::available,
+            "FTB Quests is not installed, or not supported by this build of the mod.");
+
     /** A tool that acts in the game: gated on tools.enableActions. */
     static Tool.Builder action(Tool.Builder tool) {
         return tool.gate(ACTIONS);

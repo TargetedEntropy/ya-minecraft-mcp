@@ -22,6 +22,11 @@ deps.fabric_api = "0.116.18+1.21.1"
 mod.mc_compat = "[1.21.1]"
 deps.neo_loader = "21.1.267"
 deps.neo_compat = "[21.1.200,)"
+# FTB Quests and what it needs to compile (compile only; never bundled). See quest_plan.md.
+deps.ftb_quests = "2101.1.39"
+deps.ftb_library = "2101.1.40"
+deps.ftb_teams = "2101.1.9"
+deps.architectury = "13.0.11"
 
 [fabric."1.21.4"]
 mod.mc_compat = "1.21.4"

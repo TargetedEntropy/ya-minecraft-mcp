@@ -26,7 +26,7 @@ class QuestRulesTest {
     private static final class Q {
         String id, title, subtitle = "", guide = "";
         List<String> description = List.of();
-        boolean visible = true, completed, started, canStart = true, hideDetails, hideText, sequential;
+        boolean visible = true, completed, started, hideDetails, hideText, sequential;
         Lock lock;
         List<Task> tasks = List.of();
         List<Reward> rewards = List.of();
@@ -39,7 +39,7 @@ class QuestRulesTest {
 
         Q title(String t) { title = t; return this; }
         Q hidden() { visible = false; return this; }
-        Q locked(Lock l) { canStart = false; lock = l; return this; }
+        Q locked(Lock l) { lock = l; return this; }
         Q done() { completed = true; started = true; return this; }
         Q started() { started = true; return this; }
         Q text(String sub, String guidePage, String... desc) { subtitle = sub; guide = guidePage; description = List.of(desc); return this; }
@@ -51,8 +51,8 @@ class QuestRulesTest {
         Q deps(String... d) { deps = List.of(d); return this; }
 
         Quest build() {
-            return new Quest(id, title, subtitle, description, guide, false, false, completed ? 1 : 0, visible, completed, started, canStart,
-                    lock, completed ? 100 : 0, hideDetails, hideText, sequential, tasks, rewards, deps);
+            return new Quest(id, title, subtitle, description, guide, false, false, completed ? 1 : 0, visible, completed, started, lock,
+                    completed ? 100 : 0, new QuestBook.Display(hideDetails, hideText, sequential), tasks, rewards, deps);
         }
     }
 
@@ -61,7 +61,7 @@ class QuestRulesTest {
     }
 
     private static Book apply(Chapter... chapters) {
-        return QuestRules.apply(new QuestBook(true, List.of(chapters)));
+        return QuestRules.apply(new QuestBook(List.of(chapters)));
     }
 
     private static Task task(String title, boolean done) {
@@ -74,13 +74,6 @@ class QuestRulesTest {
 
     private static void noSecret(Book b) {
         assertFalse(b.toString().contains("SECRET"), b::toString);
-    }
-
-    @Test
-    void nothingBeforeProgressArrives() {
-        Book b = QuestRules.apply(new QuestBook(false, List.of(chapter("c", "C", q("a")))));
-        assertFalse(b.ready());
-        assertTrue(b.quests().isEmpty() && b.chapters().isEmpty());
     }
 
     @Test
@@ -111,6 +104,17 @@ class QuestRulesTest {
         assertEquals("Start", linked.chapter());
         assertEquals(2, b.chapters().get(0).quests());
         noSecret(b);
+    }
+
+    @Test
+    void aQuestShowsOnceInItsOwnChapterEvenWhenAnEarlierChapterLinksIt() {
+        Chapter first = new Chapter("c1", "First", false, List.of(q("a").build()), List.of("b", "x"));
+        Chapter second = new Chapter("c2", "Second", false, List.of(q("b").build()), List.of());
+        Chapter never = new Chapter("n", "Never", true, List.of(q("x").build()), List.of());
+        Book b = apply(first, second, never);
+        assertEquals(List.of("a", "x", "b"), b.quests().stream().map(QuestRules.QuestView::id).toList());
+        assertEquals("Second", b.quest("b").orElseThrow().chapter());
+        assertEquals(List.of(2, 1), b.chapters().stream().map(QuestRules.ChapterView::quests).toList());
     }
 
     @Test
@@ -155,7 +159,7 @@ class QuestRulesTest {
         assertEquals("Sub", v.subtitle());  // the book's tooltip shows it
         noSecret(b);
 
-        quest.canStart = true;
+        quest.lock = null;
         assertNotNull(apply(chapter("c", "C", quest)).quest("a").orElseThrow().details());
     }
 

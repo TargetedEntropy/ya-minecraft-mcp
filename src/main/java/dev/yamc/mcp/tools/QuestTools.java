@@ -42,14 +42,8 @@ final class QuestTools {
                 .handler(a -> ToolResult.json(get(a.str("id", "")))));
     }
 
-    private static QuestRules.Book book() throws ToolException {
-        QuestRules.Book b = Quests.book().orElseThrow(() -> new ToolException(Quests.unavailableReason()));
-        if (!b.ready()) throw new ToolException("The player's quest progress has not arrived from the server yet. Ask again in a moment.");
-        return b;
-    }
-
     private static JsonObject list(Args a) throws ToolException {
-        QuestRules.Book b = book();
+        QuestRules.Book b = Quests.book();
         QuestRules.Status status = a.has("status") ? a.choice("status", QuestRules.Status.AVAILABLE) : null;
         JsonObject o = Paging.page(b.find(status, a.str("chapter", ""), a.str("query", "")), a, QuestTools::summary, 100);
         JsonArray chapters = new JsonArray();
@@ -65,7 +59,7 @@ final class QuestTools {
     }
 
     private static JsonObject get(String id) throws ToolException {
-        QuestRules.QuestView q = book().quest(id).orElseThrow(() -> new ToolException("No quest '" + id + "' in the player's quest book."));
+        QuestRules.QuestView q = Quests.book().quest(id).orElseThrow(() -> new ToolException("No quest '" + id + "' in the player's quest book."));
         JsonObject o = summary(q);
         if (!q.subtitle().isEmpty()) o.addProperty("subtitle", q.subtitle());
         QuestRules.Details d = q.details();

@@ -8,11 +8,8 @@ import java.util.List;
  * Everything read from a quest mod for this player, <b>including what the quest book hides</b>. Only {@link QuestRules}
  * reads it: tools get {@link QuestRules.Book}, never this. The facts are the quest mod's answers for this player's team,
  * as a normal player sees them, never as an editor.
- *
- * @param ready whether the player's progress has arrived; when false nothing else is known
  */
-public record QuestBook(boolean ready, List<Chapter> chapters) {
-    public static final QuestBook NOT_READY = new QuestBook(false, List.of());
+public record QuestBook(List<Chapter> chapters) {
 
     /**
      * @param alwaysInvisible the chapter is set never to show
@@ -22,20 +19,29 @@ public record QuestBook(boolean ready, List<Chapter> chapters) {
 
     /**
      * @param visible               the quest mod's own visibility for this team (hidden, hidden until done, until dependencies ...)
-     * @param canStart              its tasks can be worked on (dependencies done, or flexible progression; no cooldown; not excluded)
-     * @param locked                why it cannot be started, when it cannot
+     * @param locked                why its tasks cannot be worked on, or null when they can (dependencies done, or flexible
+     *                              progression; no cooldown; not excluded)
      * @param progress              percent done, 0-100
-     * @param hideDetailsUntilStartable the book does not open it before it can be started
-     * @param hideTextUntilComplete the book hides its description and guide page until it is done (chapter default applied)
-     * @param sequentialTasks       the book shows tasks one at a time, in order
      * @param dependencies          ids of the quests it depends on; other kinds of dependency are left out
      * @param guidePage             a page in a guide mod, or "" for none
      */
     public record Quest(String id, String title, String subtitle, List<String> description, String guidePage,
                         boolean optional, boolean repeatable, int completions,
-                        boolean visible, boolean completed, boolean started, boolean canStart, @Nullable Lock locked, int progress,
-                        boolean hideDetailsUntilStartable, boolean hideTextUntilComplete, boolean sequentialTasks,
-                        List<Task> tasks, List<Reward> rewards, List<String> dependencies) {}
+                        boolean visible, boolean completed, boolean started, @Nullable Lock locked, int progress, Display display,
+                        List<Task> tasks, List<Reward> rewards, List<String> dependencies) {
+        public boolean canStart() {
+            return locked == null;
+        }
+    }
+
+    /**
+     * How the book shows a quest.
+     *
+     * @param hideDetailsUntilStartable the book does not open it before it can be started
+     * @param hideTextUntilComplete     the book hides its description and guide page until it is done (chapter default applied)
+     * @param sequentialTasks           the book shows tasks one at a time, in order
+     */
+    public record Display(boolean hideDetailsUntilStartable, boolean hideTextUntilComplete, boolean sequentialTasks) {}
 
     public enum Lock { DEPENDENCIES, COOLDOWN, EXCLUDED }
 

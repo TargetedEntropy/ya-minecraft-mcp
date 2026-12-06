@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -25,7 +24,7 @@ public final class QuestRules {
     public enum Status { COMPLETED, IN_PROGRESS, AVAILABLE, LOCKED }
 
     /** What the book shows. {@code quests} is in book order: chapter by chapter, each chapter's own quests, then its links. */
-    public record Book(boolean ready, List<ChapterView> chapters, List<QuestView> quests) {
+    public record Book(List<ChapterView> chapters, List<QuestView> quests) {
         /** A quest the book shows; a hidden one is not found, just like one that does not exist. */
         public Optional<QuestView> quest(String id) {
             return quests.stream().filter(q -> q.id().equalsIgnoreCase(id)).findFirst();
@@ -84,57 +83,60 @@ public final class QuestRules {
 
     private record Placed(QuestBook.Quest quest, QuestBook.Chapter chapter) {}
 
+    /** A chapter the book shows, with the quests it shows in it, in order. */
+    private record Section(QuestBook.Chapter chapter, List<Placed> quests) {}
+
     public static Book apply(QuestBook raw) {
-        if (!raw.ready()) return new Book(false, List.of(), List.of());
-        Map<String, Placed> byId = new HashMap<>();
+        Map<String, Placed> own = new HashMap<>();
         for (QuestBook.Chapter c : raw.chapters())
-            for (QuestBook.Quest q : c.quests()) byId.putIfAbsent(q.id(), new Placed(q, c));
+            for (QuestBook.Quest q : c.quests()) own.putIfAbsent(q.id(), new Placed(q, c));
 
-        // Shown quests, each with the chapter it is shown in (its own first, else the first chapter that links it).
-        Map<String, Placed> shown = new LinkedHashMap<>();
-        Map<String, Integer> perChapter = new LinkedHashMap<>();
-        List<QuestBook.Chapter> shownChapters = new ArrayList<>();
+        // Each quest is shown once: in its own chapter, else in the first chapter that links it. Own quests are placed in
+        // every chapter before any link, so a link never takes a quest from its own chapter.
+        Map<String, Placed> shown = new HashMap<>();
+        List<Section> sections = new ArrayList<>();
         for (QuestBook.Chapter c : raw.chapters()) {
-            if (!chapterShown(c, byId)) continue;
-            shownChapters.add(c);
-            for (QuestBook.Quest q : c.quests()) if (q.visible()) shown.put(q.id(), new Placed(q, c));
+            if (!chapterShown(c, own)) continue;
+            Section section = new Section(c, new ArrayList<>());
+            sections.add(section);
+            for (QuestBook.Quest q : c.quests()) if (q.visible()) place(new Placed(q, c), section, shown);
         }
-        for (QuestBook.Chapter c : shownChapters)
-            for (String id : c.links()) {
-                Placed target = byId.get(id);
-                if (target != null && target.quest().visible()) shown.putIfAbsent(id, new Placed(target.quest(), c));
+        for (Section section : sections)
+            for (String id : section.chapter().links()) {
+                Placed target = own.get(id);
+                if (target != null && target.quest().visible()) place(new Placed(target.quest(), section.chapter()), section, shown);
             }
-        for (Placed p : shown.values()) perChapter.merge(p.chapter().id(), 1, Integer::sum);
 
-        List<QuestView> quests = new ArrayList<>();
-        for (QuestBook.Chapter c : shownChapters)
-            for (Placed p : shown.values()) if (p.chapter() == c) quests.add(view(p, shown, byId));
-        List<ChapterView> chapters = shownChapters.stream()
-                .map(c -> new ChapterView(c.id(), c.title(), perChapter.getOrDefault(c.id(), 0))).toList();
-        return new Book(true, chapters, quests);
+        List<ChapterView> chapters = sections.stream()
+                .map(s -> new ChapterView(s.chapter().id(), s.chapter().title(), s.quests().size())).toList();
+        List<QuestView> quests = sections.stream().flatMap(s -> s.quests().stream()).map(p -> view(p, shown, own)).toList();
+        return new Book(chapters, quests);
     }
 
-    /** As the book's chapter list: not set to be invisible, not empty, and something in it is visible. */
-    private static boolean chapterShown(QuestBook.Chapter c, Map<String, Placed> byId) {
-        if (c.alwaysInvisible() || c.quests().isEmpty() && c.links().isEmpty()) return false;
-        return c.quests().stream().anyMatch(QuestBook.Quest::visible)
-                || c.links().stream().map(byId::get).anyMatch(p -> p != null && p.quest().visible());
+    private static void place(Placed p, Section section, Map<String, Placed> shown) {
+        if (shown.putIfAbsent(p.quest().id(), p) == null) section.quests().add(p);
     }
 
-    public static Status status(QuestBook.Quest q) {
+    /** As the book's chapter list: not set to be invisible, and something in it is visible. */
+    private static boolean chapterShown(QuestBook.Chapter c, Map<String, Placed> own) {
+        return !c.alwaysInvisible() && (c.quests().stream().anyMatch(QuestBook.Quest::visible)
+                || c.links().stream().map(own::get).anyMatch(p -> p != null && p.quest().visible()));
+    }
+
+    private static Status status(QuestBook.Quest q) {
         if (q.completed()) return Status.COMPLETED;
         if (!q.canStart()) return Status.LOCKED;
         return q.started() ? Status.IN_PROGRESS : Status.AVAILABLE;
     }
 
-    private static QuestView view(Placed p, Map<String, Placed> shown, Map<String, Placed> byId) {
+    private static QuestView view(Placed p, Map<String, Placed> shown, Map<String, Placed> own) {
         QuestBook.Quest q = p.quest();
         Status status = status(q);
-        boolean opens = !q.hideDetailsUntilStartable() || q.canStart();
+        boolean opens = !q.display().hideDetailsUntilStartable() || q.canStart();
         boolean toClaim = q.completed() && shownRewards(q).anyMatch(r -> !r.claimed());
         return new QuestView(q.id(), q.title(), p.chapter().id(), p.chapter().title(), q.subtitle(), status,
                 status == Status.LOCKED ? q.locked() : null, q.progress(), q.optional(), q.repeatable(), q.completions(), toClaim,
-                opens ? details(q, shown, byId) : null);
+                opens ? details(q, shown, own) : null);
     }
 
     /** The rewards the book shows: not blocked, and not claimed automatically out of sight. */
@@ -142,20 +144,20 @@ public final class QuestRules {
         return q.rewards().stream().filter(r -> !r.blocked() && !r.invisible());
     }
 
-    private static Details details(QuestBook.Quest q, Map<String, Placed> shown, Map<String, Placed> byId) {
-        boolean textHidden = q.hideTextUntilComplete() && !q.completed();
+    private static Details details(QuestBook.Quest q, Map<String, Placed> shown, Map<String, Placed> own) {
+        boolean textHidden = q.display().hideTextUntilComplete() && !q.completed();
         List<TaskView> tasks = new ArrayList<>();
         for (QuestBook.Task t : q.tasks()) {
             tasks.add(new TaskView(t.type(), t.title(), t.hideProgress() ? null : t.progress(), t.hideProgress() ? null : t.goal(),
                     t.completed(), t.item()));
-            if (q.sequentialTasks() && !t.completed()) break;
+            if (q.display().sequentialTasks() && !t.completed()) break;
         }
         List<RewardView> rewards = shownRewards(q)
                 .map(r -> new RewardView(r.type(), r.title(), r.teamReward(), r.claimed(), r.tableEntries())).toList();
         // A dependency is named only if the book shows it, and its own chapter is not one that never shows.
         List<Ref> deps = q.dependencies().stream().filter(shown::containsKey)
-                .filter(id -> !byId.get(id).chapter().alwaysInvisible())
-                .map(id -> new Ref(id, byId.get(id).quest().title())).toList();
+                .filter(id -> !own.get(id).chapter().alwaysInvisible())
+                .map(id -> new Ref(id, own.get(id).quest().title())).toList();
         return new Details(textHidden ? List.of() : q.description(), textHidden,
                 textHidden || q.guidePage().isEmpty() ? null : q.guidePage(), tasks, rewards, deps);
     }

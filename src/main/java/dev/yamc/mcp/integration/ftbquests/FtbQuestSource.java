@@ -25,6 +25,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -35,15 +36,15 @@ import java.util.UUID;
  */
 public final class FtbQuestSource implements QuestSource {
     @Override
-    public QuestBook read() {
+    public Optional<QuestBook> read() {
         var player = Minecraft.getInstance().player;
-        if (player == null || !ClientQuestFile.exists()) return QuestBook.NOT_READY;
+        if (player == null || !ClientQuestFile.exists()) return Optional.empty();
         //? if <1.21.2 {
         ClientQuestFile file = ClientQuestFile.INSTANCE;  // getInstance() is only in 2101.1.28 and later
         //?} else
         /*ClientQuestFile file = ClientQuestFile.getInstance();*/
         TeamData team = file.selfTeamData;
-        if (team == null) return QuestBook.NOT_READY;
+        if (team == null) return Optional.empty();
         UUID self = player.getUUID();
         List<QuestBook.Chapter> chapters = new ArrayList<>();
         for (Chapter chapter : file.getAllChapters()) {
@@ -51,25 +52,25 @@ public final class FtbQuestSource implements QuestSource {
             List<QuestBook.Quest> quests = chapter.getQuests().stream().map(q -> quest(team, self, q, hideText)).toList();
             List<String> links = chapter.getQuestLinks().stream().map(QuestLink::getQuest)
                     .flatMap(o -> o.stream()).map(q -> q.getCodeString()).toList();
-            chapters.add(new QuestBook.Chapter(chapter.getCodeString(), text(chapter.getTitle()), chapter.isAlwaysInvisible(), quests, links));
+            chapters.add(new QuestBook.Chapter(chapter.getCodeString(), chapter.getTitle().getString(), chapter.isAlwaysInvisible(), quests, links));
         }
-        return new QuestBook(true, chapters);
+        return Optional.of(new QuestBook(chapters));
     }
 
     private static QuestBook.Quest quest(TeamData team, UUID self, Quest q, boolean chapterHidesText) {
-        boolean canStart = team.canStartTasks(q);
-        QuestBook.Lock lock = canStart ? null
+        QuestBook.Lock lock = team.canStartTasks(q) ? null
                 : team.getMilliSecondsUntilRepeatable(q) > 0 ? QuestBook.Lock.COOLDOWN
                 : team.isExcludedByOtherQuestline(q) ? QuestBook.Lock.EXCLUDED
                 : QuestBook.Lock.DEPENDENCIES;
         List<QuestBook.Task> tasks = q.getTasksAsList().stream().map(t -> task(team, t)).toList();
         List<QuestBook.Reward> rewards = q.getRewards().stream().map(r -> reward(team, self, r)).toList();
         List<String> deps = q.streamDependencies().filter(d -> d instanceof Quest).map(d -> d.getCodeString()).toList();
-        return new QuestBook.Quest(q.getCodeString(), text(q.getTitle()), text(q.getSubtitle()),
-                q.getDescription().stream().map(FtbQuestSource::text).toList(), q.getGuidePage(),
+        var display = new QuestBook.Display(q.hideDetailsUntilStartable(), q.getHideTextUntilComplete().get(chapterHidesText),
+                q.getRequireSequentialTasks());
+        return new QuestBook.Quest(q.getCodeString(), q.getTitle().getString(), q.getSubtitle().getString(),
+                q.getDescription().stream().map(Component::getString).toList(), q.getGuidePage(),
                 q.isOptional(), q.canBeRepeated(), team.getCompletionCount(q),
-                q.isVisible(team), team.isCompleted(q), team.isStarted(q), canStart, lock, team.getRelativeProgress(q),
-                q.hideDetailsUntilStartable(), q.getHideTextUntilComplete().get(chapterHidesText), q.getRequireSequentialTasks(),
+                q.isVisible(team), team.isCompleted(q), team.isStarted(q), lock, team.getRelativeProgress(q), display,
                 tasks, rewards, deps);
     }
 
@@ -81,12 +82,12 @@ public final class FtbQuestSource implements QuestSource {
             String what = filter ? stack.getHoverName().getString() : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
             item = new QuestBook.ItemTask(what, !filter, it.getMaxProgress(), it.consumesResources());
         }
-        return new QuestBook.Task(t.getType().getTypeId().toString(), text(t.getTitle()), team.getProgress(t), t.getMaxProgress(),
+        return new QuestBook.Task(t.getType().getTypeId().toString(), t.getTitle().getString(), team.getProgress(t), t.getMaxProgress(),
                 team.isCompleted(t), t.hideProgressNumbers(), item);
     }
 
     private static QuestBook.Reward reward(TeamData team, UUID self, Reward r) {
-        return new QuestBook.Reward(r.getType().getTypeId().toString(), text(r.getTitle()), r.isTeamReward(), team.isRewardClaimed(self, r),
+        return new QuestBook.Reward(r.getType().getTypeId().toString(), r.getTitle().getString(), r.isTeamReward(), team.isRewardClaimed(self, r),
                 team.isRewardBlocked(r), r.getAutoClaimType() == RewardAutoClaim.INVISIBLE, tableEntries(r));
     }
 
@@ -99,11 +100,7 @@ public final class FtbQuestSource implements QuestSource {
         float total = table.getTotalWeight(r instanceof LootReward);  // a loot crate's chances count getting nothing
         List<String> out = new ArrayList<>();
         for (WeightedReward w : table.getWeightedRewards())
-            out.add(text(w.getReward().getTitle()) + (chances ? " [" + WeightedReward.chanceString(w.getWeight(), total) + "]" : ""));
+            out.add(w.getReward().getTitle().getString() + (chances ? " [" + WeightedReward.chanceString(w.getWeight(), total) + "]" : ""));
         return out;
-    }
-
-    private static String text(Component c) {
-        return c.getString();
     }
 }

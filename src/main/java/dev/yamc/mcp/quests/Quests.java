@@ -16,6 +16,13 @@ public final class Quests {
 
     private static final String MOD_ID = "ftbquests";
     private static final String IMPL = "dev.yamc.mcp.integration.ftbquests.FtbQuestSource";
+    /** The oldest release whose every method the integration uses is there (checked against each release's jar). */
+    //? if <1.21.2
+    static final String MINIMUM = "2101.1.19";
+    //? if >=1.21.2 <26.1
+    /*static final String MINIMUM = "2111.1.0";*/
+    //? if >=26.1
+    /*static final String MINIMUM = "26.1.2.1";*/
 
     private static boolean loaded;
     private static @Nullable QuestSource source;
@@ -62,6 +69,11 @@ public final class Quests {
             unavailable = "FTB Quests is not installed.";
             return null;
         }
+        if (!atLeast(version.get(), MINIMUM)) {
+            unavailable = "FTB Quests " + version.get() + " is too old: the quest tools need " + MINIMUM + " or later.";
+            YamcMcp.LOGGER.warn(unavailable);
+            return null;
+        }
         try {
             source = (QuestSource) Class.forName(IMPL).getDeclaredConstructor().newInstance();
         } catch (ClassNotFoundException e) {
@@ -71,6 +83,21 @@ public final class Quests {
             YamcMcp.LOGGER.warn("FTB Quests {} could not be used; the quest tools are off", version.get(), e);
         }
         return source;
+    }
+
+    /** Whether a version is the minimum or later, comparing its numbers in turn ("2101.1.9" is before "2101.1.19"). */
+    static boolean atLeast(String version, String minimum) {
+        long[] v = numbers(version), m = numbers(minimum);
+        for (int i = 0; i < Math.max(v.length, m.length); i++) {
+            long a = i < v.length ? v[i] : 0, b = i < m.length ? m[i] : 0;
+            if (a != b) return a > b;
+        }
+        return true;
+    }
+
+    private static long[] numbers(String version) {
+        return java.util.Arrays.stream(version.split("[^0-9]+")).filter(x -> !x.isEmpty())
+                .mapToLong(x -> x.length() > 18 ? Long.MAX_VALUE : Long.parseLong(x)).toArray();
     }
 
     private static synchronized void broken(LinkageError e) {

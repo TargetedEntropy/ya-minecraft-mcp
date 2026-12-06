@@ -89,7 +89,8 @@ Every response reports a `source` (`static`, `synced`, `integrated_server`, `cli
 
 **Quests (FTB Quests):** `quests`, `quest_get`
 - Only when FTB Quests is installed, on 1.21.1, 1.21.11 and 26.1.2 (the versions FTB Quests is released for), both
-  loaders. It works on servers too, without this mod there.
+  loaders: FTB Quests 2101.1.19 or later on 1.21.1, any release on 1.21.11 and 26.1.2. It works on servers too,
+  without this mod there.
 - `quests`: the quests your quest book shows, with status (`available`, `in_progress`, `completed`, `locked` and why),
   progress and unclaimed rewards; filter by status, chapter or text. `quest_get`: one quest as opening it in the book
   shows it: text, tasks (with the items they need and whether they use them up), rewards and dependencies.

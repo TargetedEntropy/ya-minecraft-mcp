@@ -20,7 +20,8 @@ final class Gates {
                     + "and restart, or use the mod's own reload command if it has one.");
 
     static final Tool.Gate QUESTS = new Tool.Gate(dev.yamc.mcp.quests.Quests::available,
-            "FTB Quests is not installed, or not supported by this build of the mod.");
+            "FTB Quests is not installed, or not supported: it needs Minecraft 1.21.1, 1.21.11 or 26.1.2, and a recent "
+            + "enough FTB Quests release (the game log says which).");
 
     /** A tool that acts in the game: gated on tools.enableActions. */
     static Tool.Builder action(Tool.Builder tool) {

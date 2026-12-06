@@ -38,7 +38,10 @@ public final class FtbQuestSource implements QuestSource {
     public QuestBook read() {
         var player = Minecraft.getInstance().player;
         if (player == null || !ClientQuestFile.exists()) return QuestBook.NOT_READY;
-        ClientQuestFile file = ClientQuestFile.getInstance();
+        //? if <1.21.2 {
+        ClientQuestFile file = ClientQuestFile.INSTANCE;  // getInstance() is only in 2101.1.28 and later
+        //?} else
+        /*ClientQuestFile file = ClientQuestFile.getInstance();*/
         TeamData team = file.selfTeamData;
         if (team == null) return QuestBook.NOT_READY;
         UUID self = player.getUUID();

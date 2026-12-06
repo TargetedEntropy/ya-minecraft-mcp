@@ -48,12 +48,12 @@ neoForge {
 // FTB Quests, on the versions that have it: compiled against, never bundled (its code is All Rights Reserved).
 // The test client only loads it with -PwithFtbQuests, so the usual runs stay without it.
 val ftbQuests = runCatching { sc.properties["deps.ftb_quests"] }.getOrNull()
-if (ftbQuests != null) {
+if (ftbQuests == null) sourceSets.main { java.exclude("dev/yamc/mcp/integration/ftbquests/**") }
+else {
     repositories {
         maven("https://maven.ftb.dev/releases") { content { includeGroup("dev.ftb.mods") } }
         maven("https://maven.architectury.dev") { content { includeGroup("dev.architectury") } }
     }
-    sourceSets.main { java.srcDir(rootProject.file("src/ftbquests/java")) }
     val architectury = runCatching { sc.properties["deps.architectury"] }.getOrNull()  // not needed from 26.1
     val ftb = listOfNotNull(
         "dev.ftb.mods:ftb-quests-neoforge:$ftbQuests",

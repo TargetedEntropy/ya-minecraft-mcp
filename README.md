@@ -73,7 +73,7 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
-## Tools (107)
+## Tools (109)
 
 **Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`, `enchant_plan`, `brew_plan`, `map_read`
 - `death_info`: where the player last died (kept by the server, also between sessions), the distance and way there, and, if
@@ -86,6 +86,16 @@ Every response reports a `source` (`static`, `synced`, `integrated_server`, `cli
   ingredient you carry. On 26.3, brewing recipes are server data, so it needs singleplayer or a LAN world you host.
 - `map_read`: the held map's area in blocks, how much is explored, its markers at world coordinates, and the map as a
   picture if wanted.
+
+**Quests (FTB Quests):** `quests`, `quest_get`
+- Only when FTB Quests is installed, on 1.21.1, 1.21.11 and 26.1.2 (the versions FTB Quests is released for), both
+  loaders. It works on servers too, without this mod there.
+- `quests`: the quests your quest book shows, with status (`available`, `in_progress`, `completed`, `locked` and why),
+  progress and unclaimed rewards; filter by status, chapter or text. `quest_get`: one quest as opening it in the book
+  shows it: text, tasks (with the items they need and whether they use them up), rewards and dependencies.
+- They show only what your quest book shows, **even if you are a quest editor**: hidden quests, chapters and
+  dependencies, text hidden until a quest is done, and later sequential tasks stay hidden, and a hidden quest's id is
+  refused just like one that doesn't exist. They only read: they don't claim rewards or submit items.
 
 **World:** `world_info`, `look_target`, `block_at`, `blocks_at`, `scan_area`, `find_blocks`, `nearby_entities`, `entity_info`, `players_online`, `open_container`, `hud`
 **Registries & tags:** `registry_list`, `registry_entries`, `registry_entry`, `tags_list`, `tag_members`, `tags_of`

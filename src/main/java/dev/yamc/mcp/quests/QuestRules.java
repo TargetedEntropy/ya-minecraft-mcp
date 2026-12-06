@@ -8,8 +8,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * What the quest book shows a normal player, worked out from {@link QuestBook}. Everything a tool may show goes through
@@ -28,18 +30,40 @@ public final class QuestRules {
         public Optional<QuestView> quest(String id) {
             return quests.stream().filter(q -> q.id().equalsIgnoreCase(id)).findFirst();
         }
+
+        /**
+         * The shown quests that match every filter given, in book order. {@code chapter} is a chapter's id or title;
+         * {@code query} is matched, ignoring case, against the title, subtitle and any description the book shows.
+         */
+        public List<QuestView> find(@Nullable Status status, String chapter, String query) {
+            String q = query.trim().toLowerCase(Locale.ROOT);
+            String c = chapter.trim();
+            return quests.stream()
+                    .filter(v -> status == null || v.status() == status)
+                    .filter(v -> c.isEmpty() || v.chapterId().equalsIgnoreCase(c) || v.chapter().equalsIgnoreCase(c))
+                    .filter(v -> q.isEmpty() || v.text().anyMatch(t -> t.toLowerCase(Locale.ROOT).contains(q)))
+                    .toList();
+        }
     }
 
     /** @param quests how many quests the book shows in it */
     public record ChapterView(String id, String title, int quests) {}
 
     /**
-     * @param chapter  the chapter the book shows it in (for a quest that is only shown through a link, the linking chapter)
-     * @param locked   why it cannot be started, when its status is LOCKED
-     * @param details  what opening it shows, or null when the book does not open it yet
+     * @param chapter        the chapter the book shows it in (for a quest that is only shown through a link, the linking chapter)
+     * @param locked         why it cannot be started, when its status is LOCKED
+     * @param rewardsToClaim it is completed and a reward the book shows is not claimed yet
+     * @param details        what opening it shows, or null when the book does not open it yet
      */
-    public record QuestView(String id, String title, String chapter, String subtitle, Status status, @Nullable Lock locked, int progress,
-                            boolean optional, boolean repeatable, int completions, @Nullable Details details) {}
+    public record QuestView(String id, String title, String chapterId, String chapter, String subtitle, Status status, @Nullable Lock locked,
+                            int progress, boolean optional, boolean repeatable, int completions, boolean rewardsToClaim,
+                            @Nullable Details details) {
+        /** The text a search looks in: only what the book shows. */
+        Stream<String> text() {
+            Stream<String> shown = Stream.of(title, subtitle);
+            return details == null ? shown : Stream.concat(shown, details.description().stream());
+        }
+    }
 
     /**
      * @param description empty while textHidden
@@ -107,8 +131,15 @@ public final class QuestRules {
         QuestBook.Quest q = p.quest();
         Status status = status(q);
         boolean opens = !q.hideDetailsUntilStartable() || q.canStart();
-        return new QuestView(q.id(), q.title(), p.chapter().title(), q.subtitle(), status, status == Status.LOCKED ? q.locked() : null,
-                q.progress(), q.optional(), q.repeatable(), q.completions(), opens ? details(q, shown, byId) : null);
+        boolean toClaim = q.completed() && shownRewards(q).anyMatch(r -> !r.claimed());
+        return new QuestView(q.id(), q.title(), p.chapter().id(), p.chapter().title(), q.subtitle(), status,
+                status == Status.LOCKED ? q.locked() : null, q.progress(), q.optional(), q.repeatable(), q.completions(), toClaim,
+                opens ? details(q, shown, byId) : null);
+    }
+
+    /** The rewards the book shows: not blocked, and not claimed automatically out of sight. */
+    private static Stream<QuestBook.Reward> shownRewards(QuestBook.Quest q) {
+        return q.rewards().stream().filter(r -> !r.blocked() && !r.invisible());
     }
 
     private static Details details(QuestBook.Quest q, Map<String, Placed> shown, Map<String, Placed> byId) {
@@ -119,7 +150,7 @@ public final class QuestRules {
                     t.completed(), t.item()));
             if (q.sequentialTasks() && !t.completed()) break;
         }
-        List<RewardView> rewards = q.rewards().stream().filter(r -> !r.blocked() && !r.invisible())
+        List<RewardView> rewards = shownRewards(q)
                 .map(r -> new RewardView(r.type(), r.title(), r.teamReward(), r.claimed(), r.tableEntries())).toList();
         // A dependency is named only if the book shows it, and its own chapter is not one that never shows.
         List<Ref> deps = q.dependencies().stream().filter(shown::containsKey)

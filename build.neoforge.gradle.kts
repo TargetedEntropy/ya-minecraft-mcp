@@ -54,11 +54,12 @@ if (ftbQuests != null) {
         maven("https://maven.architectury.dev") { content { includeGroup("dev.architectury") } }
     }
     sourceSets.main { java.srcDir(rootProject.file("src/ftbquests/java")) }
-    val ftb = listOf(
+    val architectury = runCatching { sc.properties["deps.architectury"] }.getOrNull()  // not needed from 26.1
+    val ftb = listOfNotNull(
         "dev.ftb.mods:ftb-quests-neoforge:$ftbQuests",
         "dev.ftb.mods:ftb-library-neoforge:${sc.properties["deps.ftb_library"]}",
         "dev.ftb.mods:ftb-teams-neoforge:${sc.properties["deps.ftb_teams"]}",
-        "dev.architectury:architectury-neoforge:${sc.properties["deps.architectury"]}",
+        architectury?.let { "dev.architectury:architectury-neoforge:$it" },
     )
     dependencies {
         val configs = listOfNotNull("compileOnly", "runtimeOnly".takeIf { providers.gradleProperty("withFtbQuests").isPresent })

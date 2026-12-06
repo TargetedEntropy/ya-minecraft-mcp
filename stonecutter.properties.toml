@@ -13,6 +13,15 @@ mod.modrinth_project = "yamc-mcp"
 deps.fabric_loader = "0.20.1"
 loomx.loom_version = "1.19-SNAPSHOT"
 
+["1.21.1"]
+# FTB Quests and what it needs to compile (compile only; never bundled). Only the versions FTB Quests is released for.
+deps.ftb_quests = "2101.1.39"
+# Only for test runs on Fabric (-PwithFtbQuests): FTB Quests needs Team Reborn Energy to start.
+deps.tr_energy = "4.1.0"
+deps.ftb_library = "2101.1.40"
+deps.ftb_teams = "2101.1.9"
+deps.architectury = "13.0.11"
+
 [fabric."1.21.1"]
 mod.mc_releases = ["1.21", "1.21.1"]
 mod.mc_compat = ">=1.21 <=1.21.1"
@@ -22,11 +31,6 @@ deps.fabric_api = "0.116.18+1.21.1"
 mod.mc_compat = "[1.21.1]"
 deps.neo_loader = "21.1.267"
 deps.neo_compat = "[21.1.200,)"
-# FTB Quests and what it needs to compile (compile only; never bundled). See quest_plan.md.
-deps.ftb_quests = "2101.1.39"
-deps.ftb_library = "2101.1.40"
-deps.ftb_teams = "2101.1.9"
-deps.architectury = "13.0.11"
 
 [fabric."1.21.4"]
 mod.mc_compat = "1.21.4"
@@ -66,6 +70,15 @@ mod.mc_compat = "[1.21.10]"
 deps.neo_loader = "21.10.64"
 deps.neo_compat = "[21.10.63,)"
 
+["1.21.11"]
+# FTB Quests and what it needs to compile (compile only; never bundled). Only the versions FTB Quests is released for.
+deps.ftb_quests = "2111.1.5"
+# Only for test runs on Fabric (-PwithFtbQuests): FTB Quests needs Team Reborn Energy to start.
+deps.tr_energy = "4.1.0"
+deps.ftb_library = "2111.1.1"
+deps.ftb_teams = "2111.1.1"
+deps.architectury = "19.0.1"
+
 [fabric."1.21.11"]
 mod.mc_compat = "1.21.11"
 deps.fabric_api = "0.141.6+1.21.11"
@@ -74,6 +87,14 @@ deps.fabric_api = "0.141.6+1.21.11"
 mod.mc_compat = "[1.21.11]"
 deps.neo_loader = "21.11.48"
 deps.neo_compat = "[21.11.42,)"
+
+["26.1.2"]
+# FTB Quests and what it needs to compile (compile only; never bundled). Only the versions FTB Quests is released for.
+deps.ftb_quests = "26.1.2.10"
+# Only for test runs on Fabric (-PwithFtbQuests): FTB Quests needs Team Reborn Energy to start.
+deps.tr_energy = "5.0.0"
+deps.ftb_library = "26.1.2.12"
+deps.ftb_teams = "26.1.2.5"
 
 [fabric."26.1.2"]
 mod.mc_compat = "26.1.2"

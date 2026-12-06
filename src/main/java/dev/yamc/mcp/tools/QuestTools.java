@@ -2,6 +2,7 @@ package dev.yamc.mcp.tools;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.Schema;
 import dev.yamc.mcp.mcp.Tool;
 import dev.yamc.mcp.mcp.ToolException;
@@ -9,12 +10,12 @@ import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.quests.QuestRules;
 import dev.yamc.mcp.quests.Quests;
+import dev.yamc.mcp.util.Paging;
 
 import java.util.Locale;
 
 /**
  * Quests from FTB Quests, as the player's quest book shows them: only {@link QuestRules.Book}, never the quest mod's data.
- * PROTOTYPE: no filters or paging yet.
  */
 final class QuestTools {
     private QuestTools() {}
@@ -23,12 +24,19 @@ final class QuestTools {
 
     static void register(ToolRegistry r) {
         r.add(Tool.reading("quests").title("Quests")
-                .desc("PROTOTYPE. The FTB Quests quests the player's quest book shows, with status and progress." + UNTRUSTED)
-                .schema(Schema.of())
+                .desc("Lists or searches the FTB Quests quests the player's quest book shows, in book order, with status, progress and "
+                        + "whether rewards wait to be claimed; also the chapters. Quests the book hides are never included." + UNTRUSTED)
+                .schema(Schema.of()
+                        .choice("status", "Only quests with this status. Available: can be started; locked: cannot yet (see locked_by).",
+                                QuestRules.Status.class)
+                        .str("chapter", "Only quests in this chapter (id or title).")
+                        .str("query", "Case-insensitive text in the title, subtitle or shown description.")
+                        .paging(100))
                 .gate(Gates.QUESTS)
-                .handler(a -> ToolResult.json(list())));
+                .handler(a -> ToolResult.json(list(a))));
         r.add(Tool.reading("quest_get").title("Quest")
-                .desc("PROTOTYPE. One quest the player's quest book shows, as opening it shows it: text, tasks, rewards and dependencies." + UNTRUSTED)
+                .desc("One quest the player's quest book shows, as opening it shows it: text, tasks (with the items they need and "
+                        + "whether they use them up), rewards and dependencies." + UNTRUSTED)
                 .schema(Schema.of().reqStr("id", "Quest id, from quests."))
                 .gate(Gates.QUESTS)
                 .handler(a -> ToolResult.json(get(a.str("id", "")))));
@@ -40,11 +48,19 @@ final class QuestTools {
         return b;
     }
 
-    private static JsonObject list() throws ToolException {
-        JsonArray items = new JsonArray();
-        for (QuestRules.QuestView q : book().quests()) items.add(summary(q));
-        JsonObject o = new JsonObject();
-        o.add("quests", items);
+    private static JsonObject list(Args a) throws ToolException {
+        QuestRules.Book b = book();
+        QuestRules.Status status = a.has("status") ? a.choice("status", QuestRules.Status.AVAILABLE) : null;
+        JsonObject o = Paging.page(b.find(status, a.str("chapter", ""), a.str("query", "")), a, QuestTools::summary, 100);
+        JsonArray chapters = new JsonArray();
+        for (QuestRules.ChapterView c : b.chapters()) {
+            JsonObject j = new JsonObject();
+            j.addProperty("id", c.id());
+            j.addProperty("title", c.title());
+            j.addProperty("quests", c.quests());
+            chapters.add(j);
+        }
+        o.add("chapters", chapters);
         return o;
     }
 
@@ -112,6 +128,7 @@ final class QuestTools {
         j.addProperty("status", q.status().name().toLowerCase(Locale.ROOT));
         if (q.locked() != null) j.addProperty("locked_by", q.locked().name().toLowerCase(Locale.ROOT));
         j.addProperty("progress", q.progress());
+        if (q.rewardsToClaim()) j.addProperty("rewards_to_claim", true);
         if (q.optional()) j.addProperty("optional", true);
         if (q.repeatable()) {
             j.addProperty("repeatable", true);

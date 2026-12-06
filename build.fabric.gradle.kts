@@ -30,6 +30,37 @@ dependencies {
     testImplementation("com.google.code.gson:gson:2.10.1")
 }
 
+// FTB Quests, on the versions that have it: compiled against (remapped by Loom), never bundled (its code is All Rights
+// Reserved). The test client only loads it with -PwithFtbQuests, so the usual runs stay without it.
+val ftbQuests = runCatching { sc.properties["deps.ftb_quests"] }.getOrNull()
+if (ftbQuests != null) {
+    repositories {
+        maven("https://maven.ftb.dev/releases") { content { includeGroup("dev.ftb.mods") } }
+        maven("https://maven.architectury.dev") { content { includeGroup("dev.architectury") } }
+    }
+    sourceSets.main { java.srcDir(rootProject.file("src/ftbquests/java")) }
+    val architectury = runCatching { sc.properties["deps.architectury"] }.getOrNull()  // not needed from 26.1
+    val ftb = listOfNotNull(
+        "dev.ftb.mods:ftb-quests-fabric:$ftbQuests",
+        "dev.ftb.mods:ftb-library-fabric:${sc.properties["deps.ftb_library"]}",
+        "dev.ftb.mods:ftb-teams-fabric:${sc.properties["deps.ftb_teams"]}",
+        architectury?.let { "dev.architectury:architectury-fabric:$it" },
+    )
+    val run = providers.gradleProperty("withFtbQuests").isPresent
+    dependencies {
+        for (c in listOfNotNull("modCompileOnly", "modRuntimeOnly".takeIf { run }))
+            for (it in ftb) add(c, it) { (this as ExternalModuleDependency).isTransitive = false }
+        // Loom remaps these jars once for both uses: Architectury's reload listeners only remap right with this module.
+        modCompileOnly(fabricApi.module("fabric-resource-loader-v0", sc.properties["deps.fabric_api"]))
+        // To run, FTB's mods need the whole Fabric API and Team Reborn Energy.
+        if (run) {
+            modRuntimeOnly("net.fabricmc.fabric-api:fabric-api:${sc.properties["deps.fabric_api"]}")
+            modRuntimeOnly("teamreborn:energy:${sc.properties["deps.tr_energy"]}") { isTransitive = false }
+            runtimeOnly("de.marhali:json5-java:3.0.0")  // FTB Library from 1.21.11; NeoForge's jar bundles it
+        }
+    }
+}
+
 loom {
     fabricModJsonPath = rootProject.file("src/main/resources/fabric.mod.json")
     accessWidenerPath = sc.process(rootProject.file("src/main/resources/yamcmcp.ct"), "build/processed.ct")

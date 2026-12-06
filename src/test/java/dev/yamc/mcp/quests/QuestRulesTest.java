@@ -216,4 +216,31 @@ class QuestRulesTest {
         assertTrue(b.quest("n1").isPresent());  // the link shows it
         assertTrue(b.quest("a").orElseThrow().details().dependencies().isEmpty());  // as the book's dependency list (isSearchable)
     }
+
+    @Test
+    void searchMatchesOnlyWhatTheBookShowsAndHiddenQuestsDoNotChangeResults() {
+        Q hiddenText = q("t").title("Plain").text("", "", "SECRET dirt").hideText();
+        Q hiddenDetails = q("d").title("Locked").text("", "", "SECRET dirt").hideDetails().locked(Lock.DEPENDENCIES);
+        Chapter c = chapter("c1", "Start", q("a").title("Get dirt"), q("b").title("Other").text("", "", "needs dirt"), hiddenText,
+                hiddenDetails, q("s").title("SECRET dirt").hidden());
+        Book b = apply(c, chapter("c2", "Later", q("e").title("Dirt again").done()));
+        assertEquals(List.of("a", "b", "e"), b.find(null, "", "DIRT").stream().map(QuestRules.QuestView::id).toList());
+        assertEquals(List.of("a", "b"), b.find(null, "start", "dirt").stream().map(QuestRules.QuestView::id).toList());
+        assertEquals(List.of("e"), b.find(Status.COMPLETED, "c2", "").stream().map(QuestRules.QuestView::id).toList());
+        assertEquals(List.of("d"), b.find(Status.LOCKED, "", "").stream().map(QuestRules.QuestView::id).toList());
+        assertEquals(5, b.find(null, "", "").size());
+        assertTrue(b.find(null, "no such chapter", "").isEmpty());
+        assertTrue(b.find(null, "", "secret").isEmpty());
+    }
+
+    @Test
+    void rewardsToClaimCountsOnlyRewardsTheBookShows() {
+        Reward open = reward("Bread");
+        Reward claimed = new Reward("ftbquests:item", "Done", false, true, false, false, null);
+        Reward invisible = new Reward("ftbquests:command", "SECRET", false, false, false, true, null);
+        Book b = apply(chapter("c", "C", q("a").done().rewards(open), q("b").done().rewards(claimed, invisible), q("c").rewards(open)));
+        assertTrue(b.quest("a").orElseThrow().rewardsToClaim());
+        assertFalse(b.quest("b").orElseThrow().rewardsToClaim());
+        assertFalse(b.quest("c").orElseThrow().rewardsToClaim());  // not completed yet
+    }
 }

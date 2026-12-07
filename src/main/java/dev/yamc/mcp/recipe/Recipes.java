@@ -98,33 +98,19 @@ public final class Recipes {
         return new RecipeView(id, type, Optional.of(serializer), group, c, layout, r.isSpecial(), cooking, registries -> Json.encode(codec(), r, registries));
     }
 
-    static final String NO_MATCH = "an ingredient that no item matches, so it cannot be used";
-
     /** Serializers whose recipes take exactly their ingredients and make exactly their result. */
     private static final Set<String> FULLY_SHOWN = Set.of("minecraft:crafting_shaped", "minecraft:crafting_shapeless",
             "minecraft:smelting", "minecraft:blasting", "minecraft:smoking", "minecraft:campfire_cooking", "minecraft:stonecutting");
 
     /** What Minecraft's recipe API shows, for recipes without a reader. */
     private static RecipeContents fromApi(String serializer, boolean special, List<Ing> ingredients, ItemStack result) {
-        List<RecipeView.Input> inputs = new ArrayList<>();
-        for (Ing i : ingredients) inputs.add(new RecipeView.ItemInput(i, 1, 1));
-        List<RecipeView.Output> outputs = result.isEmpty() ? List.of() : List.of(new RecipeView.ItemOutput(result.copyWithCount(1), result.getCount(), 1));
-        // These always have ingredients. Since 1.21.2 the game shows none of them if one matches nothing.
-        boolean hidden = ingredients.isEmpty() && !special && FULLY_SHOWN.contains(serializer);
-        boolean matchesNothing = hidden || ingredients.stream().anyMatch(Ing::matchesNothing);
-        return new RecipeContents(List.copyOf(inputs), outputs, new JsonObject(), Traits.NONE,
-                apiDoubts(serializer, special, matchesNothing, !inputs.isEmpty(), !outputs.isEmpty()));
-    }
-
-    /** Why what Minecraft's recipe API shows may not be the whole recipe. */
-    static Doubts apiDoubts(String serializer, boolean special, boolean matchesNothing, boolean hasInputs, boolean hasResult) {
         List<String> missing = new ArrayList<>(), unchecked = new ArrayList<>();
         if (special) missing.add("a special recipe, whose result may depend on the items used");
-        if (matchesNothing) missing.add(NO_MATCH);
+        // These always have ingredients. Since 1.21.2 the game shows none of them if one matches nothing.
+        if (ingredients.isEmpty() && !special && FULLY_SHOWN.contains(serializer)) missing.add(RecipeContents.NO_MATCH);
+        if (result.isEmpty()) missing.add("no result could be read");
         if (!FULLY_SHOWN.contains(serializer)) unchecked.add("only what Minecraft's recipe API shows for " + serializer);
-        if (!hasInputs) unchecked.add("no inputs could be read");
-        if (!hasResult) unchecked.add("no result could be read");
-        return new Doubts(missing, unchecked, List.of());
+        return RecipeContents.ofItems(ingredients, result.isEmpty() ? Optional.empty() : Optional.of(result), new JsonObject(), missing, unchecked);
     }
 
     /** The result stack, or EMPTY when the recipe has none or computing it throws (some modded recipes do). */

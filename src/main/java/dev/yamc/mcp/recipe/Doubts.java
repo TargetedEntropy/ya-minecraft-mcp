@@ -18,11 +18,6 @@ public record Doubts(List<String> missing, List<String> unchecked, List<String> 
         rules = rules.stream().distinct().toList();
     }
 
-    /** Of something that reports everything it leaves out. */
-    static Doubts ofMissing(List<String> missing) {
-        return new Doubts(missing, List.of(), List.of());
-    }
-
     public boolean canBePlannedWith() {
         return missing.isEmpty();
     }

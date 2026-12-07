@@ -66,6 +66,12 @@ record RecipeSource(List<RecipeView> recipes, HolderLookup.Provider regs, Origin
         return new ToolException(origin.hasEveryRecipe() ? message : message + " " + String.join(" ", origin.limits()));
     }
 
+    /** Refuses a tool that has to see every recipe, when only some are here. */
+    void needsEveryRecipe() {
+        if (!origin.hasEveryRecipe()) throw new ToolException("This needs every recipe, so it only works in singleplayer or a LAN world "
+                + "you host: the recipe book only has recipes the player has unlocked.");
+    }
+
     /** Refuses arguments about recipe ids if these are not the real ones: they would match nothing, or be ignored. */
     void needsIdsFor(Args a, String... arguments) {
         if (origin.hasRealIds()) return;

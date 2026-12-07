@@ -9,6 +9,7 @@ import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.util.ClientThread;
+import dev.yamc.mcp.util.CropTally;
 import dev.yamc.mcp.util.IntegratedServer;
 import dev.yamc.mcp.util.Json;
 import dev.yamc.mcp.util.Mc;
@@ -36,14 +37,11 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 
 /** Finding your way and checking on things around the player: portal links and crops. Client thread. */
 final class ExploreTools {
@@ -181,18 +179,13 @@ final class ExploreTools {
     /** How far a crop has grown. {@code ready}: worth harvesting now (sweet berries before they are fully grown). */
     private record Growth(int stage, int max, boolean ready) {}
 
-    private record Found(BlockPos pos, double distance) {}
-
     private static JsonObject cropCheck(Args a) {
         LocalPlayer p = Ctx.player();
         ClientLevel level = Ctx.level();
         int radius = a.integer("radius", 16, 1, 48), up = Math.min(radius, 10), limit = a.integer("limit", 50, 1, 500);
         String only = a.has("crop") ? cropFilter(a.str("crop", "")) : null;
         BlockPos c = p.blockPosition();
-        Map<String, int[]> stagesById = new TreeMap<>();  // per crop: [ready, stage 0, stage 1, ...]
-        Map<String, Integer> maxById = new TreeMap<>();
-        List<Found> ready = new ArrayList<>();
-        Map<String, List<Found>> readyById = new TreeMap<>();
+        CropTally<BlockPos> tally = new CropTally<>();
         boolean unloaded = false;
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int x = c.getX() - radius; x <= c.getX() + radius; x++)
@@ -207,43 +200,30 @@ final class ExploreTools {
                     if (g == null) continue;
                     String id = BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString();
                     if (only != null && !only.equals(id)) continue;
-                    int[] counts = stagesById.computeIfAbsent(id, k -> new int[g.max() + 2]);
-                    maxById.put(id, g.max());
-                    if (g.stage() + 1 < counts.length) counts[g.stage() + 1]++;
-                    if (g.ready()) {
-                        counts[0]++;
-                        Found f = new Found(pos.immutable(), Math.sqrt(pos.distToCenterSqr(p.position())));
-                        ready.add(f);
-                        readyById.computeIfAbsent(id, k -> new ArrayList<>()).add(f);
-                    }
+                    tally.add(id, g.stage(), g.max(), g.ready(), pos.immutable(), Math.sqrt(pos.distToCenterSqr(p.position())));
                 }
             }
         JsonObject o = new JsonObject();
         o.addProperty("radius", radius);
         JsonArray crops = new JsonArray();
-        stagesById.forEach((id, counts) -> {
+        tally.crops().forEach((id, crop) -> {
             JsonObject j = new JsonObject();
             j.addProperty("crop", id);
-            int total = 0;
+            j.addProperty("total", crop.total());
+            j.addProperty("ready", crop.ready());
+            j.addProperty("max_stage", crop.max());
             JsonObject stages = new JsonObject();
-            for (int s = 1; s < counts.length; s++) {
-                total += counts[s];
-                if (counts[s] > 0) stages.addProperty(String.valueOf(s - 1), counts[s]);
-            }
-            j.addProperty("total", total);
-            j.addProperty("ready", counts[0]);
-            j.addProperty("max_stage", maxById.get(id));
+            crop.byStage().forEach((stage, n) -> stages.addProperty(String.valueOf(stage), n));
             j.add("by_stage", stages);
-            readyById.getOrDefault(id, List.of()).stream().min(Comparator.comparingDouble(Found::distance))
-                    .ifPresent(f -> j.add("nearest_ready", Json.pos(f.pos())));
+            if (crop.nearestReady() != null) j.add("nearest_ready", Json.pos(crop.nearestReady().pos()));
             crops.add(j);
         });
         o.add("crops", crops);
-        ready.sort(Comparator.comparingDouble(Found::distance));
+        List<CropTally.Spot<BlockPos>> ready = tally.readyNearestFirst();
         JsonArray list = new JsonArray();
-        for (Found f : ready.subList(0, Math.min(limit, ready.size()))) {
+        for (CropTally.Spot<BlockPos> f : ready.subList(0, Math.min(limit, ready.size()))) {
             JsonObject j = Json.pos(f.pos());
-            j.addProperty("crop", BuiltInRegistries.BLOCK.getKey(level.getBlockState(f.pos()).getBlock()).toString());
+            j.addProperty("crop", f.crop());
             j.addProperty("distance", Json.round(f.distance()));
             list.add(j);
         }

@@ -129,13 +129,8 @@ public final class RecipeBook {
 
         // Call this last: it includes the gaps that were found.
         private RecipeContents contents(List<Optional<Ing>> slots, Optional<ItemStack> result, JsonObject requirements) {
-            List<RecipeView.Input> inputs = new ArrayList<>();
-            for (Optional<Ing> slot : slots) slot.ifPresent(i -> inputs.add(new RecipeView.ItemInput(i, 1, 1)));
-            if (inputs.isEmpty()) gaps.add("no inputs could be read");
-            List<RecipeView.Output> outputs = new ArrayList<>();
-            result.ifPresentOrElse(s -> outputs.add(new RecipeView.ItemOutput(s.copyWithCount(1), s.getCount(), 1)),
-                    () -> gaps.add("the result depends on the items used, or could not be read"));
-            return new RecipeContents(List.copyOf(inputs), List.copyOf(outputs), requirements, Traits.NONE, Doubts.ofMissing(List.copyOf(gaps)));
+            if (result.isEmpty()) gaps.add("the result depends on the items used, or could not be read");
+            return RecipeContents.ofItems(slots.stream().flatMap(Optional::stream).toList(), result, requirements, List.copyOf(gaps), List.of());
         }
 
         private static ResourceLocation key(Item item) {
@@ -147,9 +142,7 @@ public final class RecipeBook {
             Set<Item> items = new LinkedHashSet<>();
             List<String> tags = new ArrayList<>();
             collect(slot, items, tags);
-            Ing ing = new Ing(List.copyOf(items), null, new Listed(Set.copyOf(items), List.copyOf(tags)));
-            if (ing.matchesNothing()) gaps.add(Recipes.NO_MATCH);
-            return Optional.of(ing);
+            return Optional.of(new Ing(List.copyOf(items), null, new Listed(Set.copyOf(items), List.copyOf(tags))));
         }
 
         private void collect(SlotDisplay slot, Set<Item> items, List<String> tags) {

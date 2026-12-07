@@ -5,8 +5,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RegionTest {
     private static final String LOG = "minecraft:oak_log[axis=y]", SIDEWAYS = "minecraft:oak_log[axis=x]", AIR = "minecraft:air";
@@ -58,5 +60,21 @@ class RegionTest {
         assertEquals(1, Region.itemsFor("minecraft:oak_stairs[half=top]")); // not a second half
         assertEquals(2, Region.itemsFor("minecraft:oak_slab[type=double,waterlogged=false]"));
         assertEquals(3, Region.itemsFor("minecraft:candle[candles=3,lit=false]"));
+    }
+
+    @Test
+    void aComparisonCountsEachKindAndUnloadedBlocks() {
+        Comparison c = new Comparison(false);
+        assertNull(c.add("minecraft:stone", "minecraft:stone"));
+        assertEquals(Region.Difference.WRONG, c.add("minecraft:oak_log[axis=y]", "minecraft:oak_log[axis=x]"));
+        assertEquals(Region.Difference.MISSING, c.add("minecraft:stone", "minecraft:cave_air"));
+        assertNull(c.add("minecraft:stone", null));
+        assertEquals(1, c.count(Region.Difference.WRONG));
+        assertEquals(0, c.count(Region.Difference.EXTRA));
+        assertEquals(1, c.unloaded());
+        assertFalse(c.same());
+        Comparison ids = new Comparison(true);
+        assertNull(ids.add("minecraft:oak_log[axis=y]", "minecraft:oak_log[axis=x]"));
+        assertTrue(ids.same());
     }
 }

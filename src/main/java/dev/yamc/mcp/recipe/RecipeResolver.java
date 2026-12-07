@@ -39,7 +39,7 @@ final class RecipeResolver {
                 case RawRecipe.FluidInput f -> inputs.add(new RecipeView.FluidInput(f.ingredient(), f.amount(), f.chance()));
                 case RawRecipe.ItemInput i -> parse(Ingredient.CODEC, i.ingredient()).map(x -> Recipes.ing(x, regs)).ifPresentOrElse(ing -> {
                     inputs.add(new RecipeView.ItemInput(ing, i.amount(), i.chance()));
-                    if (ing.matchesNothing()) raw.gap(Recipes.NO_MATCH);
+                    if (ing.matchesNothing()) raw.gap(RecipeContents.NO_MATCH);
                 }, () -> raw.gap("an ingredient that could not be read"));
             }
         }

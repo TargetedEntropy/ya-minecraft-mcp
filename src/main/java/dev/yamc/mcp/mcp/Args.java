@@ -63,7 +63,12 @@ public final class Args {
 
     /** An enum's constants as argument values: their names in lower case. */
     public static List<String> choices(Class<? extends Enum<?>> type) {
-        return Arrays.stream(type.getEnumConstants()).map(e -> e.name().toLowerCase(Locale.ROOT)).toList();
+        return Arrays.stream(type.getEnumConstants()).map(Args::name).toList();
+    }
+
+    /** An enum constant as an argument value, and as tools report it: its name in lower case. */
+    public static String name(Enum<?> e) {
+        return e.name().toLowerCase(Locale.ROOT);
     }
 
     public String reqStr(String key) {

@@ -3,6 +3,7 @@ package dev.yamc.mcp.tools;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.YamcMcp;
+import dev.yamc.mcp.building.Comparison;
 import dev.yamc.mcp.building.Region;
 import dev.yamc.mcp.building.RegionStore;
 import dev.yamc.mcp.mcp.Args;
@@ -134,40 +135,32 @@ final class RegionTools {
         Region.Difference only = a.optChoice("only", Region.Difference.class);
         record Found(BlockPos pos, Region.Difference kind, String saved, String now) {}
         List<Found> found = new ArrayList<>();
-        int[] counts = new int[Region.Difference.values().length];
-        int[] unloaded = {0};
+        Comparison comparison = new Comparison(idsOnly);
         visit(a, r, (pos, saved, now) -> {
-            if (now == null) {
-                unloaded[0]++;
-                return;
-            }
-            Region.Difference d = Region.difference(saved, now, idsOnly);
-            if (d == null) return;
-            counts[d.ordinal()]++;
-            if (only == null || only == d) found.add(new Found(pos.immutable(), d, saved, now));
+            Region.Difference d = comparison.add(saved, now);
+            if (d != null && (only == null || only == d)) found.add(new Found(pos.immutable(), d, saved, now));
         });
         JsonObject o = Paging.page(found, a, f -> {
             JsonObject j = Json.pos(f.pos);
-            j.addProperty("difference", Args.choices(Region.Difference.class).get(f.kind.ordinal()));
+            j.addProperty("difference", Args.name(f.kind));
             j.addProperty("saved", f.saved);
             j.addProperty("now", f.now);
             return j;
         });
-        for (Region.Difference d : Region.Difference.values()) o.addProperty(Args.choices(Region.Difference.class).get(d.ordinal()), counts[d.ordinal()]);
-        o.addProperty("unloaded", unloaded[0]);
-        o.addProperty("compared", r.blocks().length - unloaded[0]);
-        o.addProperty("same", unloaded[0] == 0 && counts[0] + counts[1] + counts[2] == 0);
+        for (Region.Difference d : Region.Difference.values()) o.addProperty(Args.name(d), comparison.count(d));
+        o.addProperty("unloaded", comparison.unloaded());
+        o.addProperty("compared", r.blocks().length - comparison.unloaded());
+        o.addProperty("same", comparison.same());
         return ToolResult.json(o);
     }
 
     private static ToolResult materials(Args a) throws Exception {
         Region r = store().load(a.reqStr("name"));
         Map<String, Integer> states = new TreeMap<>();
-        int[] unloaded = {0};
+        Comparison remaining = new Comparison(true);
         if (a.bool("only_remaining", false)) {
             visit(a, r, (pos, saved, now) -> {
-                if (now == null) unloaded[0]++;
-                if (now == null || Region.difference(saved, now, true) != null) states.merge(saved, 1, Integer::sum);
+                if (remaining.add(saved, now) != null || now == null) states.merge(saved, 1, Integer::sum);
             });
         } else {
             for (int i = 0; i < r.blocks().length; i++) states.merge(r.state(i), 1, Integer::sum);
@@ -203,7 +196,7 @@ final class RegionTools {
             noItem.forEach(n::addProperty);
             o.add("no_item", n);
         }
-        if (unloaded[0] > 0) o.addProperty("note", unloaded[0] + " blocks are not loaded and were counted as not placed.");
+        if (remaining.unloaded() > 0) o.addProperty("note", remaining.unloaded() + " blocks are not loaded and were counted as not placed.");
         return ToolResult.json(o);
     }
 }

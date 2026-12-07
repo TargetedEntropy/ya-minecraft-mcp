@@ -598,4 +598,12 @@ public final class Mc {
     private static boolean hasSprite(net.minecraft.client.renderer.texture.TextureAtlas atlas, ResourceLocation texture) {
         return !atlas.getSprite(texture).contents().name().equals(net.minecraft.client.renderer.texture.MissingTextureAtlasSprite.getLocation());
     }
+
+    /** A team's color, as /team takes it (e.g. "red"), or "reset" for none. */
+    public static String teamColor(net.minecraft.world.scores.PlayerTeam t) {
+        //? if >=26.2 {
+        /*return t.getColor().map(net.minecraft.world.scores.TeamColor::getSerializedName).orElse("reset");
+        *///?} else
+        return t.getColor().getName();
+    }
 }

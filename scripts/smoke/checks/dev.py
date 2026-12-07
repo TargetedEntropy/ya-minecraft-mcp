@@ -6,6 +6,8 @@ def run(h):
     h.works("logs", "YAMC MCP server listening", logger="yamcmcp", limit=20)
     h.works("exceptions", "distinct")
     h.works("asset_audit", "entries_with_problems", namespace="minecraft", limit=5)
+    h.works("lang_audit", "reference_keys", namespace="minecraft")
+    h.refuses("lang_audit", "No lang files", namespace="no_such_mod")
     h.works("thread_dump", "Render thread")
     h.works("profile", "busy_in", seconds=2)
     h.works("sound_log", "sounds")

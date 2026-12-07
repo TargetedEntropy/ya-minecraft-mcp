@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.debug.AssetAudit;
+import dev.yamc.mcp.debug.LangAudit;
 import dev.yamc.mcp.debug.LogBuffer;
 import dev.yamc.mcp.debug.LogCapture;
 import dev.yamc.mcp.mcp.Args;
@@ -87,6 +88,21 @@ final class DevTools {
                 .schema(Schema.of().reqStr("namespace", "Mod id to check, e.g. mymod.")
                         .integer("limit", "Most entries with problems to list (default 100, max 1000)."))
                 .handler(a -> ToolResult.json(AssetAudit.run(a.reqStr("namespace").trim(), a.integer("limit", 100, 1, 1000)))));
+
+        r.add(Tool.reading("lang_audit").title("Translation audit")
+                .desc("Compares a namespace's translations in every language with a reference language (default en_us), from the "
+                        + "lang files of the loaded resource packs: keys missing (the game falls back to the reference, or shows "
+                        + "the key), extra keys (often renamed or removed ones), empty texts, texts using other %s arguments than "
+                        + "the reference, and formats the game cannot show (anything but %s, %1$s and %%; it turns %d and %f into %s "
+                        + "itself). Without language: counts per language; with it: the full lists. asset_audit checks that "
+                        + "every block and item has a reference translation.")
+                .schema(Schema.of().reqStr("namespace", "Mod id to check, e.g. mymod.")
+                        .str("reference", "The language the others are compared with (default en_us).")
+                        .str("language", "Only this language, with full lists, e.g. de_de.")
+                        .integer("limit", "Most keys per list (default 200, max 2000)."))
+                .anyThread()
+                .handler(a -> ToolResult.json(LangAudit.run(a.reqStr("namespace").trim(), a.str("reference", "en_us").trim(),
+                        a.str("language", "").trim(), a.integer("limit", 200, 1, 2000)))));
     }
 
     // ------------------------------------------------------------------ logs

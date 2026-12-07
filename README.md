@@ -73,9 +73,9 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
-## Tools (109)
+## Tools (115)
 
-**Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`, `enchant_plan`, `brew_plan`, `map_read`
+**Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`, `enchant_plan`, `brew_plan`, `map_read`, `portal_link`, `crop_check`, `book_read`, `scoreboard`, `commands`
 - `death_info`: where the player last died (kept by the server, also between sessions), the distance and way there, and, if
   that place is loaded, the items and experience still lying near it.
 - `gear_check`: durability of carried tools, weapons and armor (with warnings when low), attack damage and speed, armor
@@ -86,6 +86,15 @@ Every response reports a `source` (`static`, `synced`, `integrated_server`, `cli
   ingredient you carry. On 26.3, brewing recipes are server data, so it needs singleplayer or a LAN world you host.
 - `map_read`: the held map's area in blocks, how much is explored, its markers at world coordinates, and the map as a
   picture if wanted.
+- `portal_link`: where a Nether portal leads (Overworld x and z divided by 8, and back) and how far the game looks there
+  for a portal. In singleplayer or a LAN world you host, also which portal it would use and whether that one leads back.
+- `crop_check`: crops near the player by how grown they are, and where the ready ones are, nearest first (wheat-like crops,
+  also modded ones built the same way, nether wart, cocoa, sweet berries, pitcher plants and glow berries).
+- `book_read`: the pages, title and author of a written book or book and quill the player carries.
+- `scoreboard`: objectives (and where each is shown), teams, the player's scores, and an objective's scores. On other
+  servers the client only gets the objectives shown somewhere; in singleplayer it reads the server's whole scoreboard.
+- `commands`: the commands the player may run here (the server leaves out the others) with their usage, and every way to
+  complete one, to check syntax before `run_command`.
 
 **Quests (FTB Quests):** `quests`, `quest_get`
 - Only when FTB Quests is installed, on 1.21.1, 1.21.11 and 26.1.2 (the versions FTB Quests is released for), both
@@ -128,6 +137,9 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
 - `reload`: reload resource packs (F3+T) and/or data packs (`/reload`), wait, and return what was logged as WARN/ERROR meanwhile.
 - `asset_audit`: a namespace's blocks, items and entities checked for missing translations, blockstates, item models, models,
   textures and (singleplayer) loot tables.
+- `lang_audit`: a namespace's translations in every language compared with en_us (or another): missing, extra and empty keys,
+  texts using other `%s` arguments, and formats the game can't show (it supports `%s`, `%1$s` and `%%`, and turns `%d`
+  and `%f` into `%s` itself).
 - `block_inspect`: a block on the client and on the integrated server side by side, with the block entity NBT keys that differ
   (data that is not synced), scheduled ticks and redstone power.
 - `entity_inspect`: the same for an entity, plus its AI on the server: goals, target, path, brain (activities, behaviors,

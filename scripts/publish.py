@@ -9,8 +9,9 @@ uploaded. Each jar is tagged with its Minecraft releases (mod.mc_releases in the
 it was built for), its loader, and (CurseForge) Client and its Java version.
 
 CurseForge: token from CURSEFORGE_TOKEN or a file containing TOKEN=... (CURSEFORGE_CRED_FILE, default
-  ~/.config/curseforge.cred); project id from CURSEFORGE_PROJECT_ID or mod.curseforge_project_id. Every run uploads new
-  files: CurseForge has no way to tell what is already there.
+  ~/.config/curseforge.cred); project id from CURSEFORGE_PROJECT_ID or mod.curseforge_project_id. CurseForge has no way
+  to tell what is already there, so each upload is recorded in build/curseforge-uploaded-<version>.txt and skipped on a
+  rerun (delete a line to upload that jar again).
 Modrinth: personal access token from MODRINTH_TOKEN or a file containing PAT=... (MODRINTH_CRED_FILE, default
   ~/.config/modrinth.creds); project slug from MODRINTH_PROJECT or mod.modrinth_project. Creates the project if it does
   not exist and submits it for review; skips versions already uploaded, so re-running is safe.
@@ -136,8 +137,15 @@ def curseforge(jars: list[Jar], mod: dict, args) -> bool:
         """The id of game version `name` whose type slug passes `kind`, or None."""
         return next((v["id"] for v in versions if v["name"] == name and kind(slugs.get(v["gameVersionTypeID"], ""))), None)
 
+    # CurseForge cannot list what is already there, so each upload is recorded next to the jars: a rerun after a
+    # failure part way uploads only the rest, instead of making duplicates of what went up.
+    ledger = ROOT / "build" / f"curseforge-uploaded-{mod['version']}.txt"
+    uploaded = set(ledger.read_text().split()) if ledger.is_file() else set()
     ok = True
     for jar in jars:
+        if jar.node in uploaded:
+            print(f"curseforge {jar.node}: already uploaded (listed in {ledger.relative_to(ROOT)}), skipping")
+            continue
         ids = [version_id(r, lambda t: t.startswith("minecraft-")) for r in jar.releases]
         ids += [version_id(LOADER_NAMES[jar.loader], lambda t: t == "modloader"), version_id("Client", lambda t: t == "environment")]
         if None in ids:
@@ -153,6 +161,10 @@ def curseforge(jars: list[Jar], mod: dict, args) -> bool:
         status, body = api.multipart(f"/projects/{project}/upload-file", {"metadata": json.dumps(meta)},
                                      {"file": (jar.path, "application/java-archive")})
         print(f"  HTTP {status}: {body}")
+        if status == 200:
+            ledger.parent.mkdir(exist_ok=True)
+            with ledger.open("a") as f:
+                f.write(jar.node + "\n")
         ok &= status == 200
     return ok
 

@@ -1,4 +1,5 @@
-"""Finding things. The Nether of a flat world is a normal one, with real terrain. Last, because the player goes there."""
+"""Finding things. The Nether of a flat world is a normal one, with real terrain. The player ends up back in the Overworld, and
+Harness.area() takes it back there if a check fails on the way."""
 
 
 def run(h):

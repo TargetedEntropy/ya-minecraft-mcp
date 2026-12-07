@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.datafixers.util.Pair;
+import dev.yamc.mcp.loot.LootContents;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.Schema;
 import dev.yamc.mcp.mcp.Tool;
@@ -36,8 +37,6 @@ import net.minecraft.world.level.storage.loot.LootTable;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.OptionalInt;
-import java.util.Set;
-import java.util.TreeSet;
 
 /** Tools that need the integrated (singleplayer / LAN host) server. */
 final class ServerTools {
@@ -82,37 +81,15 @@ final class ServerTools {
         LootTable t = Mc.lootTable(s, id);
         if (t == null) throw new ToolException("No loot table '" + id + "'. Use registry_entries registry=minecraft:loot_table query=...");
         JsonElement raw = Json.encode(LootTable.DIRECT_CODEC, t, access);
-        Set<String> items = new TreeSet<>(), tags = new TreeSet<>(), refs = new TreeSet<>();
-        walk(raw, items, tags, refs);
+        LootContents contents = LootContents.of(raw);
         JsonObject o = new JsonObject();
         o.addProperty("id", id.toString());
         if (raw.isJsonObject() && raw.getAsJsonObject().has("pools")) o.addProperty("pools", raw.getAsJsonObject().getAsJsonArray("pools").size());
-        o.add("possible_items", Json.strings(items));
-        if (!tags.isEmpty()) o.add("possible_tags", Json.strings(tags));
-        if (!refs.isEmpty()) o.add("nested_loot_tables", Json.strings(refs));
+        o.add("possible_items", Json.strings(contents.items()));
+        if (!contents.tags().isEmpty()) o.add("possible_tags", Json.strings(contents.tags()));
+        if (!contents.tables().isEmpty()) o.add("nested_loot_tables", Json.strings(contents.tables()));
         if (a.bool("include_raw", true)) o.add("table", raw);
         return o;
-    }
-
-    private static void walk(JsonElement e, Set<String> items, Set<String> tags, Set<String> refs) {
-        if (e == null) return;
-        if (e.isJsonArray()) {
-            for (JsonElement x : e.getAsJsonArray()) walk(x, items, tags, refs);
-        } else if (e.isJsonObject()) {
-            JsonObject o = e.getAsJsonObject();
-            if (o.has("type") && o.get("type").isJsonPrimitive() && o.has("name") && o.get("name").isJsonPrimitive()) {
-                String type = o.get("type").getAsString(), name = o.get("name").getAsString();
-                switch (type) {
-                    case "minecraft:item" -> items.add(name);
-                    case "minecraft:tag" -> tags.add("#" + name);
-                    case "minecraft:loot_table" -> refs.add(name);
-                    default -> {}
-                }
-            }
-            if (o.has("type") && "minecraft:loot_table".equals(o.get("type").getAsString()) && o.has("value") && o.get("value").isJsonPrimitive())
-                refs.add(o.get("value").getAsString());
-            for (var en : o.entrySet()) walk(en.getValue(), items, tags, refs);
-        }
     }
 
     static JsonObject structureInfo(Args a) {

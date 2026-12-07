@@ -34,8 +34,9 @@ public final class McpProtocol {
         JsonElement id = msg.get("id");
         boolean isRequest = msg.has("method") && id != null && !id.isJsonNull();
         if (!msg.has("method")) return null; // a response from the client; we never send requests, ignore
-        String method = msg.get("method").getAsString();
-        JsonObject params = msg.has("params") && msg.get("params").isJsonObject() ? msg.getAsJsonObject("params") : new JsonObject();
+        String method = str(msg, "method");
+        if (method == null) return isRequest ? error(id, -32600, "Invalid request: method must be a string") : null;
+        JsonObject params = object(msg, "params");
         if (!isRequest) {
             if (method.equals("notifications/cancelled")) calls.cancel(session, params.get("requestId"));
             return null;
@@ -63,9 +64,21 @@ public final class McpProtocol {
         }
     }
 
+    /** The member as a string, or null when it is absent or not a string. Client messages are not trusted to be well formed. */
+    public static @Nullable String str(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isString() ? e.getAsString() : null;
+    }
+
+    /** The member as an object, or an empty one when it is absent or not an object. */
+    public static JsonObject object(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        return e != null && e.isJsonObject() ? e.getAsJsonObject() : new JsonObject();
+    }
+
     private JsonObject initialize(JsonObject params) {
-        String requested = params.has("protocolVersion") ? params.get("protocolVersion").getAsString() : SUPPORTED_VERSIONS.get(0);
-        String version = SUPPORTED_VERSIONS.contains(requested) ? requested : SUPPORTED_VERSIONS.get(0);
+        String requested = str(params, "protocolVersion");
+        String version = requested != null && SUPPORTED_VERSIONS.contains(requested) ? requested : SUPPORTED_VERSIONS.get(0);
         JsonObject r = new JsonObject();
         r.addProperty("protocolVersion", version);
         JsonObject caps = new JsonObject();
@@ -109,8 +122,8 @@ public final class McpProtocol {
     }
 
     private JsonObject toolsCall(JsonObject params) throws InterruptedException {
-        if (!params.has("name")) throw new RpcError(-32602, "Missing tool name");
-        String name = params.get("name").getAsString();
+        String name = str(params, "name");
+        if (name == null) throw new RpcError(-32602, "Missing tool name");
         Tool tool = tools.get(name);
         if (tool == null) throw new RpcError(-32602, "Unknown tool: " + name);
         Args args = new Args(params.has("arguments") && params.get("arguments").isJsonObject() ? params.getAsJsonObject("arguments") : null);

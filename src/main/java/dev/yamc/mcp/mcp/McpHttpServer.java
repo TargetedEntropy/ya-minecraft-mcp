@@ -156,13 +156,11 @@ public final class McpHttpServer {
     }
 
     private JsonObject dispatch(JsonObject msg, HttpExchange ex) {
-        if (msg.has("method") && "initialize".equals(msg.get("method").getAsString())) {
+        if ("initialize".equals(McpProtocol.str(msg, "method"))) {
             ex.getResponseHeaders().set("Mcp-Session-Id", UUID.randomUUID().toString());
-            JsonObject p = msg.getAsJsonObject("params");
-            if (p != null && p.has("clientInfo")) {
-                JsonObject ci = p.getAsJsonObject("clientInfo");
-                lastClient = (ci.has("name") ? ci.get("name").getAsString() : "?") + (ci.has("version") ? " " + ci.get("version").getAsString() : "");
-            }
+            JsonObject ci = McpProtocol.object(McpProtocol.object(msg, "params"), "clientInfo");
+            String name = McpProtocol.str(ci, "name"), version = McpProtocol.str(ci, "version");
+            if (!ci.isEmpty()) lastClient = (name != null ? name : "?") + (version != null ? " " + version : "");
         }
         return protocol.handle(msg, ex.getRequestHeaders().getFirst("Mcp-Session-Id"));
     }

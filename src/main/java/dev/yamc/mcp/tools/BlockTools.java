@@ -38,6 +38,7 @@ import net.minecraft.core.HolderSet;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.PriorityQueue;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -196,8 +197,9 @@ final class BlockTools {
         BlockPos origin = p.blockPosition();
         int pcx = origin.getX() >> 4, pcz = origin.getZ() >> 4;
         record Hit(BlockPos pos, BlockState state, double d2) {}
-        List<Hit> hits = new ArrayList<>();
-        int chunksScanned = 0;
+        // Only the nearest `limit` are kept (farthest on top), so memory stays small however many match.
+        PriorityQueue<Hit> nearest = new PriorityQueue<>(limit + 1, Comparator.comparingDouble(Hit::d2).reversed());
+        int total = 0, chunksScanned = 0;
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
         for (int cx = pcx - rc; cx <= pcx + rc; cx++) {
             for (int cz = pcz - rc; cz <= pcz + rc; cz++) {
@@ -216,23 +218,25 @@ final class BlockTools {
                         for (int z = 0; z < 16; z++)
                             for (int x = 0; x < 16; x++) {
                                 BlockState s = sec.getBlockState(x, y, z);
-                                if (pred.test(s)) {
-                                    m.set((cx << 4) + x, wy, (cz << 4) + z);
-                                    hits.add(new Hit(m.immutable(), s, m.distSqr(origin)));
-                                    if (hits.size() > 50000) break;
-                                }
+                                if (!pred.test(s)) continue;
+                                total++;
+                                m.set((cx << 4) + x, wy, (cz << 4) + z);
+                                double d2 = m.distSqr(origin);
+                                if (nearest.size() == limit && d2 >= nearest.peek().d2()) continue;
+                                nearest.add(new Hit(m.immutable(), s, d2));
+                                if (nearest.size() > limit) nearest.poll();
                             }
                     }
                 }
             }
         }
+        List<Hit> hits = new ArrayList<>(nearest);
         hits.sort(Comparator.comparingDouble(Hit::d2));
         JsonObject o = new JsonObject();
-        o.addProperty("total_found", hits.size());
+        o.addProperty("total_found", total);
         o.addProperty("chunks_scanned", chunksScanned);
         JsonArray arr = new JsonArray();
-        for (int i = 0; i < Math.min(limit, hits.size()); i++) {
-            Hit h = hits.get(i);
+        for (Hit h : hits) {
             JsonObject b = BlockJson.state(h.state);
             b.addProperty("x", h.pos.getX());
             b.addProperty("y", h.pos.getY());

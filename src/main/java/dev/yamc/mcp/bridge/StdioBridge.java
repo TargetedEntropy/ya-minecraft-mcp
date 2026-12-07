@@ -120,7 +120,11 @@ public final class StdioBridge {
                 if (isRequest) emit(error(id, "Unauthorized: wrong or missing token (see config/yamcmcp-token.txt; run /yamc connect in game)."));
                 return;
             }
-            if ("initialize".equals(method) && code == 200) startStream();
+            if (code != 200) { // the body is not a JSON-RPC reply to this request: answer it, or the client waits for its timeout
+                if (isRequest) emit(error(id, "HTTP " + code + " from the game: " + resp.body()));
+                return;
+            }
+            if ("initialize".equals(method)) startStream();
             emit(resp.body());
         } catch (ConnectException e) {
             if (isRequest) emit(error(id, "Minecraft is not running or the YAMC MCP mod is not listening on " + url + ". Start the game, then reconnect with /mcp."));
@@ -130,7 +134,12 @@ public final class StdioBridge {
     }
 
     private static String error(String id, String message) {
-        String m = message.replace("\\", "\\\\").replace("\"", "\\\"");
+        StringBuilder m = new StringBuilder();
+        for (char c : message.toCharArray()) {
+            if (c == '"' || c == '\\') m.append('\\').append(c);
+            else if (c < 0x20) m.append(String.format("\\u%04x", (int) c));
+            else m.append(c);
+        }
         return "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":{\"code\":-32000,\"message\":\"" + m + "\"}}";
     }
 

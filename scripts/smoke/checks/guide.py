@@ -100,21 +100,22 @@ def portals(h, x, y, z):
     # A portal at the matching place in the Nether, which should pair with this one.
     nx, ny, nz = to["x"], 40, to["z"]
     h.do(f"{nether} forceload add {nx - 8} {nz - 8} {nx + 8} {nz + 8}")
+    try:  # forceloaded chunks stay loaded for every later group unless removed
+        def loaded():  # forceloaded chunks load (and generate) over the next ticks
+            seq = h.call("run_command", command=f'{nether.replace(" run", "")} if loaded {nx} {ny} {nz} run tellraw @s "nether-loaded"')["seq"]
+            return h.call("wait_for_event", types=["system_message"], contains="nether-loaded", since=seq, timeout_seconds=2)["matched"]
 
-    def loaded():  # forceloaded chunks load (and generate) over the next ticks
-        seq = h.call("run_command", command=f'{nether.replace(" run", "")} if loaded {nx} {ny} {nz} run tellraw @s "nether-loaded"')["seq"]
-        return h.call("wait_for_event", types=["system_message"], contains="nether-loaded", since=seq, timeout_seconds=2)["matched"]
-
-    h.until("the Nether chunks are loaded", loaded, timeout=60)
-    h.do(f"{nether} fill {nx - 1} {ny - 1} {nz - 2} {nx + 4} {ny + 5} {nz + 2} minecraft:air",
-         f"{nether} fill {nx} {ny} {nz} {nx + 3} {ny + 4} {nz} minecraft:obsidian",
-         f"{nether} fill {nx + 1} {ny + 1} {nz} {nx + 2} {ny + 3} {nz} minecraft:air",
-         f"{nether} setblock {nx + 1} {ny + 1} {nz} minecraft:fire")
-    second = h.until("the Nether portal is found", lambda: (r := h.call("portal_link", x=px + 1, y=y + 1, z=pz))
-                     .get("existing_portal") and r)
-    uses = second["uses"]
-    h.check("portal_link finds the Nether portal and that it leads back here",
-            uses["dimension"] == "minecraft:the_nether" and nx + 1 <= uses["x"] <= nx + 2 and uses["z"] == nz
-            and second.get("leads_back_here") is True, second)
-    h.do(f"fill {px} {y} {pz} {px + 3} {y + 4} {pz} minecraft:air", f"{nether} fill {nx} {ny} {nz} {nx + 3} {ny + 4} {nz} minecraft:air",
-         f"{nether} forceload remove {nx - 8} {nz - 8} {nx + 8} {nz + 8}")
+        h.until("the Nether chunks are loaded", loaded, timeout=60)
+        h.do(f"{nether} fill {nx - 1} {ny - 1} {nz - 2} {nx + 4} {ny + 5} {nz + 2} minecraft:air",
+             f"{nether} fill {nx} {ny} {nz} {nx + 3} {ny + 4} {nz} minecraft:obsidian",
+             f"{nether} fill {nx + 1} {ny + 1} {nz} {nx + 2} {ny + 3} {nz} minecraft:air",
+             f"{nether} setblock {nx + 1} {ny + 1} {nz} minecraft:fire")
+        second = h.until("the Nether portal is found", lambda: (r := h.call("portal_link", x=px + 1, y=y + 1, z=pz))
+                         .get("existing_portal") and r)
+        uses = second["uses"]
+        h.check("portal_link finds the Nether portal and that it leads back here",
+                uses["dimension"] == "minecraft:the_nether" and nx + 1 <= uses["x"] <= nx + 2 and uses["z"] == nz
+                and second.get("leads_back_here") is True, second)
+    finally:
+        h.do(f"{nether} forceload remove {nx - 8} {nz - 8} {nx + 8} {nz + 8}")
+    h.do(f"fill {px} {y} {pz} {px + 3} {y + 4} {pz} minecraft:air", f"{nether} fill {nx} {ny} {nz} {nx + 3} {ny + 4} {nz} minecraft:air")

@@ -37,7 +37,7 @@ public final class YamcMcpFabric implements ClientModInitializer {
                 ClientEvents.renderLevel(ctx.matrices(), dev.yamc.mcp.util.McClient.camera(net.minecraft.client.Minecraft.getInstance())));
         ^///?} else
         net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.AFTER_ENTITIES.register(ctx -> ClientEvents.renderLevel(ctx.matrixStack(), ctx.camera()));
-        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registries) -> dispatcher.register(YamcMcp.command()));
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registries) -> dispatcher.register(dev.yamc.mcp.client.YamcCommand.command()));
     }
 }
 *///?}

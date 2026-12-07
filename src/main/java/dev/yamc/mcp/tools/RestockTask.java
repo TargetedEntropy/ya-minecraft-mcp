@@ -23,7 +23,7 @@ final class RestockTask extends MovingTask {
         }
 
         int count(List<Slot> slots) {
-            return slots.stream().map(Slot::getItem).filter(this::matches).mapToInt(ItemStack::getCount).sum();
+            return SlotTask.count(slots, this::matches);
         }
     }
 

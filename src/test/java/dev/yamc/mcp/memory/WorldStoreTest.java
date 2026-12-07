@@ -16,6 +16,7 @@ import java.util.concurrent.CompletionException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,7 +39,7 @@ class WorldStoreTest {
     @Test
     void worldsAreKeptApartAndReadBack() throws Exception {
         WorldStore a = open("server:a");
-        a.waypoints().put("home", waypoint(1));
+        a.setWaypoint("home", waypoint(1));
         a.see(chest(1, 10, 3));
         a.see(new WorldStore.Container(null, 0, 0, 0, "minecraft:ender_chest", "", 1, Map.of()));
         a.save().join();
@@ -53,11 +54,11 @@ class WorldStoreTest {
     void aSaveHoldsWhatWasThereWhenItWasAskedForAndTheLastOneWins() throws Exception {
         Queue<Runnable> waiting = new ArrayDeque<>();
         WorldStore s = WorldStore.open(dir, "w", waiting::add);
-        s.waypoints().put("a", waypoint(1));
+        s.setWaypoint("a", waypoint(1));
         var first = s.save();
-        s.waypoints().put("b", waypoint(2));
+        s.setWaypoint("b", waypoint(2));
         s.save();
-        s.waypoints().put("unsaved", waypoint(3));
+        s.setWaypoint("unsaved", waypoint(3));
         assertFalse(first.isDone());
         waiting.remove().run();
         assertTrue(first.isDone());
@@ -70,13 +71,25 @@ class WorldStoreTest {
     void aFailedSaveIsReportedAndTheNextOneHasEverything() throws Exception {
         Path notADirectory = dir.resolve("blocked");
         WorldStore s = WorldStore.open(notADirectory, "w", Runnable::run);
-        s.waypoints().put("a", waypoint(1));
+        s.setWaypoint("a", waypoint(1));
         Files.writeString(notADirectory, "a file");
         Throwable e = assertThrows(CompletionException.class, () -> s.save().join()).getCause();
         assertInstanceOf(UncheckedIOException.class, e);
         Files.delete(notADirectory);
         s.save().join();
         assertEquals(1, WorldStore.open(notADirectory, "w", Runnable::run).waypoints().size());
+    }
+
+    @Test
+    void waypointsAreReplacedByNameAndLimited() throws Exception {
+        WorldStore s = open("server:w");
+        assertNull(s.setWaypoint("home", waypoint(1)));
+        assertEquals(waypoint(1), s.setWaypoint("home", waypoint(2)));
+        for (int i = 1; i < WorldStore.MAX_WAYPOINTS; i++) s.setWaypoint("w" + i, waypoint(i));
+        assertThrows(IllegalStateException.class, () -> s.setWaypoint("one too many", waypoint(0)));
+        s.setWaypoint("home", waypoint(3));  // replacing one is still allowed
+        assertTrue(s.removeWaypoint("home"));
+        assertFalse(s.removeWaypoint("home"));
     }
 
     @Test

@@ -1,10 +1,10 @@
 package dev.yamc.mcp.debug;
 
+import dev.yamc.mcp.util.Counts;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -141,8 +141,7 @@ public final class Samples {
     }
 
     private static void top(Map<String, Integer> counts, int limit, Entry each) {
-        counts.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue(Comparator.reverseOrder()).thenComparing(Map.Entry.comparingByKey()))
-                .limit(limit).forEach(e -> each.accept(e.getKey(), e.getValue()));
+        Counts.top(counts, limit).forEach(e -> each.accept(e.getKey(), e.getValue()));
     }
 
     private static double percent(int n, int of) {

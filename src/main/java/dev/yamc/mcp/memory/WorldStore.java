@@ -121,8 +121,28 @@ public final class WorldStore {
         }
     }
 
+    public static final int MAX_WAYPOINTS = 500;
+
+    /** By name. */
     public Map<String, Waypoint> waypoints() {
-        return waypoints;
+        return Collections.unmodifiableMap(waypoints);
+    }
+
+    /**
+     * Sets a waypoint, replacing one of the same name.
+     *
+     * @return the one it replaced, or null
+     * @throws IllegalStateException when it is new and there are already {@link #MAX_WAYPOINTS}
+     */
+    @Nullable
+    public Waypoint setWaypoint(String name, Waypoint w) {
+        if (!waypoints.containsKey(name) && waypoints.size() >= MAX_WAYPOINTS) throw new IllegalStateException("too many waypoints");
+        return waypoints.put(name, w);
+    }
+
+    /** @return whether there was one */
+    public boolean removeWaypoint(String name) {
+        return waypoints.remove(name) != null;
     }
 
     public Collection<Container> containers() {

@@ -1,5 +1,6 @@
 package dev.yamc.mcp.memory;
 
+import java.util.function.Consumer;
 import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.mcp.ToolException;
 import net.minecraft.client.Minecraft;
@@ -41,6 +42,24 @@ public final class WorldMemory {
     }
 
     /** The game is closing. Changes that tools still have queued are refused after this. */
+    /**
+     * Remembers something seen in the background (no tool is waiting for it): changes this world's store and saves it,
+     * logging a failure instead of throwing.
+     *
+     * @param what for the log, as in "a container's contents"
+     */
+    public static void remember(String what, Consumer<WorldStore> change) {
+        try {
+            WorldStore store = store();
+            change.accept(store);
+            store.save().whenComplete((done, e) -> {
+                if (e != null) YamcMcp.LOGGER.warn("Could not save {}", what, e);
+            });
+        } catch (ToolException e) {
+            YamcMcp.LOGGER.warn("Could not remember {}: {}", what, e.getMessage());
+        }
+    }
+
     public static void close() {
         if (stores == null) return;
         for (String unsaved : stores.close(CLOSE_WAIT_MS)) YamcMcp.LOGGER.error("Could not save what is remembered about a world: {}", unsaved);

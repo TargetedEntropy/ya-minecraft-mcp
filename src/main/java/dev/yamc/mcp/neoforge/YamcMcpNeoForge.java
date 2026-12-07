@@ -59,7 +59,7 @@ public final class YamcMcpNeoForge {
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) ClientEvents.renderLevel(e.getPoseStack(), e.getCamera());
         });
         //?}
-        bus.addListener(RegisterClientCommandsEvent.class, e -> e.getDispatcher().register(YamcMcp.command()));
+        bus.addListener(RegisterClientCommandsEvent.class, e -> e.getDispatcher().register(dev.yamc.mcp.client.YamcCommand.command()));
     }
 }
 //?}

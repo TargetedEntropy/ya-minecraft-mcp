@@ -1,8 +1,6 @@
 package dev.yamc.mcp.memory;
 
 import dev.yamc.mcp.util.Regs;
-import dev.yamc.mcp.YamcMcp;
-import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.platform.Settings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -57,15 +55,7 @@ public final class TradeTracker {
         WorldStore.Trader t = new WorldStore.Trader(o.dimension, pos.getX(), pos.getY(), pos.getZ(),
                 Regs.name(o.trader.getType()), o.screen.getTitle().getString(),
                 menu.showProgressBar() ? menu.getTraderLevel() : 0, System.currentTimeMillis(), offers);
-        try {
-            WorldStore store = WorldMemory.store();
-            store.see(o.trader.getUUID().toString(), t);
-            store.save().whenComplete((done, e) -> {
-                if (e != null) YamcMcp.LOGGER.warn("Could not save a trader's offers", e);
-            });
-        } catch (ToolException e) { // no tool is waiting for it
-            YamcMcp.LOGGER.warn("Could not remember a trader's offers: {}", e.getMessage());
-        }
+        WorldMemory.remember("a trader's offers", store -> store.see(o.trader.getUUID().toString(), t));
     }
 
     public static void loggingOut() {

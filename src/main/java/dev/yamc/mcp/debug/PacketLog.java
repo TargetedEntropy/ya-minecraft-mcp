@@ -1,5 +1,6 @@
 package dev.yamc.mcp.debug;
 
+import dev.yamc.mcp.util.Counts;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import io.netty.channel.ChannelDuplexHandler;
@@ -14,6 +15,7 @@ import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -35,7 +37,15 @@ public final class PacketLog {
     private static boolean active, withContent;
     private static @Nullable String filter;
     private static long startedAt;
-    private static final Map<String, long[]> COUNTS = new HashMap<>();
+    /** A packet type in one direction. */
+    private record Kind(String direction, String type) implements Comparable<Kind> {
+        @Override
+        public int compareTo(Kind o) {
+            return Comparator.comparing(Kind::direction).thenComparing(Kind::type).compare(this, o);
+        }
+    }
+
+    private static final Map<Kind, Long> COUNTS = new HashMap<>();
     private static final ArrayDeque<Recent> RECENT = new ArrayDeque<>();
 
     public static synchronized boolean active() {
@@ -100,7 +110,7 @@ public final class PacketLog {
         String type = type(p);
         synchronized (PacketLog.class) {
             if (!active || (filter != null && !type.toLowerCase(Locale.ROOT).contains(filter))) return;
-            COUNTS.computeIfAbsent(direction + " " + type, k -> new long[1])[0]++;
+            COUNTS.merge(new Kind(direction, type), 1L, Long::sum);
             String content = null;
             if (withContent) {
                 content = String.valueOf(p);
@@ -127,17 +137,15 @@ public final class PacketLog {
         o.addProperty("active", active);
         if (startedAt > 0) o.addProperty("recording_ms", System.currentTimeMillis() - startedAt);
         if (filter != null) o.addProperty("filter", filter);
-        long total = 0;
         JsonArray counts = new JsonArray();
-        for (var e : COUNTS.entrySet().stream().sorted((x, y) -> Long.compare(y.getValue()[0], x.getValue()[0])).limit(100).toList()) {
-            String[] k = e.getKey().split(" ", 2);
+        for (var e : Counts.top(COUNTS, 100)) {
             JsonObject x = new JsonObject();
-            x.addProperty("direction", k[0]);
-            x.addProperty("type", k[1]);
-            x.addProperty("count", e.getValue()[0]);
+            x.addProperty("direction", e.getKey().direction());
+            x.addProperty("type", e.getKey().type());
+            x.addProperty("count", e.getValue());
             counts.add(x);
         }
-        for (long[] c : COUNTS.values()) total += c[0];
+        long total = COUNTS.values().stream().mapToLong(Long::longValue).sum();
         o.addProperty("total", total);
         o.add("by_type", counts);
         JsonArray recent = new JsonArray();

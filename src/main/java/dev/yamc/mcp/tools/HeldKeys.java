@@ -1,11 +1,14 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.client.Ticker;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.ToggleKeyMapping;
 
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * Holds keys down until it is closed. Keys that the player has set to toggle (such as sneak) are held too, and are then
@@ -36,6 +39,33 @@ final class HeldKeys implements AutoCloseable {
         HeldKeys held = new HeldKeys(keys);
         held.press();
         return held;
+    }
+
+    /**
+     * A job that holds the keys for some ticks, pressing them again each tick, and lets go when it ends however it ends.
+     * It stops early if the player is gone (left the world).
+     *
+     * @param result made on the last tick
+     */
+    static <R> Ticker.Job<R> forTicks(List<KeyMapping> keys, int ticks, Supplier<R> result) {
+        HeldKeys held = hold(keys);
+        return new Ticker.Job<>() {
+            int left = ticks;
+
+            @Override
+            public R step() {
+                if (--left > 0 && Minecraft.getInstance().player != null) {
+                    held.press();
+                    return null;
+                }
+                return result.get();
+            }
+
+            @Override
+            public void end(boolean completed) {
+                held.close();
+            }
+        };
     }
 
     /** Presses the keys again, in case something released them (such as a screen that opened). Call it every tick. */

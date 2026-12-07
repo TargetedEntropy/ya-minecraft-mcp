@@ -1,5 +1,6 @@
 package dev.yamc.mcp.debug;
 
+import dev.yamc.mcp.util.Counts;
 import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -96,7 +97,7 @@ public final class Perf {
 
         private static JsonObject top(Map<String, Integer> m, int n) {
             JsonObject o = new JsonObject();
-            m.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(n).forEach(e -> o.addProperty(e.getKey(), e.getValue()));
+            Counts.top(m, n).forEach(e -> o.addProperty(e.getKey(), e.getValue()));
             return o;
         }
     }

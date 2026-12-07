@@ -352,31 +352,16 @@ final class ActionTools {
                 p.yRotO = p.getYRot();
             }
             Vec3 start = p.position();
-            HeldKeys held = HeldKeys.hold(maps);
-            return new Ticker.Job<>() {
-                int left = ticks;
-
-                @Override
-                public JsonObject step() {
-                    if (--left > 0 && mc.player != null) {
-                        held.press();
-                        return null;
-                    }
-                    JsonObject o = new JsonObject();
-                    if (mc.player != null) {
-                        o.add("start", Json.vec(start));
-                        o.add("position", Json.vec(mc.player.position()));
-                        o.addProperty("distance_moved", Json.round(mc.player.position().distanceTo(start)));
-                    }
-                    o.addProperty("ticks", ticks);
-                    return o;
+            return HeldKeys.forTicks(maps, ticks, () -> {
+                JsonObject o = new JsonObject();
+                if (mc.player != null) {
+                    o.add("start", Json.vec(start));
+                    o.add("position", Json.vec(mc.player.position()));
+                    o.addProperty("distance_moved", Json.round(mc.player.position().distanceTo(start)));
                 }
-
-                @Override
-                public void end(boolean completed) {
-                    held.close();
-                }
-            };
+                o.addProperty("ticks", ticks);
+                return o;
+            });
         };
         if (!a.bool("wait", true)) {
             Ticker.start(setup);

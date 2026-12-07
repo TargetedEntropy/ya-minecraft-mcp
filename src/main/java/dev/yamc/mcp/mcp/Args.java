@@ -8,6 +8,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 
@@ -55,8 +56,19 @@ public final class Args {
         return has(key) ? named(key, type) : null;
     }
 
+    /** The enum constants named by a list argument (or comma-separated text); empty when it is absent. */
+    public <E extends Enum<E>> EnumSet<E> choiceSet(String key, Class<E> type) {
+        EnumSet<E> out = EnumSet.noneOf(type);
+        for (String v : strList(key)) out.add(named(key, v, type));
+        return out;
+    }
+
     private <E extends Enum<E>> E named(String key, Class<E> type) {
-        String v = str(key, "").trim();
+        return named(key, str(key, ""), type);
+    }
+
+    private static <E extends Enum<E>> E named(String key, String value, Class<E> type) {
+        String v = value.trim();
         for (E e : type.getEnumConstants()) if (e.name().equalsIgnoreCase(v)) return e;
         throw new ToolException("Unknown " + key + " '" + v + "': use one of " + String.join(", ", choices(type)) + ".");
     }

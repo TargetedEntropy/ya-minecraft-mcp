@@ -37,7 +37,6 @@ import java.util.stream.Collectors;
 final class MemoryTools {
     private MemoryTools() {}
 
-    private static final int MAX_WAYPOINTS = 500;
     private static final long SAVE_TIMEOUT_MS = 10_000;
 
     static void register(ToolRegistry r) {
@@ -63,7 +62,7 @@ final class MemoryTools {
                 .handler(a -> {
                     String name = a.reqStr("name").trim();
                     return change(store -> {
-                        if (store.waypoints().remove(name) == null) throw new ToolException("No waypoint with that name. List them with waypoints.");
+                        if (!store.removeWaypoint(name)) throw new ToolException("No waypoint with that name. List them with waypoints.");
                         return ToolResult.ok("removed");
                     });
                 }));
@@ -149,10 +148,13 @@ final class MemoryTools {
         if (name.length() > 64 || note.length() > 500) throw new ToolException("Names can have 64 characters and notes 500.");
         return change(store -> {
             BlockPos pos = a.has("x") || a.has("y") || a.has("z") ? Ctx.reqPos(a) : Ctx.player().blockPosition();
-            if (!store.waypoints().containsKey(name) && store.waypoints().size() >= MAX_WAYPOINTS)
-                throw new ToolException("There are already " + MAX_WAYPOINTS + " waypoints in this world. Remove one first.");
-            var old = store.waypoints().put(name, new WorldStore.Waypoint(Regs.id(Ctx.level().dimension()).toString(),
-                    pos.getX(), pos.getY(), pos.getZ(), note, System.currentTimeMillis()));
+            WorldStore.Waypoint old;
+            try {
+                old = store.setWaypoint(name, new WorldStore.Waypoint(Regs.id(Ctx.level().dimension()).toString(),
+                        pos.getX(), pos.getY(), pos.getZ(), note, System.currentTimeMillis()));
+            } catch (IllegalStateException full) {
+                throw new ToolException("There are already " + WorldStore.MAX_WAYPOINTS + " waypoints in this world. Remove one first.");
+            }
             JsonObject o = new JsonObject();
             o.addProperty("name", name);
             o.add("pos", Json.pos(pos));

@@ -1,5 +1,6 @@
 package dev.yamc.mcp.debug;
 
+import dev.yamc.mcp.util.AtomicFiles;
 import dev.yamc.mcp.util.McClient;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -65,8 +66,7 @@ public final class ImageDiff {
 
     public static Path save(String name, byte[] png) throws IOException {
         Path f = file(name);
-        Files.createDirectories(f.getParent());
-        Files.write(f, png);
+        AtomicFiles.write(f, out -> out.write(png));
         return f;
     }
 

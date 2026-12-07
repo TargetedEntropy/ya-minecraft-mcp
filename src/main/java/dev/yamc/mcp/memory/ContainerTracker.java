@@ -1,8 +1,6 @@
 package dev.yamc.mcp.memory;
 
 import dev.yamc.mcp.util.Regs;
-import dev.yamc.mcp.YamcMcp;
-import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.platform.Settings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -60,15 +58,7 @@ public final class ContainerTracker {
         open = null;
         Map<String, Integer> items = contents(o.screen);
         if (items == null) return;
-        try {
-            WorldStore store = WorldMemory.store();
-            store.see(container(o, items));
-            store.save().whenComplete((done, e) -> {
-                if (e != null) YamcMcp.LOGGER.warn("Could not save a container's contents", e);
-            });
-        } catch (ToolException e) { // no tool is waiting for it
-            YamcMcp.LOGGER.warn("Could not remember a container's contents: {}", e.getMessage());
-        }
+        WorldMemory.remember("a container's contents", store -> store.see(container(o, items)));
     }
 
     public static void loggingOut() {

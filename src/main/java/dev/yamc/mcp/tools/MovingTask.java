@@ -33,7 +33,7 @@ abstract class MovingTask extends SlotTask {
         }
 
         int count(List<Slot> slots) {
-            return slots.stream().map(Slot::getItem).filter(matches).mapToInt(ItemStack::getCount).sum();
+            return SlotTask.count(slots, matches);
         }
 
         boolean nothingToMove() {

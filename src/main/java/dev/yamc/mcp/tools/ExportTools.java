@@ -15,6 +15,7 @@ import dev.yamc.mcp.mcp.Schema;
 import dev.yamc.mcp.mcp.Tool;
 import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
+import dev.yamc.mcp.util.AtomicFiles;
 import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.IdFilter;
 import dev.yamc.mcp.util.Json;
@@ -27,12 +28,15 @@ import net.minecraft.core.RegistryAccess;
 
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.io.OutputStreamWriter;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
-import java.util.List;
+import java.util.EnumSet;
+import java.util.Set;
 
 final class ExportTools {
     private ExportTools() {}
@@ -40,19 +44,22 @@ final class ExportTools {
     static void register(ToolRegistry r) {
         r.add(Tool.changing("export_data").title("Export data to disk")
                 .desc("Dump registries (ids, names, tags, and codec JSON for data-driven entries), tags and recipes to JSON files under <game dir>/yamcmcp-export/<timestamp>/ for offline analysis or grep. Returns the directory and file counts.")
-                .schema(Schema.of().strArray("what", "Any of registries, tags, recipes (default all).")
+                .schema(Schema.of().strArray("what", "Any of " + String.join(", ", Args.choices(What.class)) + " (default all).")
                         .str("namespace", "Only registries whose id is in this namespace (registries/tags export).")
                         .str("query", "Only registries whose id contains this (registries/tags export)."))
                 .anyThread()
                 .handler(ExportTools::export));
     }
 
+    private enum What { REGISTRIES, TAGS, RECIPES }
+
     static ToolResult export(Args a) throws Exception {
-        List<String> what = a.strList("what");
-        boolean all = what.isEmpty(), registries = all || what.contains("registries"), tags = all || what.contains("tags");
+        Set<What> what = a.choiceSet("what", What.class);
+        if (what.isEmpty()) what = EnumSet.allOf(What.class);
+        boolean registries = what.contains(What.REGISTRIES), tags = what.contains(What.TAGS);
         IdFilter f = IdFilter.from(a);
-        Path dir = YamcMcp.platform().gameDir().resolve("yamcmcp-export").resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")));
-        Files.createDirectories(dir);
+        Path dir = newDirectory(YamcMcp.platform().gameDir().resolve("yamcmcp-export"),
+                LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")));
         JsonObject summary = new JsonObject();
         summary.addProperty("directory", dir.toAbsolutePath().toString());
         if (registries || tags) {
@@ -82,7 +89,7 @@ final class ExportTools {
             summary.addProperty("registry_files", files);
             summary.addProperty("registry_entries", entries);
         }
-        if (all || what.contains("recipes")) {
+        if (what.contains(What.RECIPES)) {
             try {
                 RecipeSource src = RecipeSource.of(Source.AUTO);
                 JsonArray arr = new JsonArray();
@@ -92,8 +99,11 @@ final class ExportTools {
                 summary.addProperty("recipes", arr.size());
                 summary.addProperty("recipe_source", src.origin().id());
                 if (!src.origin().limits().isEmpty()) summary.add("recipe_limits", Json.strings(src.origin().limits()));
+            } catch (InterruptedException ex) {
+                throw ex;
             } catch (Exception ex) {
-                summary.addProperty("recipes_error", ex.getMessage());
+                YamcMcp.LOGGER.warn("export_data: recipes could not be exported", ex);
+                summary.addProperty("recipes_error", ex.toString());
             }
         }
         return ToolResult.json(summary);
@@ -116,9 +126,22 @@ final class ExportTools {
     private static final Gson PRETTY = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
 
     private static void write(Path p, JsonElement json) throws Exception {
-        Files.createDirectories(p.getParent());
-        try (Writer w = Files.newBufferedWriter(p, StandardCharsets.UTF_8)) {
+        AtomicFiles.write(p, out -> {
+            Writer w = new OutputStreamWriter(out, StandardCharsets.UTF_8);
             PRETTY.toJson(json, w);
+            w.flush();
+        });
+    }
+
+    /** A new directory named after the time, with a number added if two exports start in the same second. */
+    private static Path newDirectory(Path parent, String name) throws Exception {
+        Files.createDirectories(parent);
+        for (int n = 1; ; n++) {
+            try {
+                return Files.createDirectory(parent.resolve(n == 1 ? name : name + "-" + n));
+            } catch (FileAlreadyExistsException e) {
+                // taken: try the next number
+            }
         }
     }
 }

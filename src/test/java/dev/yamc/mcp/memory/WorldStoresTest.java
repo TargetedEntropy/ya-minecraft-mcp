@@ -31,7 +31,7 @@ class WorldStoresTest {
     });
 
     private static void add(WorldStore s, String name) {
-        s.waypoints().put(name, new WorldStore.Waypoint("d", 1, 2, 3, "", 0));
+        s.setWaypoint(name, new WorldStore.Waypoint("d", 1, 2, 3, "", 0));
         s.save();
     }
 

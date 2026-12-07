@@ -16,6 +16,7 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -137,6 +138,11 @@ abstract class SlotTask extends PhasedTask {
     }
 
     protected static int count(List<Slot> slots, Item item) {
-        return slots.stream().map(Slot::getItem).filter(s -> s.is(item)).mapToInt(ItemStack::getCount).sum();
+        return count(slots, s -> s.is(item));
+    }
+
+    /** How many items in these slots match. */
+    protected static int count(List<Slot> slots, Predicate<ItemStack> matches) {
+        return slots.stream().map(Slot::getItem).filter(matches).mapToInt(ItemStack::getCount).sum();
     }
 }

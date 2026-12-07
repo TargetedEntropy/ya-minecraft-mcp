@@ -90,28 +90,13 @@ final class ClientDevTools {
             KeyMapping k = Arrays.stream(Ctx.mc().options.keyMappings).filter(m -> m.getName().equals(name)).findFirst()
                     .orElseThrow(() -> new ToolException("No key binding '" + name + "'. List them with keybinds."));
             k.clickCount++;
-            HeldKeys held = HeldKeys.hold(List.of(k));
-            return new Ticker.Job<ToolResult>() {
-                int left = ticks;
-
-                @Override
-                public ToolResult step() {
-                    if (--left > 0) {
-                        held.press();
-                        return null;
-                    }
-                    JsonObject o = new JsonObject();
-                    o.addProperty("pressed", name);
-                    o.addProperty("ticks", ticks);
-                    o.addProperty("unconsumed_clicks", k.clickCount);
-                    return ToolResult.json(o);
-                }
-
-                @Override
-                public void end(boolean completed) {
-                    held.close();
-                }
-            };
+            return HeldKeys.forTicks(List.of(k), ticks, () -> {
+                JsonObject o = new JsonObject();
+                o.addProperty("pressed", name);
+                o.addProperty("ticks", ticks);
+                o.addProperty("unconsumed_clicks", k.clickCount);
+                return ToolResult.json(o);
+            });
         }, ticks * 50L + 15_000);
     }
 }

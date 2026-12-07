@@ -41,8 +41,9 @@ def run(game, groups):
                 checks.GROUPS[name](h)
             except PlayerDied:
                 raise
-            except Exception:  # the other groups do not depend on this one
+            except Exception as e:  # the other groups do not depend on this one
                 h.check(f"group {name}", False, traceback.format_exc(limit=-3))
+                print(f"  in full: {e}", flush=True)  # check() shortens details, and the end is often what matters
         h.stop_if_dead()
     except PlayerDied as e:
         h.failed += 1

@@ -16,12 +16,9 @@ public final class Paging {
 
     private Paging() {}
 
+    /** A page of items: page_size and cursor come from the arguments. Declare them with {@code Schema.paging(default)}. */
     public static <T> JsonObject page(List<T> items, Args args, Function<T, JsonElement> mapper) {
-        return page(items, args, mapper, DEFAULT);
-    }
-
-    public static <T> JsonObject page(List<T> items, Args args, Function<T, JsonElement> mapper, int defaultSize) {
-        int size = args.integer("page_size", defaultSize, 1, MAX);
+        int size = args.integer("page_size", DEFAULT, 1, MAX);
         int offset = 0;
         String cursor = args.str("cursor", null);
         if (cursor != null && !cursor.isBlank()) {

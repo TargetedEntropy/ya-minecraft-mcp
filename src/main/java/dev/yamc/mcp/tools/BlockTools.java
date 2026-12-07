@@ -170,7 +170,7 @@ final class BlockTools {
         o.addProperty("volume", box.volume());
         if (unloaded > 0) o.addProperty("unloaded_blocks", unloaded);
         if (list) {
-            JsonObject pg = Paging.page(blocks, a, x -> x, 200);
+            JsonObject pg = Paging.page(blocks, a, x -> x);
             for (var e : pg.entrySet()) o.add(e.getKey(), e.getValue());
         } else {
             JsonObject c = new JsonObject();

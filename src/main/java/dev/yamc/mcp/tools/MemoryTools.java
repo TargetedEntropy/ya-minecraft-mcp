@@ -143,7 +143,7 @@ final class MemoryTools {
             if (f.distance != null) o.addProperty("distance", f.distance);
             if (!f.w.note().isEmpty()) o.addProperty("note", f.w.note());
             return o;
-        }, 50));
+        }));
     }
 
     private static ToolResult waypointSet(Args a) throws Exception {
@@ -177,7 +177,7 @@ final class MemoryTools {
             for (Map.Entry<String, Integer> e : c.items().entrySet()) if (ids.contains(e.getKey())) held.addProperty(e.getKey(), e.getValue());
             j.add("items", held);
             return j;
-        }, 25);
+        });
         o.addProperty("containers_known", store.containers().size());
         noteIfNotRemembering(o);
         return ToolResult.json(o);
@@ -232,7 +232,7 @@ final class MemoryTools {
             j.addProperty("minutes_ago", (now - f.t.seenAt()) / 60_000);
             j.add("offers", Json.array(f.offers, MemoryTools::offer));
             return j;
-        }, 25);
+        });
         o.addProperty("traders_known", store.traders().size());
         if (!Settings.REMEMBER_TRADES.get())
             o.addProperty("note", "Remembering trades is turned off (config: tools.rememberTrades=false), so this is only what was remembered before.");

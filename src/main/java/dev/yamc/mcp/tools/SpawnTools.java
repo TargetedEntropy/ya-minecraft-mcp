@@ -56,7 +56,7 @@ final class SpawnTools {
             j.addProperty("block_light", s.blockLight);
             j.addProperty("when", s.always ? "always" : "night");
             return j;
-        }, 50);
+        });
         o.addProperty("max_block_light_for_spawning", limit);
         o.addProperty("always", spots.stream().filter(Spot::always).count());
         if (unloaded > 0) o.addProperty("unloaded_blocks", unloaded);

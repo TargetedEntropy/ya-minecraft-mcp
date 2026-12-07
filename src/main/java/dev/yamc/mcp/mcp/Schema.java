@@ -62,6 +62,11 @@ public final class Schema {
         return enumStr(name, desc, false, Args.choices(type).toArray(String[]::new));
     }
 
+    /** A required string that takes one of an enum's constants (see {@link Args#reqChoice}). */
+    public <E extends Enum<E>> Schema reqChoice(String name, String desc, Class<E> type) {
+        return enumStr(name, desc, true, Args.choices(type).toArray(String[]::new));
+    }
+
     public Schema strArray(String name, String desc) {
         JsonObject p = new JsonObject();
         p.addProperty("type", "array");
@@ -76,6 +81,7 @@ public final class Schema {
     /** Adds the standard filter + paging parameters used by every list tool. */
     public Schema paging(int defaultSize) {
         integer("page_size", "Results per page (default " + defaultSize + ", max 500).");
+        props.getAsJsonObject("page_size").addProperty("default", defaultSize);  // filled in by Tool.checkArguments
         str("cursor", "Opaque cursor from a previous response's next_cursor.");
         return this;
     }

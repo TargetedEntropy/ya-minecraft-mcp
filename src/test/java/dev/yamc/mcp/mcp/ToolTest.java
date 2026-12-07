@@ -1,18 +1,51 @@
 package dev.yamc.mcp.mcp;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ToolTest {
     private static final Tool TOOL = Tool.reading("t").schema(Schema.of().str("name", "").paging(5)).handler(a -> null);
 
-    private static void check(Tool t, String args) {
-        t.checkArgumentNames(JsonParser.parseString(args).getAsJsonObject());
+    private static JsonObject check(Tool t, String args) {
+        JsonObject o = JsonParser.parseString(args).getAsJsonObject();
+        t.checkArguments(o);
+        return o;
+    }
+
+    private enum Mode { SUMMARY, LIST }
+
+    private static final Tool MODES = Tool.reading("m").schema(Schema.of().choice("mode", "", Mode.class)
+            .enumStr("level", "", false, "INFO", "WARN")).handler(a -> null);
+
+    @Test
+    void valuesOutsideAnEnumAreRefusedAndCaseIsNormalized() {
+        String message = assertThrows(ToolException.class, () -> check(MODES, "{\"mode\":\"lst\"}")).getMessage();
+        assertTrue(message.contains("'lst'") && message.contains("summary, list"), message);
+        assertEquals("list", check(MODES, "{\"mode\":\" LIST\"}").get("mode").getAsString());
+        assertEquals("WARN", check(MODES, "{\"level\":\"warn\"}").get("level").getAsString());
+        assertEquals(Mode.LIST, new Args(check(MODES, "{\"mode\":\"List\"}")).choice("mode", Mode.SUMMARY));
+    }
+
+    @Test
+    void defaultsAreFilledInSoHandlersAndSchemaAgree() {
+        assertEquals(5, check(TOOL, "{}").get("page_size").getAsInt());
+        assertEquals(7, check(TOOL, "{\"page_size\":7}").get("page_size").getAsInt());
+        assertEquals(5, check(TOOL, "{\"page_size\":null}").get("page_size").getAsInt());
+    }
+
+    @Test
+    void requiredAndOptionalChoices() {
+        Args none = new Args(new JsonObject());
+        assertNull(none.optChoice("mode", Mode.class));
+        assertThrows(ToolException.class, () -> none.reqChoice("mode", Mode.class));
+        assertEquals(Mode.SUMMARY, new Args(JsonParser.parseString("{\"mode\":\"summary\"}").getAsJsonObject()).reqChoice("mode", Mode.class));
     }
 
     @Test

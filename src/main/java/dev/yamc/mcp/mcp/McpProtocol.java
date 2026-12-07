@@ -130,7 +130,7 @@ public final class McpProtocol {
         try {
             String gate = tool.gateReason();
             if (gate != null) return ToolResult.text(gate, true).toJson();
-            tool.checkArgumentNames(args.raw());
+            tool.checkArguments(args.raw());
             ToolResult res = tool.thread() == Tool.Thread.CLIENT ? ClientThread.call(() -> tool.handler().call(args)) : tool.handler().call(args);
             return res.toJson();
         } catch (ToolException e) {

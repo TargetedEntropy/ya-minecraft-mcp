@@ -123,7 +123,7 @@ final class RecipeConflicts {
             }
         }
         found.sort(Comparator.comparing((Conflict c) -> !c.certain()).thenComparing(c -> c.a.recipe.id()).thenComparing(c -> c.b.recipe.id()));
-        JsonObject o = Paging.page(found, a, c -> json(c, src.regs()), 25);
+        JsonObject o = Paging.page(found, a, c -> json(c, src.regs()));
         o.addProperty("checked", checked);
         o.addProperty("not_checked", notChecked);
         if (cut) o.addProperty("note", "Stopped at " + MAX_FOUND + " pairs, so there are more. Narrow it down with type, namespace or item.");

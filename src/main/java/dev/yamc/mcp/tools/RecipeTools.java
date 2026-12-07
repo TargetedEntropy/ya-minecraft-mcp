@@ -136,7 +136,7 @@ final class RecipeTools {
             else if (!r.doubts().itemsKnown()) missed.merge(r.type(), 1, Integer::sum);
         }
         list.sort(Comparator.comparing(RecipeView::id));
-        JsonObject o = Paging.page(list, a, r -> RecipeJson.recipe(r, s.regs(), raw), 25);
+        JsonObject o = Paging.page(list, a, r -> RecipeJson.recipe(r, s.regs(), raw));
         if (!missed.isEmpty()) o.add("possibly_missed", possiblyMissed(missed));
         s.describe(o);
         return o;
@@ -200,7 +200,7 @@ final class RecipeTools {
             j.addProperty("needs_crafting_table", c.table);
             RecipeJson.addDetails(j, c.r);
             return j;
-        }, 50);
+        });
         if (!skipped.isEmpty()) {
             JsonObject reasons = new JsonObject();
             skipped.forEach(reasons::addProperty);

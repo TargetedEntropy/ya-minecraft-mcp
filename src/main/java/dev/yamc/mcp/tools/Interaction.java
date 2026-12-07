@@ -126,7 +126,7 @@ sealed interface Interaction {
         Minecraft mc = Ctx.mc();
         LocalPlayer p = Ctx.player();
         String action = a.reqStr("action");
-        Interaction interaction = from(action, a, mc, p);
+        Interaction interaction = from(a.reqChoice("action", Action.class), a, mc, p);
         boolean sneak = a.bool("sneak", false);
         // A screen that is open: respawn needs its screen; sneaking cannot start with one open; anything else warns of it.
         if (sneak && interaction.usesScreen()) throw new ToolException("sneak does not apply to " + action + ".");
@@ -151,18 +151,20 @@ sealed interface Interaction {
                 + "and if the same screen opens again, no change is seen. Use close_screen first.");
     }
 
-    private static Interaction from(String action, Args a, Minecraft mc, LocalPlayer p) {
+    /** The interact tool's actions. */
+    enum Action { USE_ITEM, USE_ON_BLOCK, ATTACK, INTERACT_ENTITY, DROP, DROP_STACK, SWAP_HANDS, RESPAWN }
+
+    private static Interaction from(Action action, Args a, Minecraft mc, LocalPlayer p) {
         InteractionHand hand = "off".equals(a.str("hand", "main")) ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         return switch (action) {
-            case "use_item" -> new UseItem(hand);
-            case "use_on_block" -> new UseOnBlock(blockHit(a, mc, p), hand);
-            case "attack" -> new Attack(entity(a, mc));
-            case "interact_entity" -> new UseOnEntity(entity(a, mc), hand);
-            case "drop" -> new Drop(false);
-            case "drop_stack" -> new Drop(true);
-            case "swap_hands" -> new SwapHands();
-            case "respawn" -> new Respawn();
-            default -> throw new ToolException("Unknown action " + action);
+            case USE_ITEM -> new UseItem(hand);
+            case USE_ON_BLOCK -> new UseOnBlock(blockHit(a, mc, p), hand);
+            case ATTACK -> new Attack(entity(a, mc));
+            case INTERACT_ENTITY -> new UseOnEntity(entity(a, mc), hand);
+            case DROP -> new Drop(false);
+            case DROP_STACK -> new Drop(true);
+            case SWAP_HANDS -> new SwapHands();
+            case RESPAWN -> new Respawn();
         };
     }
 

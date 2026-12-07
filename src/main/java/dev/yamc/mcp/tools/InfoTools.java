@@ -54,7 +54,7 @@ final class InfoTools {
                         o.addProperty("version", m.version());
                         if (desc) o.addProperty("description", m.description());
                         return o;
-                    }, 200));
+                    }));
                 }));
 
         r.add(Tool.reading("item_tooltip").title("Item tooltip")
@@ -141,7 +141,7 @@ final class InfoTools {
                 }
             }
             return o;
-        }, 50);
+        });
     }
 
     static ToolResult statistics(Args a) throws Exception {
@@ -179,7 +179,7 @@ final class InfoTools {
                 o.addProperty("value", r.count);
                 if (!r.formatted.equals(String.valueOf(r.count))) o.addProperty("formatted", r.formatted);
                 return o;
-            }, 100));
+            }));
         });
     }
 

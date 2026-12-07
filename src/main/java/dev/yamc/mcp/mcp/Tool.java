@@ -1,5 +1,7 @@
 package dev.yamc.mcp.mcp;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
@@ -48,12 +50,39 @@ public record Tool(String name, String title, String description, JsonObject inp
         return new Tool(name, title, description, inputSchema, effect, thread, List.copyOf(all), handler);
     }
 
-    /** Fails if an argument is not one the tool takes: it would be ignored, and the call would look as if it had worked. */
-    void checkArgumentNames(JsonObject args) {
+    /**
+     * Checks a call's arguments against the schema before the handler sees them, so no tool has to:
+     * <ul>
+     * <li>an argument the tool does not take is refused: it would be ignored, and the call would look as if it had worked;</li>
+     * <li>a value outside a property's {@code enum} is refused, and one that differs only in case is replaced by the listed
+     *     spelling, so handlers can compare exactly;</li>
+     * <li>a property's {@code default} is filled in when the argument is absent.</li>
+     * </ul>
+     */
+    void checkArguments(JsonObject args) {
         JsonObject known = inputSchema.getAsJsonObject("properties");
         for (String key : args.keySet())
             if (!known.has(key)) throw new ToolException("Unknown argument '" + key + "' for " + name + ". "
                     + (known.isEmpty() ? "It takes no arguments." : "It takes: " + String.join(", ", known.keySet()) + "."));
+        for (String key : known.keySet()) {
+            JsonObject prop = known.getAsJsonObject(key);
+            JsonElement value = args.get(key);
+            if (value == null || value.isJsonNull()) {
+                if (prop.has("default")) args.add(key, prop.get("default"));
+            } else if (prop.has("enum")) {
+                args.add(key, listed(key, value, prop.getAsJsonArray("enum")));
+            }
+        }
+    }
+
+    private static JsonElement listed(String key, JsonElement value, JsonArray allowed) {
+        String given = value.isJsonPrimitive() ? value.getAsString().trim() : value.toString();
+        List<String> names = new ArrayList<>();
+        for (JsonElement e : allowed) {
+            if (e.getAsString().equalsIgnoreCase(given)) return e;
+            names.add(e.getAsString());
+        }
+        throw new ToolException("Unknown " + key + " '" + given + "': use one of " + String.join(", ", names) + ".");
     }
 
     // There is no default effect: each tool starts from one of these.

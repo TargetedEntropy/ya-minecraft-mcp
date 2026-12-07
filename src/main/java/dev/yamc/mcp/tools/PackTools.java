@@ -69,7 +69,7 @@ final class PackTools {
     }
 
     private static ToolResult resourceTrace(Args a) throws Exception {
-        PackFile file = PackFile.parse(a.reqStr("path"), a.has("kind") ? a.choice("kind", PackFile.Kind.ASSETS) : null);
+        PackFile file = PackFile.parse(a.reqStr("path"), a.optChoice("kind", PackFile.Kind.class));
         ResourceLocation path = Args.parseId(file.id());
         ResourceManager client = ClientThread.call(() -> Ctx.mc().getResourceManager());
         List<Resource> found = file.kind() == PackFile.Kind.DATA ? serverFiles(path) : client.getResourceStack(path);
@@ -132,7 +132,7 @@ final class PackTools {
             j.addProperty("id", e.getKey());
             j.add("added_by", Json.strings(e.getValue()));
             return j;
-        }, 100);
+        });
         o.addProperty("tag", "#" + tag);
         o.addProperty("registry", registry.toString());
         o.add("files", files.files());

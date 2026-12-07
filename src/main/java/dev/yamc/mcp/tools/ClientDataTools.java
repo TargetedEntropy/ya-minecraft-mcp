@@ -57,7 +57,7 @@ final class ClientDataTools {
                 .handler(a -> ToolResult.json(bookRead(a))));
         r.add(Tool.reading("scoreboard").title("Scoreboard")
                 .desc("The scoreboard: objectives (where each is shown: sidebar, player list, below names), teams, and the "
-                        + "player's own scores; with objective, all its scores, highest first. On other servers the client only "
+                        + "player's own scores (up to 100 teams); with objective, all its scores, highest first, a page at a time. On other servers the client only "
                         + "gets the objectives shown somewhere, and the scores in them; in singleplayer (or a LAN world you host) "
                         + "the default is the server's full scoreboard. Names starting with # are hidden from players." + UNTRUSTED)
                 .schema(Schema.of().str("objective", "An objective's name, to list its scores.")
@@ -95,7 +95,7 @@ final class ClientDataTools {
         WrittenBookContent written = book.get(DataComponents.WRITTEN_BOOK_CONTENT);
         if (written != null) {
             pages = numbered(written.getPages(filter).stream().map(Component::getString).toList());
-            o = Paging.page(pages, a, ClientDataTools::page, 20);
+            o = Paging.page(pages, a, ClientDataTools::page);
             o.addProperty("kind", "written_book");
             o.addProperty("title", written.title().get(filter));
             o.addProperty("author", written.author());
@@ -103,7 +103,7 @@ final class ClientDataTools {
         } else {
             WritableBookContent writable = book.get(DataComponents.WRITABLE_BOOK_CONTENT);
             pages = numbered(writable == null ? List.of() : writable.getPages(filter).toList());
-            o = Paging.page(pages, a, ClientDataTools::page, 20);
+            o = Paging.page(pages, a, ClientDataTools::page);
             o.addProperty("kind", "book_and_quill");
         }
         o.addProperty("page_count", pages.size());
@@ -147,7 +147,7 @@ final class ClientDataTools {
                     + (sb.getObjectiveNames().isEmpty() ? " (on other servers only those shown somewhere reach the client)" : ""));
             List<PlayerScoreEntry> scores = new ArrayList<>(sb.listPlayerScores(obj));
             scores.sort(Comparator.comparingInt(PlayerScoreEntry::value).reversed().thenComparing(PlayerScoreEntry::owner));
-            JsonObject o = Paging.page(scores, a, e -> score(sb, e), 50);
+            JsonObject o = Paging.page(scores, a, e -> score(sb, e));
             o.add("objective", objective(sb, obj));
             return o;
         }
@@ -219,12 +219,12 @@ final class ClientDataTools {
         var dispatcher = c.getCommands();
         var source = c.getSuggestionsProvider();
         if (a.has("command"))
-            return Paging.page(CommandTree.usage(dispatcher, source, a.str("command", "")), a, line -> new JsonPrimitive("/" + line), 100);
+            return Paging.page(CommandTree.usage(dispatcher, source, a.str("command", "")), a, line -> new JsonPrimitive("/" + line));
         return Paging.page(CommandTree.commands(dispatcher, source, a.str("query", "")), a, cmd -> {
             JsonObject j = new JsonObject();
             j.addProperty("name", cmd.name());
             j.addProperty("usage", "/" + cmd.usage());
             return j;
-        }, 100);
+        });
     }
 }

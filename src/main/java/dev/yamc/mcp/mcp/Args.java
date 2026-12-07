@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -39,10 +40,25 @@ public final class Args {
 
     /** The enum constant named (case-insensitively) by this argument, or {@code def} when it is absent. */
     public <E extends Enum<E>> E choice(String key, E def) {
-        if (!has(key)) return def;
+        return has(key) ? named(key, def.getDeclaringClass()) : def;
+    }
+
+    /** The enum constant named by a required argument. */
+    public <E extends Enum<E>> E reqChoice(String key, Class<E> type) {
+        reqStr(key);
+        return named(key, type);
+    }
+
+    /** The enum constant named by this argument, or null when it is absent. */
+    @Nullable
+    public <E extends Enum<E>> E optChoice(String key, Class<E> type) {
+        return has(key) ? named(key, type) : null;
+    }
+
+    private <E extends Enum<E>> E named(String key, Class<E> type) {
         String v = str(key, "").trim();
-        for (E e : def.getDeclaringClass().getEnumConstants()) if (e.name().equalsIgnoreCase(v)) return e;
-        throw new ToolException("Unknown " + key + " '" + v + "': use one of " + String.join(", ", choices(def.getDeclaringClass())) + ".");
+        for (E e : type.getEnumConstants()) if (e.name().equalsIgnoreCase(v)) return e;
+        throw new ToolException("Unknown " + key + " '" + v + "': use one of " + String.join(", ", choices(type)) + ".");
     }
 
     /** An enum's constants as argument values: their names in lower case. */

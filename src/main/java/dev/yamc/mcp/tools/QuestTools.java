@@ -44,8 +44,8 @@ final class QuestTools {
 
     private static JsonObject list(Args a) throws ToolException {
         QuestRules.Book b = Quests.book();
-        QuestRules.Status status = a.has("status") ? a.choice("status", QuestRules.Status.AVAILABLE) : null;
-        JsonObject o = Paging.page(b.find(status, a.str("chapter", ""), a.str("query", "")), a, QuestTools::summary, 100);
+        QuestRules.Status status = a.optChoice("status", QuestRules.Status.class);
+        JsonObject o = Paging.page(b.find(status, a.str("chapter", ""), a.str("query", "")), a, QuestTools::summary);
         JsonArray chapters = new JsonArray();
         for (QuestRules.ChapterView c : b.chapters()) {
             JsonObject j = new JsonObject();

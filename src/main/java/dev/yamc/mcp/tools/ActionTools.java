@@ -106,7 +106,7 @@ final class ActionTools {
 
         r.add(Gates.action(Tool.destructive("interact")).title("Interact")
                 .desc("Perform a single interaction like a mouse click. action: use_item (right-click air), use_on_block (right-click a block: x,y,z + face, or the crosshair block), attack (left-click entity by entity_id or crosshair entity), interact_entity (right-click entity), drop (drop one of held item), drop_stack, swap_hands, respawn (when dead). sneak=true sneaks for it, e.g. to place a block against one that opens a screen, or for a mod's sneak-click. Server enforces reach. Waits for the server, then returns input_sent, and confirmed with the changes seen (held items, the block and the one in front of it, the target, the screen). confirmed=false means no change was seen, not that it failed. screen_open names a screen that was already open: close it first (close_screen).")
-                .schema(Schema.of().enumStr("action", "What to do.", true, "use_item", "use_on_block", "attack", "interact_entity", "drop", "drop_stack", "swap_hands", "respawn")
+                .schema(Schema.of().reqChoice("action", "What to do.", Interaction.Action.class)
                         .enumStr("hand", "main (default) or off.", false, "main", "off")
                         .integer("x", "Block X for use_on_block").integer("y", "Block Y").integer("z", "Block Z")
                         .enumStr("face", "Block face for use_on_block (default: face toward the player).", false, "up", "down", "north", "south", "east", "west")

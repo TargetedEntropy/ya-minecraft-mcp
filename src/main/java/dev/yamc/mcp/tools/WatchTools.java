@@ -63,7 +63,7 @@ final class WatchTools {
                 .desc("Waits until a condition is true on the client, or the timeout. condition=block: the block at x, y, z is block "
                         + "and/or has properties. item: the player has at least count of item. screen: a screen is open whose class "
                         + "or title contains screen (default any; \"none\": no screen). Use wait_for_event for things that happen, like chat or damage.")
-                .schema(Schema.of().enumStr("condition", "What to wait for.", true, Args.choices(Condition.class).toArray(String[]::new))
+                .schema(Schema.of().reqChoice("condition", "What to wait for.", Condition.class)
                         .integer("x", "block: X.").integer("y", "block: Y.").integer("z", "block: Z.")
                         .str("block", "block: block id, e.g. minecraft:furnace.")
                         .strArray("properties", "block: state properties, e.g. [\"lit=true\"].")
@@ -182,10 +182,10 @@ final class WatchTools {
     private record Check(boolean met, String now) {}
 
     private static ToolResult waitUntil(Args a) throws Exception {
-        a.reqStr("condition");
+        Condition condition = a.reqChoice("condition", Condition.class);
         int timeout = a.integer("timeout_seconds", 30, 1, 300);
         return ToolResult.json(Ticker.run(() -> {
-            Supplier<Check> check = switch (a.choice("condition", Condition.BLOCK)) {
+            Supplier<Check> check = switch (condition) {
                 case BLOCK -> blockCheck(a);
                 case ITEM -> itemCheck(a);
                 case SCREEN -> screenCheck(a);

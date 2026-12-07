@@ -50,7 +50,7 @@ final class RegistryTools {
                         o.addProperty("tags", Mc.tagCount(e.getValue().registry()));
                         o.addProperty("data_driven", Regs.elementCodec(e.getValue().registry().key()) != null);
                         return o;
-                    }, 200));
+                    }));
                 }));
 
         r.add(Tool.reading("registry_entries").title("List registry entries")
@@ -134,7 +134,7 @@ final class RegistryTools {
         }).sorted(Comparator.comparing((Holder.Reference<T> h) -> Mc.id(h.key()))).toList();
         return Paging.page(list, a, h -> names || tags
                 ? RegistryJson.entry(reg, h, res.access(), names, tags, false)
-                : new JsonPrimitive(Mc.id(h.key()).toString()), 100);
+                : new JsonPrimitive(Mc.id(h.key()).toString()));
     }
 
     private static <T> JsonObject entry(Args a, Regs.Resolved<T> res) {
@@ -162,7 +162,7 @@ final class RegistryTools {
             e.addProperty("tag", "#" + s.key().location());
             e.addProperty("size", s.size());
             return e;
-        }, 100);
+        });
     }
 
     private static <T> JsonObject tagMembers(Args a, Regs.Resolved<T> res) {
@@ -177,7 +177,7 @@ final class RegistryTools {
             String n = Names.of(reg.key(), id, reg.get(id));
             if (n != null) e.addProperty("name", n);
             return e;
-        }, 200);
+        });
         o.addProperty("tag", "#" + tagId);
         return o;
     }

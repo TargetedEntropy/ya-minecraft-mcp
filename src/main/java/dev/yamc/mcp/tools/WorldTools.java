@@ -61,7 +61,7 @@ final class WorldTools {
                         if (i.getGameMode() != null) o.addProperty("gamemode", i.getGameMode().getName());
                         if (i.getTabListDisplayName() != null) o.addProperty("display_name", i.getTabListDisplayName().getString());
                         return o;
-                    }, 100));
+                    }));
                 }));
     }
 

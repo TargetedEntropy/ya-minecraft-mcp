@@ -67,14 +67,13 @@ final class TaskTools {
                         + "container_click for a certain slot." + STOPS)
                 .schema(TRANSFER.addTo(Schema.of().reqStr("item", "Item id.")
                         .reqInt("count", "How many (1 to 10000).")
-                        .enumStr("to", "Where to.", true, Args.choices(TransferTask.To.class).toArray(String[]::new))))
+                        .reqChoice("to", "Where to.", TransferTask.To.class)))
                 .anyThread()
                 .handler(a -> TRANSFER.run(a, () -> {
                     Item item = Ctx.item(a.reqStr("item"));
                     int count = a.reqInt("count");
                     if (count < 1 || count > 10_000) throw new ToolException("count must be 1 to 10000.");
-                    a.reqStr("to");
-                    TransferTask.To to = a.choice("to", TransferTask.To.CONTAINER);
+                    TransferTask.To to = a.reqChoice("to", TransferTask.To.class);
                     return guard -> new TransferTask(guard, item, count, to);
                 })));
 

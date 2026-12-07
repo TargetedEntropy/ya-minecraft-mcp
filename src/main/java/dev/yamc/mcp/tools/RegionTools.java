@@ -131,7 +131,7 @@ final class RegionTools {
     private static ToolResult compare(Args a) throws Exception {
         Region r = store().load(a.reqStr("name"));
         boolean idsOnly = a.bool("ids_only", false);
-        Region.Difference only = a.has("only") ? a.choice("only", Region.Difference.WRONG) : null;
+        Region.Difference only = a.optChoice("only", Region.Difference.class);
         record Found(BlockPos pos, Region.Difference kind, String saved, String now) {}
         List<Found> found = new ArrayList<>();
         int[] counts = new int[Region.Difference.values().length];
@@ -152,7 +152,7 @@ final class RegionTools {
             j.addProperty("saved", f.saved);
             j.addProperty("now", f.now);
             return j;
-        }, 100);
+        });
         for (Region.Difference d : Region.Difference.values()) o.addProperty(Args.choices(Region.Difference.class).get(d.ordinal()), counts[d.ordinal()]);
         o.addProperty("unloaded", unloaded[0]);
         o.addProperty("compared", r.blocks().length - unloaded[0]);

@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.json.EntityJson;
 import dev.yamc.mcp.mcp.Args;
@@ -47,7 +48,7 @@ final class EntityTools {
         IdFilter f = IdFilter.from(a, "-", "query", "-");
         List<Entity> list = l.getEntities(p, new AABB(p.position(), p.position()).inflate(r), e -> {
             if (e.distanceTo(p) > r) return false;
-            String tid = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
+            String tid = Regs.name(e.getType());
             if (type != null && !type.equals(tid)) return false;
             if (!"all".equals(cat) && !cat.equals(EntityJson.category(e))) return false;
             return f.test(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()), () -> e.getName().getString());

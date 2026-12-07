@@ -161,7 +161,7 @@ final class BlockTools {
                 b.addProperty("z", bp.getZ());
                 blocks.add(b);
             } else {
-                counts.merge(BuiltInRegistries.BLOCK.getKey(s.getBlock()).toString(), 1, Integer::sum);
+                counts.merge(Regs.name(s.getBlock()), 1, Integer::sum);
             }
         }
         JsonObject o = new JsonObject();

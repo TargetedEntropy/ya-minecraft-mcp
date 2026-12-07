@@ -4,6 +4,7 @@ import dev.yamc.mcp.platform.Settings;
 import dev.yamc.mcp.mcp.ToolException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.thread.BlockableEventLoop;
 
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -20,24 +21,18 @@ public final class ClientThread {
     private ClientThread() {}
 
     public static <T> T call(Callable<T> task) throws Exception {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.isSameThread()) return task.call();
-        CompletableFuture<T> f = new CompletableFuture<>();
-        mc.execute(() -> {
-            if (f.isDone()) return; // the caller gave up waiting
-            try {
-                f.complete(task.call());
-            } catch (Throwable t) {
-                f.completeExceptionally(t);
-            }
-        });
-        return await(f, Settings.CLIENT_THREAD_TIMEOUT_MS.get(), "client thread");
+        return run(Minecraft.getInstance(), task, Settings.CLIENT_THREAD_TIMEOUT_MS.get(), "client thread");
     }
 
     public static <T> T callServer(MinecraftServer server, Callable<T> task, long timeoutMs) throws Exception {
-        if (server.isSameThread()) return task.call();
+        return run(server, task, timeoutMs, "integrated server thread");
+    }
+
+    /** Runs the task on the loop's thread (now, if this is it) and waits for it. */
+    private static <T> T run(BlockableEventLoop<?> loop, Callable<T> task, long timeoutMs, String what) throws Exception {
+        if (loop.isSameThread()) return task.call();
         CompletableFuture<T> f = new CompletableFuture<>();
-        server.execute(() -> {
+        loop.execute(() -> {
             if (f.isDone()) return; // the caller gave up waiting
             try {
                 f.complete(task.call());
@@ -45,7 +40,7 @@ public final class ClientThread {
                 f.completeExceptionally(t);
             }
         });
-        return await(f, timeoutMs, "integrated server thread");
+        return await(f, timeoutMs, what);
     }
 
     public static <T> T await(CompletableFuture<T> f, long timeoutMs, String what) throws Exception {

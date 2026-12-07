@@ -1,12 +1,12 @@
 package dev.yamc.mcp.recipe;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.util.IdentityCache;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
@@ -71,7 +71,7 @@ public final class Recipes {
         List<Optional<Ing>> slots = new ArrayList<>(); // empty: an empty cell
         int width = 0, height = 0;
         //? if >=1.21.2 {
-        /*var id = Mc.id(h.id());
+        /*var id = Regs.id(h.id());
         String group = r.group();
         if (r instanceof ShapedRecipe sr) {
             width = sr.getWidth();

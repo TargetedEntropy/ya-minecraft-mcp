@@ -1,11 +1,11 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.McClient;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.json.Stacks;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.tasks.Clearing;
 import dev.yamc.mcp.tasks.Guard;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -83,7 +83,7 @@ abstract class SlotTask extends PhasedTask {
     // ------------------------------------------------------------------ clicks
 
     protected final void click(Slot slot, int button, String type) {
-        Mc.containerClick(Ctx.mc(), player, menu.containerId, slot.index, button, type);
+        McClient.containerClick(Ctx.mc(), player, menu.containerId, slot.index, button, type);
     }
 
     /** Picks up a slot's whole stack; what is left of it goes back there. */

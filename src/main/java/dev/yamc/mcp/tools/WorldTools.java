@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import dev.yamc.mcp.util.Mc;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.json.BlockJson;
@@ -52,11 +53,11 @@ final class WorldTools {
                     var c = Ctx.mc().getConnection();
                     if (c == null) throw new ToolException("Not connected to a world.");
                     List<PlayerInfo> list = new ArrayList<>(c.getOnlinePlayers());
-                    list.sort(Comparator.comparing(i -> Mc.name(i.getProfile()), String.CASE_INSENSITIVE_ORDER));
+                    list.sort(Comparator.comparing(i -> Mc.profileName(i.getProfile()), String.CASE_INSENSITIVE_ORDER));
                     return ToolResult.json(Paging.page(list, a, i -> {
                         JsonObject o = new JsonObject();
-                        o.addProperty("name", Mc.name(i.getProfile()));
-                        o.addProperty("uuid", Mc.id(i.getProfile()).toString());
+                        o.addProperty("name", Mc.profileName(i.getProfile()));
+                        o.addProperty("uuid", Mc.profileId(i.getProfile()).toString());
                         o.addProperty("ping_ms", i.getLatency());
                         if (i.getGameMode() != null) o.addProperty("gamemode", i.getGameMode().getName());
                         if (i.getTabListDisplayName() != null) o.addProperty("display_name", i.getTabListDisplayName().getString());
@@ -70,7 +71,7 @@ final class WorldTools {
         ClientLevel l = Ctx.level();
         LocalPlayer p = Ctx.player();
         JsonObject o = new JsonObject();
-        o.addProperty("dimension", Mc.id(l.dimension()).toString());
+        o.addProperty("dimension", Regs.id(l.dimension()).toString());
         o.addProperty("dimension_type", l.dimensionTypeRegistration().getRegisteredName());
         long dayTime = Mc.dayTime(l);
         o.addProperty("day", dayTime / 24000L);

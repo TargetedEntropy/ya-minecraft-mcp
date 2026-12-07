@@ -73,7 +73,7 @@ public final class IntegratedServer {
     /** The server's level for a dimension, or a ToolException. Server thread. */
     public static ServerLevel level(MinecraftServer s, ResourceKey<Level> dimension) {
         ServerLevel l = s.getLevel(dimension);
-        if (l == null) throw new ToolException("The server has no level " + Mc.id(dimension) + ".");
+        if (l == null) throw new ToolException("The server has no level " + Regs.id(dimension) + ".");
         return l;
     }
 

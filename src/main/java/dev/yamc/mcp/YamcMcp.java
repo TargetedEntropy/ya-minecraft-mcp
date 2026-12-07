@@ -1,6 +1,6 @@
 package dev.yamc.mcp;
 
-import dev.yamc.mcp.util.Mc;
+import dev.yamc.mcp.util.McClient;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.yamc.mcp.mcp.McpHttpServer;
@@ -123,8 +123,8 @@ public final class YamcMcp {
                     msg(Component.literal("[YAMC MCP] ").withStyle(ChatFormatting.AQUA)
                             .append(Component.literal("Claude Code setup command copied to clipboard. ").withStyle(ChatFormatting.WHITE))
                             .append(Component.literal("(hover)").withStyle(s -> s.withColor(ChatFormatting.GRAY)
-                                    .withHoverEvent(Mc.showText(Component.literal(cmd)))
-                                    .withClickEvent(Mc.copyToClipboard(cmd)))));
+                                    .withHoverEvent(McClient.showText(Component.literal(cmd)))
+                                    .withClickEvent(McClient.copyToClipboard(cmd)))));
                     return Command.SINGLE_SUCCESS;
                 }));
     }
@@ -144,6 +144,6 @@ public final class YamcMcp {
 
     private static void msg(Component c) {
         var p = Minecraft.getInstance().player;
-        if (p != null) Mc.message(p, c, false);
+        if (p != null) McClient.message(p, c, false);
     }
 }

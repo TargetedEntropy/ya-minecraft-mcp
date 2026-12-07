@@ -1,5 +1,6 @@
 package dev.yamc.mcp.debug;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -73,7 +74,7 @@ public final class AssetAudit {
     private <T> int each(Registry<T> reg, String namespace, String kind, BiConsumer<T, Set<String>> audit, List<JsonObject> out) {
         int n = 0;
         for (var e : reg.entrySet()) {
-            ResourceLocation id = Mc.id(e.getKey());
+            ResourceLocation id = Regs.id(e.getKey());
             if (!id.getNamespace().equals(namespace)) continue;
             n++;
             Set<String> issues = new LinkedHashSet<>();
@@ -97,8 +98,8 @@ public final class AssetAudit {
         if (json.isEmpty()) issues.add("no blockstate file " + file);
         else for (ResourceLocation m : modelRefs(json.get())) modelOk(m, "blockstate", issues);
         if (server != null) {
-            ResourceLocation loot = Mc.lootTable(b);
-            if (loot != null && Mc.lootTable(server, loot) == null) issues.add("no loot table " + loot + " (the block drops nothing, unless its code adds drops)");
+            ResourceLocation loot = Regs.lootTable(b);
+            if (loot != null && Regs.lootTable(server, loot) == null) issues.add("no loot table " + loot + " (the block drops nothing, unless its code adds drops)");
         }
     }
 

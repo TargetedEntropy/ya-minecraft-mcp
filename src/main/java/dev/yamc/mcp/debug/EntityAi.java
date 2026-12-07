@@ -1,9 +1,9 @@
 package dev.yamc.mcp.debug;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
@@ -46,7 +46,7 @@ public final class EntityAi {
             if (target != null) {
                 JsonObject t = new JsonObject();
                 t.addProperty("entity_id", target.getId());
-                t.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString());
+                t.addProperty("type", Regs.name(target.getType()));
                 o.add("target", t);
             }
             o.addProperty("no_ai", mob.isNoAi());
@@ -59,7 +59,7 @@ public final class EntityAi {
 
     private static JsonArray attributes(LivingEntity e) {
         JsonArray out = new JsonArray();
-        Mc.holders(BuiltInRegistries.ATTRIBUTE).forEach(h -> {
+        Regs.holders(BuiltInRegistries.ATTRIBUTE).forEach(h -> {
             AttributeInstance inst = e.getAttribute(h);
             if (inst == null) return;
             JsonObject x = new JsonObject();

@@ -1,12 +1,12 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.json.RecipeJson;
 import dev.yamc.mcp.planning.Plan;
 import dev.yamc.mcp.recipe.RecipeView;
 import dev.yamc.mcp.util.Json;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 
 import java.util.Collection;
@@ -92,7 +92,7 @@ final class PlanJson {
     }
 
     private static String id(Item item) {
-        return BuiltInRegistries.ITEM.getKey(item).toString();
+        return Regs.name(item);
     }
 
     private static Map<String, Integer> byId(Map<Item, Integer> counts) {

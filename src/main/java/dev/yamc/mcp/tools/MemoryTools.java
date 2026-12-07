@@ -13,11 +13,9 @@ import dev.yamc.mcp.memory.WorldStore;
 import dev.yamc.mcp.platform.Settings;
 import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
 import dev.yamc.mcp.util.Paging;
 import dev.yamc.mcp.util.Regs;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import org.jetbrains.annotations.Nullable;
 
@@ -122,7 +120,7 @@ final class MemoryTools {
     /** Distance from the player, or null if it is in another dimension. */
     @Nullable
     static Double distance(String dimension, int x, int y, int z) {
-        if (!Mc.id(Ctx.level().dimension()).toString().equals(dimension)) return null;
+        if (!Regs.id(Ctx.level().dimension()).toString().equals(dimension)) return null;
         return Json.round(Math.sqrt(Ctx.player().blockPosition().distSqr(new BlockPos(x, y, z))));
     }
 
@@ -153,7 +151,7 @@ final class MemoryTools {
             BlockPos pos = a.has("x") || a.has("y") || a.has("z") ? Ctx.reqPos(a) : Ctx.player().blockPosition();
             if (!store.waypoints().containsKey(name) && store.waypoints().size() >= MAX_WAYPOINTS)
                 throw new ToolException("There are already " + MAX_WAYPOINTS + " waypoints in this world. Remove one first.");
-            var old = store.waypoints().put(name, new WorldStore.Waypoint(Mc.id(Ctx.level().dimension()).toString(),
+            var old = store.waypoints().put(name, new WorldStore.Waypoint(Regs.id(Ctx.level().dimension()).toString(),
                     pos.getX(), pos.getY(), pos.getZ(), note, System.currentTimeMillis()));
             JsonObject o = new JsonObject();
             o.addProperty("name", name);
@@ -165,7 +163,7 @@ final class MemoryTools {
 
     private static ToolResult findItem(Args a) {
         Set<Item> items = Regs.items(a.reqStr("item"));
-        Set<String> ids = items.stream().map(i -> BuiltInRegistries.ITEM.getKey(i).toString()).collect(Collectors.toSet());
+        Set<String> ids = items.stream().map(i -> Regs.name(i)).collect(Collectors.toSet());
         WorldStore store = WorldMemory.store();
         List<WorldStore.Container> found = new ArrayList<>();
         for (WorldStore.Container c : store.containers()) if (c.items().keySet().stream().anyMatch(ids::contains)) found.add(c);
@@ -207,7 +205,7 @@ final class MemoryTools {
     }
 
     private static ToolResult findTrade(Args a) {
-        Set<String> ids = Regs.items(a.reqStr("item")).stream().map(i -> BuiltInRegistries.ITEM.getKey(i).toString()).collect(Collectors.toSet());
+        Set<String> ids = Regs.items(a.reqStr("item")).stream().map(i -> Regs.name(i)).collect(Collectors.toSet());
         Side side = a.choice("side", Side.ANY);
         Predicate<WorldStore.Offer> matches = o -> side != Side.BUYS && ids.contains(o.sells())
                 || side != Side.SELLS && (ids.contains(o.buys()) || o.buys2() != null && ids.contains(o.buys2()));

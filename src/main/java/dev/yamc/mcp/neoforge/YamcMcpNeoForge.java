@@ -1,5 +1,6 @@
 package dev.yamc.mcp.neoforge;
 
+import dev.yamc.mcp.util.McClient;
 //? if neoforge {
 import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.client.ClientEvents;
@@ -47,10 +48,10 @@ public final class YamcMcpNeoForge {
         });
         //? if >=26.1 {
         /*bus.addListener(RenderLevelStageEvent.AfterOpaqueFeatures.class, e ->
-                ClientEvents.renderLevel(e.getPoseStack(), dev.yamc.mcp.util.Mc.camera(net.minecraft.client.Minecraft.getInstance())));
+                ClientEvents.renderLevel(e.getPoseStack(), dev.yamc.mcp.util.McClient.camera(net.minecraft.client.Minecraft.getInstance())));
         *///?} elif >=1.21.9 {
         /*bus.addListener(RenderLevelStageEvent.AfterEntities.class, e ->
-                ClientEvents.renderLevel(e.getPoseStack(), dev.yamc.mcp.util.Mc.camera(net.minecraft.client.Minecraft.getInstance())));
+                ClientEvents.renderLevel(e.getPoseStack(), dev.yamc.mcp.util.McClient.camera(net.minecraft.client.Minecraft.getInstance())));
         *///?} elif >=1.21.6 {
         /*bus.addListener(RenderLevelStageEvent.AfterBlockEntities.class, e -> ClientEvents.renderLevel(e.getPoseStack(), e.getCamera()));
         *///?} else {

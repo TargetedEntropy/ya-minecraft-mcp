@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.ToolException;
@@ -9,7 +10,6 @@ import dev.yamc.mcp.recipe.Recipes;
 import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.IntegratedServer;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
 import dev.yamc.mcp.util.Source;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
@@ -36,7 +36,7 @@ record RecipeSource(List<RecipeView> recipes, HolderLookup.Provider regs, Origin
 
     private static Captured fromServer() throws Exception {
         return IntegratedServer.call(s -> {
-            HolderLookup.Provider regs = Mc.serverRegistries(s);
+            HolderLookup.Provider regs = Regs.serverRegistries(s);
             return new Captured(Recipes.capture(s.getRecipeManager(), regs, s.overworld()), regs, Origin.INTEGRATED_SERVER);
         });
     }

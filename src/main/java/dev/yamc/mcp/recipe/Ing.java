@@ -1,7 +1,7 @@
 package dev.yamc.mcp.recipe;
 
+import dev.yamc.mcp.util.Regs;
 import dev.yamc.mcp.platform.Platform;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
@@ -43,7 +43,7 @@ public record Ing(List<Item> options, @Nullable Platform.CustomIngredient custom
         StringBuilder b = new StringBuilder();
         if (custom != null) b.append("custom:").append(custom.identity()).append(';');
         else if (options.isEmpty()) b.append("nothing:").append(tags()).append(';');
-        options.stream().map(i -> BuiltInRegistries.ITEM.getKey(i).toString()).sorted().forEach(x -> b.append(x).append(','));
+        options.stream().map(i -> Regs.name(i)).sorted().forEach(x -> b.append(x).append(','));
         return b.toString();
     }
 }

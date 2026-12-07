@@ -1,5 +1,6 @@
 package dev.yamc.mcp.json;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.recipe.Ing;
@@ -7,7 +8,6 @@ import dev.yamc.mcp.recipe.RecipeView;
 import dev.yamc.mcp.recipe.Traits;
 import dev.yamc.mcp.util.Json;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 
 import java.util.LinkedHashMap;
@@ -32,7 +32,7 @@ public final class RecipeJson {
         JsonArray arr = new JsonArray();
         for (Item i : ing.options()) {
             if (arr.size() >= MAX_LISTED_OPTIONS) break;
-            arr.add(BuiltInRegistries.ITEM.getKey(i).toString());
+            arr.add(Regs.name(i));
         }
         o.add("items", arr);
         if (ing.options().size() > MAX_LISTED_OPTIONS) o.addProperty("item_count", ing.options().size());

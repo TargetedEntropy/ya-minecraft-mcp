@@ -1,5 +1,7 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
+import dev.yamc.mcp.util.McClient;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.client.EventLog;
 import dev.yamc.mcp.client.Markers;
@@ -22,7 +24,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -140,7 +141,7 @@ final class ActionTools {
                     var menu = p.containerMenu;
                     int slot = a.reqInt("slot");
                     if (slot != -999 && (slot < 0 || slot >= menu.slots.size())) throw new ToolException("Slot out of range 0-" + (menu.slots.size() - 1));
-                    Mc.containerClick(mc, p, menu.containerId, slot, a.integer("button", 0), a.str("click_type", "pickup"));
+                    McClient.containerClick(mc, p, menu.containerId, slot, a.integer("button", 0), a.str("click_type", "pickup"));
                     JsonObject o = new JsonObject();
                     o.addProperty("container_id", menu.containerId);
                     if (slot >= 0) o.add("slot_now", Stacks.json(menu.getSlot(slot).getItem(), false, p.registryAccess()));
@@ -152,7 +153,7 @@ final class ActionTools {
                 .desc("Open the player's inventory screen.")
                 .handler(a -> {
                     LocalPlayer p = Ctx.player();
-                    Mc.setScreen(Ctx.mc(), new InventoryScreen(p));
+                    McClient.setScreen(Ctx.mc(), new InventoryScreen(p));
                     return ToolResult.ok("inventory opened");
                 }));
 
@@ -161,11 +162,11 @@ final class ActionTools {
                         + "returns to another one (such as a settings page) goes back to it; call again to close that.")
                 .handler(a -> {
                     Minecraft mc = Ctx.mc();
-                    var screen = Mc.screen(mc);
+                    var screen = McClient.screen(mc);
                     if (screen == null) return ToolResult.ok("no screen open");
                     String name = screen.getClass().getSimpleName();
                     screen.onClose(); // what Escape does; containers close themselves on the server
-                    var now = Mc.screen(mc);
+                    var now = McClient.screen(mc);
                     return ToolResult.ok("closed " + name + (now == null ? "" : "; now open: " + now.getClass().getSimpleName()));
                 }));
 
@@ -207,7 +208,7 @@ final class ActionTools {
                     String msg = a.reqStr("message");
                     String mode = a.str("mode", "chat");
                     switch (mode) {
-                        case "actionbar" -> Mc.message(Ctx.player(), Component.literal(msg), true);
+                        case "actionbar" -> McClient.message(Ctx.player(), Component.literal(msg), true);
                         case "title" -> {
                             //? if >=26.2 {
                             /*net.minecraft.client.gui.Hud hud = mc.gui.hud;
@@ -219,8 +220,8 @@ final class ActionTools {
                                 hud.setSubtitle(Component.literal(msg));
                             } else hud.setTitle(Component.literal(msg));
                         }
-                        case "toast" -> Mc.toast(mc, Component.literal(a.str("title", "Claude")), Component.literal(msg));
-                        default -> Mc.message(Ctx.player(), Component.literal("[Claude] ").withStyle(ChatFormatting.LIGHT_PURPLE)
+                        case "toast" -> McClient.toast(mc, Component.literal(a.str("title", "Claude")), Component.literal(msg));
+                        default -> McClient.message(Ctx.player(), Component.literal("[Claude] ").withStyle(ChatFormatting.LIGHT_PURPLE)
                                 .append(Component.literal(msg).withStyle(ChatFormatting.WHITE)), false);
                     }
                     return ToolResult.ok("shown");
@@ -270,7 +271,7 @@ final class ActionTools {
             if (state.isAir()) throw new ToolException("Block at " + pos.toShortString() + " is already air.");
             double dist = p.getEyePosition().distanceTo(Vec3.atCenterOf(pos));
             if (dist > p.blockInteractionRange() + 0.5) throw new ToolException("Block is out of reach (" + Json.round(dist) + " > " + p.blockInteractionRange() + ").");
-            String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+            String blockId = Regs.name(state.getBlock());
             p.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos));
             Direction face = Interaction.faceToward(p, pos);
             Minecraft mc = Ctx.mc();

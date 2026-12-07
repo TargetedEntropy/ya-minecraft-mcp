@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.YamcMcp;
@@ -19,7 +20,6 @@ import dev.yamc.mcp.util.Json;
 import dev.yamc.mcp.util.Mc;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
@@ -161,7 +161,7 @@ final class InspectTools {
             o.addProperty("exists", false);
             return new View(o, null, null);
         }
-        o.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
+        o.addProperty("type", Regs.name(e.getType()));
         o.addProperty("class", e.getClass().getName());
         o.addProperty("uuid", e.getUUID().toString());
         o.add("pos", Json.vec(e.position()));

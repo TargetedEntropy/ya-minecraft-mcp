@@ -11,7 +11,6 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentMap;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -42,9 +41,9 @@ public final class RegistryJson {
     public static <T> JsonObject entry(Registry<T> reg, Holder.Reference<T> h, HolderLookup.Provider access,
                                        boolean name, boolean tags, boolean data) {
         JsonObject o = new JsonObject();
-        o.addProperty("id", Mc.id(h.key()).toString());
+        o.addProperty("id", Regs.id(h.key()).toString());
         if (name) {
-            String n = Names.of(reg.key(), Mc.id(h.key()), h.value());
+            String n = Names.of(reg.key(), Regs.id(h.key()), h.value());
             if (n != null) o.addProperty("name", n);
         }
         if (tags) o.add("tags", tags(h));
@@ -65,8 +64,8 @@ public final class RegistryJson {
             d.addProperty("friction", b.getFriction());
             if (b.getSpeedFactor() != 1f) d.addProperty("speed_factor", b.getSpeedFactor());
             if (b.getJumpFactor() != 1f) d.addProperty("jump_factor", b.getJumpFactor());
-            d.addProperty("item", BuiltInRegistries.ITEM.getKey(b.asItem()).toString());
-            if (Mc.lootTable(b) != null) d.addProperty("loot_table", Mc.lootTable(b).toString());
+            d.addProperty("item", Regs.name(b.asItem()));
+            if (Regs.lootTable(b) != null) d.addProperty("loot_table", Regs.lootTable(b).toString());
             d.addProperty("state_count", b.getStateDefinition().getPossibleStates().size());
             JsonObject props = new JsonObject();
             for (Property<?> p : b.getStateDefinition().getProperties()) props.add(p.getName(), BlockJson.possibleValues(p));
@@ -77,9 +76,9 @@ public final class RegistryJson {
         }
         if (v instanceof Item i) {
             d.addProperty("max_stack", i.getDefaultMaxStackSize());
-            if (i instanceof BlockItem bi) d.addProperty("block", BuiltInRegistries.BLOCK.getKey(bi.getBlock()).toString());
+            if (i instanceof BlockItem bi) d.addProperty("block", Regs.name(bi.getBlock()));
             ItemStack rem = Mc.craftingRemainder(i);
-            if (!rem.isEmpty()) d.addProperty("crafting_remainder", BuiltInRegistries.ITEM.getKey(rem.getItem()).toString());
+            if (!rem.isEmpty()) d.addProperty("crafting_remainder", Regs.name(rem.getItem()));
             d.add("default_components", Json.encode(DataComponentMap.CODEC, i.components(), access));
             return d;
         }
@@ -90,7 +89,7 @@ public final class RegistryJson {
             d.addProperty("fire_immune", e.fireImmune());
             d.addProperty("summonable", e.canSummon());
             d.addProperty("tracking_range_chunks", e.clientTrackingRange());
-            if (Mc.lootTable(e) != null) d.addProperty("loot_table", Mc.lootTable(e).toString());
+            if (Regs.lootTable(e) != null) d.addProperty("loot_table", Regs.lootTable(e).toString());
             return d;
         }
         if (v instanceof MobEffect m) {
@@ -121,7 +120,7 @@ public final class RegistryJson {
             return d;
         }
         if (v instanceof Fluid f) {
-            d.addProperty("bucket", BuiltInRegistries.ITEM.getKey(f.getBucket()).toString());
+            d.addProperty("bucket", Regs.name(f.getBucket()));
             d.addProperty("source", f.isSource(f.defaultFluidState()));
             return d;
         }

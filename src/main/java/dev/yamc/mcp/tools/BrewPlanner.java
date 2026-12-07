@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.ToolException;
@@ -8,7 +9,6 @@ import dev.yamc.mcp.recipe.Brewing;
 import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.Inventories;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -45,13 +45,13 @@ final class BrewPlanner {
     private record State(Item item, String potion) {
         static State of(ItemStack s) {
             var contents = s.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).potion();
-            return new State(s.getItem(), contents.map(p -> Mc.id(p.unwrapKey().orElseThrow()).toString()).orElse(""));
+            return new State(s.getItem(), contents.map(p -> Regs.id(p.unwrapKey().orElseThrow()).toString()).orElse(""));
         }
     }
 
     static JsonObject plan(Args a) throws Exception {
         var id = Args.parseId(a.reqStr("potion"));
-        Holder<Potion> potion = Mc.holder(BuiltInRegistries.POTION, id).orElseThrow(() ->
+        Holder<Potion> potion = Regs.holder(BuiltInRegistries.POTION, id).orElseThrow(() ->
                 new ToolException("Unknown potion '" + id + "'. Use registry_entries registry=minecraft:potion."));
         Form form = a.choice("form", Form.POTION);
         Brewing.Rules rules = Brewing.rules();
@@ -74,17 +74,17 @@ final class BrewPlanner {
         o.add("steps", Json.array(path, e -> {
             JsonObject j = new JsonObject();
             j.addProperty("from", name(stacks.get(e.from())));
-            j.addProperty("ingredient", BuiltInRegistries.ITEM.getKey(e.by()).toString());
+            j.addProperty("ingredient", Regs.name(e.by()));
             j.addProperty("makes", name(stacks.get(e.to())));
             return j;
         }));
         Map<String, Integer> ingredients = new LinkedHashMap<>();
-        for (var e : path) ingredients.merge(BuiltInRegistries.ITEM.getKey(e.by()).toString(), 1, Integer::sum);
+        for (var e : path) ingredients.merge(Regs.name(e.by()), 1, Integer::sum);
         o.add("ingredients_per_brew", PlanJson.counts(ingredients));
         Map<String, Integer> carried = ClientThread.call(() -> {
             Map<String, Integer> out = new TreeMap<>();
             Inventories.counts(Ctx.player().getInventory(), false).forEach((item, n) -> {
-                String key = BuiltInRegistries.ITEM.getKey(item).toString();
+                String key = Regs.name(item);
                 if (ingredients.containsKey(key)) out.put(key, n);
             });
             return out;

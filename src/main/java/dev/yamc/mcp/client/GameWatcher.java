@@ -1,12 +1,12 @@
 package dev.yamc.mcp.client;
 
+import dev.yamc.mcp.util.Regs;
 import dev.yamc.mcp.util.Mc;
 import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Holder;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -73,7 +73,7 @@ final class GameWatcher {
             Watch.of(1, LocalPlayer::isDeadOrDying, (was, dead, p) -> {
                 if (dead) death(p);
             }),
-            Watch.of(1, p -> Mc.id(p.level().dimension()).toString(), (from, to, p) -> emit(GameEvent.DIMENSION_CHANGE, "from", from, "to", to)),
+            Watch.of(1, p -> Regs.id(p.level().dimension()).toString(), (from, to, p) -> emit(GameEvent.DIMENSION_CHANGE, "from", from, "to", to)),
             Watch.of(1, p -> p.experienceLevel, (from, to, p) -> {
                 if (to > from) {
                     JsonObject d = new JsonObject();
@@ -133,7 +133,7 @@ final class GameWatcher {
     private static void death(LocalPlayer p) {
         JsonObject d = new JsonObject();
         d.add("pos", Json.pos(p.blockPosition()));
-        d.addProperty("dimension", Mc.id(p.level().dimension()).toString());
+        d.addProperty("dimension", Regs.id(p.level().dimension()).toString());
         EventLog.add(GameEvent.DEATH, d);
     }
 
@@ -165,7 +165,7 @@ final class GameWatcher {
             int delta = inv.getOrDefault(it, 0) - before.getOrDefault(it, 0);
             if (delta == 0) continue;
             JsonObject d = new JsonObject();
-            d.addProperty("item", BuiltInRegistries.ITEM.getKey(it).toString());
+            d.addProperty("item", Regs.name(it));
             d.addProperty("delta", delta);
             d.addProperty("now", inv.getOrDefault(it, 0));
             EventLog.add(delta > 0 ? GameEvent.ITEM_GAINED : GameEvent.ITEM_LOST, d);
@@ -182,7 +182,7 @@ final class GameWatcher {
         } else if (sender != null && !Objects.equals(sender, net.minecraft.Util.NIL_UUID)) {
             d.addProperty("sender_uuid", sender.toString());
             var info = Minecraft.getInstance().getConnection() == null ? null : Minecraft.getInstance().getConnection().getPlayerInfo(sender);
-            if (info != null) d.addProperty("sender", Mc.name(info.getProfile()));
+            if (info != null) d.addProperty("sender", Mc.profileName(info.getProfile()));
         }
         if (type == GameEvent.ACTIONBAR) {
             long key = text.hashCode();

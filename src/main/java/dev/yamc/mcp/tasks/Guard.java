@@ -1,8 +1,8 @@
 package dev.yamc.mcp.tasks;
 
+import dev.yamc.mcp.util.McClient;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.platform.Settings;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
@@ -30,7 +30,7 @@ public final class Guard {
         requireAllowed();
         if (mc.isPaused()) throw new ToolException("The game is paused. Close the menu, or press F3+P in game to disable pause-on-focus-loss.");
         if (player.isDeadOrDying()) throw new ToolException("The player is dead.");
-        screen = Mc.screen(mc);
+        screen = McClient.screen(mc);
         menu = player.containerMenu;
         health = health();
         hurtTime = player.hurtTime;
@@ -57,7 +57,7 @@ public final class Guard {
         health = health(); // healing first does not hide damage
         hurtTime = player.hurtTime;
         if (damaged) return "the player took damage";
-        if (Mc.screen(mc) != screen || player.containerMenu != menu) return "a screen was opened or closed";
+        if (McClient.screen(mc) != screen || player.containerMenu != menu) return "a screen was opened or closed";
         if (mc.isPaused()) return "the game was paused";
         if (System.currentTimeMillis() > deadline) return "it ran out of time";
         return null;

@@ -9,7 +9,6 @@ import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.Inventories;
 import dev.yamc.mcp.util.Json;
 import dev.yamc.mcp.util.Regs;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 
 import java.util.HashSet;
@@ -45,7 +44,7 @@ final class CraftPlanner {
     }
 
     private static String noRecipe(RecipeGraph graph, Item target, Set<String> types) {
-        String id = BuiltInRegistries.ITEM.getKey(target).toString();
+        String id = Regs.name(target);
         List<RecipeGraph.Skipped> skipped = graph.skippedFor(target);
         StringBuilder s = new StringBuilder("No " + types + " recipe that can be planned with makes " + id + ".");
         if (!skipped.isEmpty()) s.append(" These make it but were skipped: ").append(Json.GSON.toJson(PlanJson.skipped(graph, target))).append('.');

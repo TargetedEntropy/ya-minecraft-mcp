@@ -1,7 +1,7 @@
 package dev.yamc.mcp.client;
 
+import dev.yamc.mcp.util.McClient;
 import net.minecraft.core.registries.Registries;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.world.Difficulty;
@@ -32,7 +32,7 @@ final class DevAutoWorld {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             if (mc.getLevelSource().levelExists(name)) {
-                mc.createWorldOpenFlows().openWorld(name, () -> Mc.setScreen(mc, new TitleScreen()));
+                mc.createWorldOpenFlows().openWorld(name, () -> McClient.setScreen(mc, new TitleScreen()));
             } else {
                 boolean flat = Boolean.getBoolean("yamcmcp.devFlatWorld");
                 Difficulty difficulty = flat ? Difficulty.PEACEFUL : Difficulty.NORMAL;

@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.McClient;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.client.Ticker;
@@ -11,7 +12,6 @@ import dev.yamc.mcp.mcp.Tool;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.KeyMapping;
 
 import java.util.Arrays;
@@ -64,7 +64,7 @@ final class ClientDevTools {
         JsonArray out = new JsonArray();
         for (KeyMapping k : Ctx.mc().options.keyMappings) {
             String display = net.minecraft.network.chat.Component.translatable(k.getName()).getString();
-            String category = Mc.keyCategory(k);
+            String category = McClient.keyCategory(k);
             String key = k.getTranslatedKeyMessage().getString();
             if (!q.isEmpty() && Arrays.stream(new String[]{k.getName(), display, category, key, k.saveString()})
                     .noneMatch(s -> s.toLowerCase(Locale.ROOT).contains(q))) continue;

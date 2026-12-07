@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import dev.yamc.mcp.util.Mc;
 import java.util.List;
 import dev.yamc.mcp.util.Inventories;
@@ -42,14 +43,14 @@ final class PlayerTools {
         JsonObject o = new JsonObject();
         o.addProperty("game_time", p.level().getGameTime());
         o.addProperty("timestamp_ms", System.currentTimeMillis());
-        o.addProperty("name", Mc.name(p.getGameProfile()));
+        o.addProperty("name", Mc.profileName(p.getGameProfile()));
         o.addProperty("uuid", p.getUUID().toString());
         o.add("position", Json.vec(p.position()));
         o.add("block_position", Json.pos(p.blockPosition()));
         o.addProperty("yaw", Json.round(net.minecraft.util.Mth.wrapDegrees(p.getYRot())));
         o.addProperty("pitch", Json.round(p.getXRot()));
         o.addProperty("facing", p.getDirection().getName());
-        o.addProperty("dimension", Mc.id(p.level().dimension()).toString());
+        o.addProperty("dimension", Regs.id(p.level().dimension()).toString());
         o.addProperty("biome", p.level().getBiome(p.blockPosition()).getRegisteredName());
         o.addProperty("health", p.getHealth());
         o.addProperty("max_health", p.getMaxHealth());
@@ -83,7 +84,7 @@ final class PlayerTools {
         o.add("velocity", Json.vec(p.getDeltaMovement()));
         if (p.getVehicle() != null) {
             JsonObject v = new JsonObject();
-            v.addProperty("type", net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(p.getVehicle().getType()).toString());
+            v.addProperty("type", Regs.name(p.getVehicle().getType()));
             v.addProperty("entity_id", p.getVehicle().getId());
             o.add("vehicle", v);
         }

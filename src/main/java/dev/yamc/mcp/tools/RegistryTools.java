@@ -1,6 +1,5 @@
 package dev.yamc.mcp.tools;
 
-import dev.yamc.mcp.util.Mc;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.mojang.datafixers.util.Pair;
@@ -47,7 +46,7 @@ final class RegistryTools {
                         o.addProperty("id", e.getKey().toString());
                         o.addProperty("source", e.getValue().source());
                         o.addProperty("size", e.getValue().registry().size());
-                        o.addProperty("tags", Mc.tagCount(e.getValue().registry()));
+                        o.addProperty("tags", Regs.tagCount(e.getValue().registry()));
                         o.addProperty("data_driven", Regs.elementCodec(e.getValue().registry().key()) != null);
                         return o;
                     }));
@@ -107,20 +106,20 @@ final class RegistryTools {
     private static JsonObject withRegistry(Args a, Body body) {
         Regs.Resolved<?> res = Regs.resolve(a.reqId("registry"), Source.from(a));
         JsonObject o = body.apply(a, res);
-        o.addProperty("registry", Mc.id(res.registry().key()).toString());
+        o.addProperty("registry", Regs.id(res.registry().key()).toString());
         o.addProperty("source", res.source());
         return o;
     }
 
     static <T> Holder.Reference<T> holder(Registry<T> reg, ResourceLocation id) {
-        return Mc.holder(reg, id).orElseThrow(() -> new ToolException("No entry '" + id + "' in registry " + Mc.id(reg.key())
+        return Regs.holder(reg, id).orElseThrow(() -> new ToolException("No entry '" + id + "' in registry " + Regs.id(reg.key())
                 + ". Use registry_entries with query= to search."));
     }
 
     static <T> Set<ResourceLocation> tagMemberIds(Registry<T> reg, ResourceLocation tagId) {
-        HolderSet.Named<T> set = Mc.tag(reg, TagKey.create(reg.key(), tagId)).orElseThrow(() ->
-                new ToolException("Unknown tag #" + tagId + " in registry " + Mc.id(reg.key()) + ". Use tags_list."));
-        return set.stream().flatMap(h -> h.unwrapKey().stream()).map(Mc::id).collect(Collectors.toSet());
+        HolderSet.Named<T> set = Regs.tag(reg, TagKey.create(reg.key(), tagId)).orElseThrow(() ->
+                new ToolException("Unknown tag #" + tagId + " in registry " + Regs.id(reg.key()) + ". Use tags_list."));
+        return set.stream().flatMap(h -> h.unwrapKey().stream()).map(Regs::id).collect(Collectors.toSet());
     }
 
     private static <T> JsonObject entries(Args a, Regs.Resolved<T> res) {
@@ -128,13 +127,13 @@ final class RegistryTools {
         IdFilter f = IdFilter.from(a);
         boolean names = a.bool("include_names", true), tags = a.bool("include_tags", false);
         Set<ResourceLocation> tagSet = a.has("tag") ? tagMemberIds(reg, a.reqId("tag")) : null;
-        List<Holder.Reference<T>> list = Mc.holders(reg).filter(h -> {
-            ResourceLocation id = Mc.id(h.key());
+        List<Holder.Reference<T>> list = Regs.holders(reg).filter(h -> {
+            ResourceLocation id = Regs.id(h.key());
             return (tagSet == null || tagSet.contains(id)) && f.test(id, () -> Names.of(reg.key(), id, h.value()));
-        }).sorted(Comparator.comparing((Holder.Reference<T> h) -> Mc.id(h.key()))).toList();
+        }).sorted(Comparator.comparing((Holder.Reference<T> h) -> Regs.id(h.key()))).toList();
         return Paging.page(list, a, h -> names || tags
                 ? RegistryJson.entry(reg, h, res.access(), names, tags, false)
-                : new JsonPrimitive(Mc.id(h.key()).toString()));
+                : new JsonPrimitive(Regs.id(h.key()).toString()));
     }
 
     private static <T> JsonObject entry(Args a, Regs.Resolved<T> res) {
@@ -155,7 +154,7 @@ final class RegistryTools {
 
     private static <T> JsonObject tagsList(Args a, Regs.Resolved<T> res) {
         IdFilter f = IdFilter.from(a);
-        List<HolderSet.Named<T>> tags = Mc.tags(res.registry()).filter(s -> f.test(s.key().location(), null))
+        List<HolderSet.Named<T>> tags = Regs.tags(res.registry()).filter(s -> f.test(s.key().location(), null))
                 .sorted(Comparator.comparing((HolderSet.Named<T> s) -> s.key().location())).toList();
         return Paging.page(tags, a, s -> {
             JsonObject e = new JsonObject();

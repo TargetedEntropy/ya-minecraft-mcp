@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.McClient;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -10,7 +11,6 @@ import dev.yamc.mcp.mcp.Tool;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
@@ -85,7 +85,7 @@ final class ScreenInputTools {
                 .schema(at(Schema.of()))
                 .handler(a -> {
                     Point p = Point.of(a);
-                    Mc.moveMouse(Ctx.mc(), p.screen(), p.x(), p.y());
+                    McClient.moveMouse(Ctx.mc(), p.screen(), p.x(), p.y());
                     return ToolResult.json(p.json());
                 }));
     }
@@ -109,7 +109,7 @@ final class ScreenInputTools {
             JsonObject o = new JsonObject();
             o.addProperty("x", x);
             o.addProperty("y", y);
-            o.addProperty("screen", Mc.screenName(screen));
+            o.addProperty("screen", McClient.screenName(screen));
             return o;
         }
 
@@ -118,8 +118,8 @@ final class ScreenInputTools {
             Minecraft mc = Ctx.mc();
             JsonObject o = json();
             o.addProperty("button", button.name().toLowerCase(Locale.ROOT));
-            o.addProperty("handled", Mc.click(mc, screen, x, y, button.code()));
-            o.addProperty("screen_after", Mc.screenName(Mc.screen(mc)));
+            o.addProperty("handled", McClient.click(mc, screen, x, y, button.code()));
+            o.addProperty("screen_after", McClient.screenName(McClient.screen(mc)));
             return o;
         }
     }
@@ -136,7 +136,7 @@ final class ScreenInputTools {
         Point p = Point.of(a);
         double amount = a.dbl("amount", 1), horizontal = a.dbl("horizontal", 0);
         JsonObject o = p.json();
-        o.addProperty("handled", Mc.scroll(Ctx.mc(), p.screen(), p.x(), p.y(), horizontal, amount));
+        o.addProperty("handled", McClient.scroll(Ctx.mc(), p.screen(), p.x(), p.y(), horizontal, amount));
         return ToolResult.json(o);
     }
 
@@ -146,7 +146,7 @@ final class ScreenInputTools {
 
     /** The open screen; fails if there is none. */
     private static Screen screen() {
-        Screen s = Mc.screen(Ctx.mc());
+        Screen s = McClient.screen(Ctx.mc());
         if (s == null) throw new ToolException("No screen is open.");
         return s;
     }
@@ -241,9 +241,9 @@ final class ScreenInputTools {
     /** What a click on a screen might change. A mod's screen can change in ways this does not see. Client thread. */
     private static Map<String, Object> screenState() {
         Map<String, Object> s = new HashMap<>();
-        Screen screen = Mc.screen(Ctx.mc());
+        Screen screen = McClient.screen(Ctx.mc());
         if (screen != null) {
-            s.put("screen", Mc.screenName(screen));
+            s.put("screen", McClient.screenName(screen));
             s.put("title", screen.getTitle().getString());
             s.put("widgets", Layout.of(widgets(screen)));
         }
@@ -274,7 +274,7 @@ final class ScreenInputTools {
         field.setValue(text);
         JsonObject o = new JsonObject();
         o.addProperty("text", field.getValue());
-        o.addProperty("screen_after", Mc.screenName(Mc.screen(Ctx.mc())));
+        o.addProperty("screen_after", McClient.screenName(McClient.screen(Ctx.mc())));
         return o;
     }
 }

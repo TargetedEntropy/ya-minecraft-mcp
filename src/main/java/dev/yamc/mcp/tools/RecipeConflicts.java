@@ -16,7 +16,6 @@ import dev.yamc.mcp.util.Json;
 import dev.yamc.mcp.util.Paging;
 import dev.yamc.mcp.util.Regs;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -135,7 +134,7 @@ final class RecipeConflicts {
             recipes.add(j);
         }
         o.add("recipes", recipes);
-        o.add("example_items", Json.strings(c.example().stream().map(i -> BuiltInRegistries.ITEM.getKey(i).toString()).toList()));
+        o.add("example_items", Json.strings(c.example().stream().map(i -> Regs.name(i)).toList()));
         return o;
     }
 }

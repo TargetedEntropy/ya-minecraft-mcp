@@ -1,13 +1,12 @@
 package dev.yamc.mcp.memory;
 
+import dev.yamc.mcp.util.Regs;
 import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.platform.Settings;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.Merchant;
@@ -34,7 +33,7 @@ public final class TradeTracker {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || WorldId.current() == null) return;
         Entity trader = trader(mc);
-        if (trader != null) open = new Open(s, trader, Mc.id(mc.level.dimension()).toString());
+        if (trader != null) open = new Open(s, trader, Regs.id(mc.level.dimension()).toString());
     }
 
     /** The trader being looked at, or else the nearest one in reach. */
@@ -56,7 +55,7 @@ public final class TradeTracker {
         var pos = o.trader.blockPosition();
         var menu = o.screen.getMenu();
         WorldStore.Trader t = new WorldStore.Trader(o.dimension, pos.getX(), pos.getY(), pos.getZ(),
-                BuiltInRegistries.ENTITY_TYPE.getKey(o.trader.getType()).toString(), o.screen.getTitle().getString(),
+                Regs.name(o.trader.getType()), o.screen.getTitle().getString(),
                 menu.showProgressBar() ? menu.getTraderLevel() : 0, System.currentTimeMillis(), offers);
         try {
             WorldStore store = WorldMemory.store();
@@ -81,6 +80,6 @@ public final class TradeTracker {
     }
 
     private static String id(ItemStack s) {
-        return BuiltInRegistries.ITEM.getKey(s.getItem()).toString();
+        return Regs.name(s.getItem());
     }
 }

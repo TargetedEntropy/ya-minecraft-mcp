@@ -1,6 +1,7 @@
 package dev.yamc.mcp.tools;
 
-import dev.yamc.mcp.util.Mc;
+import dev.yamc.mcp.util.McClient;
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.json.Stacks;
@@ -47,7 +48,7 @@ final class ScreenTools {
         Minecraft mc = Ctx.mc();
         LocalPlayer p = Ctx.player();
         JsonObject o = new JsonObject();
-        var screen = Mc.screen(mc);
+        var screen = McClient.screen(mc);
         if (screen == null) {
             o.addProperty("open", false);
             o.addProperty("note", "No screen is open. The player inventory is container_id 0 (use open_inventory or player_inventory).");
@@ -90,12 +91,12 @@ final class ScreenTools {
         }
         if (menu instanceof EnchantmentMenu em) {
             JsonArray opts = new JsonArray();
-            var reg = Mc.registryOrThrow(p.registryAccess(), Registries.ENCHANTMENT);
+            var reg = Regs.registryOrThrow(p.registryAccess(), Registries.ENCHANTMENT);
             for (int i = 0; i < 3; i++) {
                 JsonObject x = new JsonObject();
                 x.addProperty("level_cost", em.costs[i]);
                 if (em.enchantClue[i] >= 0) {
-                    Mc.holder(reg, em.enchantClue[i]).ifPresent(h -> x.addProperty("clue", h.getRegisteredName()));
+                    Regs.holder(reg, em.enchantClue[i]).ifPresent(h -> x.addProperty("clue", h.getRegisteredName()));
                     x.addProperty("clue_level", em.levelClue[i]);
                 }
                 opts.add(x);

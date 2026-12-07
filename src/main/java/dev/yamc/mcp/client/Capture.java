@@ -1,8 +1,8 @@
 package dev.yamc.mcp.client;
 
+import dev.yamc.mcp.util.McClient;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.yamc.mcp.mcp.ToolException;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
@@ -39,9 +39,9 @@ public final class Capture {
     public record HideHud() implements Change {
         @Override
         public Runnable apply(Minecraft mc) {
-            boolean was = Mc.hudHidden(mc);
-            Mc.setHudHidden(mc, true);
-            return () -> Mc.setHudHidden(mc, was);
+            boolean was = McClient.hudHidden(mc);
+            McClient.setHudHidden(mc, true);
+            return () -> McClient.setHudHidden(mc, was);
         }
 
         @Override
@@ -192,7 +192,7 @@ public final class Capture {
                 complete = ++ticks >= settleTicks && (!revealsWorld || builtTicks >= 2) && (!countFrames || frames - frame0 >= 2);
                 if (complete || System.currentTimeMillis() > deadline) {
                     requested = true;
-                    Mc.screenshot(mc, image::complete);
+                    McClient.screenshot(mc, image::complete);
                 }
                 return null;
             }

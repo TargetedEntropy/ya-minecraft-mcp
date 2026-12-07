@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -14,7 +15,6 @@ import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.IntegratedServer;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
 import dev.yamc.mcp.util.Paging;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -110,7 +110,7 @@ final class PackTools {
 
     private static ToolResult tagTrace(Args a) throws Exception {
         ResourceLocation tag = a.reqId("tag");
-        ResourceLocation registry = a.has("registry") ? a.reqId("registry") : Mc.id(Registries.ITEM);
+        ResourceLocation registry = a.has("registry") ? a.reqId("registry") : Regs.id(Registries.ITEM);
         String dir = Registries.tagsDirPath(ResourceKey.createRegistryKey(registry));
         ResourceLocation file = ResourceLocation.fromNamespaceAndPath(tag.getNamespace(), dir + "/" + tag.getPath() + ".json");
         List<Resource> found = serverFiles(file);

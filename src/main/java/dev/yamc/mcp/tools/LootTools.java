@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.loot.LootContexts;
@@ -14,8 +15,6 @@ import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.IntegratedServer;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -71,7 +70,7 @@ final class LootTools {
         record Player(UUID id, ResourceKey<Level> dimension) {}
         Player player = ClientThread.call(() -> new Player(Ctx.player().getUUID(), Ctx.level().dimension()));
         Setup setup = IntegratedServer.inLevel(player.dimension, l -> {
-            LootTable table = Mc.lootTable(l.getServer(), id);
+            LootTable table = Regs.lootTable(l.getServer(), id);
             if (table == null) throw new ToolException("No loot table '" + id + "'. Use registry_entries registry=minecraft:loot_table query=...");
             String problem = LootSafety.problem(id.toString(), ref -> json(l.getServer(), ref));
             if (problem != null)
@@ -105,7 +104,7 @@ final class LootTools {
     private static Map<String, Integer> roll(Setup setup, RandomSource random) {
         Map<String, Integer> got = new HashMap<>();
         for (ItemStack s : setup.table.getRandomItems(setup.params, random))
-            if (!s.isEmpty()) got.merge(BuiltInRegistries.ITEM.getKey(s.getItem()).toString(), s.getCount(), Integer::sum);
+            if (!s.isEmpty()) got.merge(Regs.name(s.getItem()), s.getCount(), Integer::sum);
         return got;
     }
 
@@ -116,10 +115,10 @@ final class LootTools {
         if (id == null) return null; // a tag, for one
         return switch (ref.kind()) {
             case TABLE -> {
-                LootTable t = Mc.lootTable(s, id);
-                yield t == null ? null : Json.encode(LootTable.DIRECT_CODEC, t, Mc.serverRegistries(s));
+                LootTable t = Regs.lootTable(s, id);
+                yield t == null ? null : Json.encode(LootTable.DIRECT_CODEC, t, Regs.serverRegistries(s));
             }
-            case ITEM_MODIFIER -> Mc.itemModifier(s, id);
+            case ITEM_MODIFIER -> Regs.itemModifier(s, id);
         };
     }
 }

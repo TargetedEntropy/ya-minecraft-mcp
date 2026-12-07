@@ -1,5 +1,6 @@
 package dev.yamc.mcp.debug;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.util.Json;
@@ -103,7 +104,7 @@ public final class GameTests {
     /** Every test the server knows. Server thread. */
     public static List<String> available(MinecraftServer server) {
         //? if >=1.21.5 {
-        /*return Mc.registryOrThrow(server.registryAccess(), net.minecraft.core.registries.Registries.TEST_INSTANCE).keySet().stream()
+        /*return Regs.registryOrThrow(server.registryAccess(), net.minecraft.core.registries.Registries.TEST_INSTANCE).keySet().stream()
                 .map(Object::toString).sorted().toList();
         *///?} else
         return net.minecraft.gametest.framework.GameTestRegistry.getAllTestFunctions().stream().map(f -> f.testName()).sorted().toList();

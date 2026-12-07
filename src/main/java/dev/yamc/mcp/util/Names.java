@@ -28,7 +28,7 @@ public final class Names {
             if (value instanceof Enchantment en) return en.description().getString();
             if (value instanceof Attribute a) return Component.translatable(a.getDescriptionId()).getString();
             if (value instanceof DamageType d) return translate("death.attack." + d.msgId());
-            String path = Mc.id(registry).getPath();
+            String path = Regs.id(registry).getPath();
             String last = path.substring(path.lastIndexOf('/') + 1);
             String n = translate(Util.makeDescriptionId(last, id));
             if (n == null && last.endsWith("s")) n = translate(Util.makeDescriptionId(last.substring(0, last.length() - 1), id));

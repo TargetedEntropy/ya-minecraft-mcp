@@ -1,5 +1,6 @@
 package dev.yamc.mcp.client;
 
+import dev.yamc.mcp.util.McClient;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -71,7 +72,7 @@ public final class Markers {
         if (MARKERS.isEmpty() || mc.level == null) return;
         long now = System.currentTimeMillis();
         MARKERS.removeIf(m -> m.expiresAt < now);
-        Vec3 cam = dev.yamc.mcp.util.Mc.camera(mc).position();
+        Vec3 cam = dev.yamc.mcp.util.McClient.camera(mc).position();
         try (var c = mc.collectPerTickGizmos()) {
             for (Marker m : MARKERS) {
                 var box = net.minecraft.gizmos.Gizmos.cuboid(m.box.inflate(0.002), net.minecraft.gizmos.GizmoStyle.stroke(opaque(m.argb), 2.5f));

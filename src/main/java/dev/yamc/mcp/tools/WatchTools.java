@@ -1,5 +1,7 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
+import dev.yamc.mcp.util.McClient;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import dev.yamc.mcp.YamcMcp;
@@ -216,7 +218,7 @@ final class WatchTools {
             if (!Ctx.level().isLoaded(pos)) return new Check(false, "not loaded");
             BlockState state = Ctx.level().getBlockState(pos);
             JsonObject json = BlockJson.state(state);
-            boolean met = id == null || id.equals(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+            boolean met = id == null || id.equals(Regs.name(state.getBlock()));
             Map<String, String> values = ValueHistory.flatten("", json, p -> true);
             for (String p : properties) {
                 int eq = p.indexOf('=');
@@ -238,7 +240,7 @@ final class WatchTools {
     private static Supplier<Check> screenCheck(Args a) {
         String text = a.str("screen", "").trim().toLowerCase(Locale.ROOT);
         return () -> {
-            var s = Mc.screen(Ctx.mc());
+            var s = McClient.screen(Ctx.mc());
             if (s == null) return new Check(text.equals("none"), "none");
             String now = s.getClass().getName() + " \"" + s.getTitle().getString() + "\"";
             return new Check(!text.equals("none") && now.toLowerCase(Locale.ROOT).contains(text), now);

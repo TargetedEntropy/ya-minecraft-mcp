@@ -1,6 +1,5 @@
 package dev.yamc.mcp.tools;
 
-import dev.yamc.mcp.util.Mc;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -77,8 +76,8 @@ final class ServerTools {
     static JsonObject lootTable(Args a) {
         MinecraftServer s = IntegratedServer.require();
         ResourceLocation id = a.reqId("id");
-        RegistryAccess access = Mc.serverRegistries(s);
-        LootTable t = Mc.lootTable(s, id);
+        RegistryAccess access = Regs.serverRegistries(s);
+        LootTable t = Regs.lootTable(s, id);
         if (t == null) throw new ToolException("No loot table '" + id + "'. Use registry_entries registry=minecraft:loot_table query=...");
         JsonElement raw = Json.encode(LootTable.DIRECT_CODEC, t, access);
         LootContents contents = LootContents.of(raw);
@@ -96,8 +95,8 @@ final class ServerTools {
         MinecraftServer s = IntegratedServer.require();
         ResourceLocation id = a.reqId("id");
         RegistryAccess access = s.registryAccess();
-        Registry<Structure> reg = Mc.registryOrThrow(access, Registries.STRUCTURE);
-        Structure st = Mc.value(reg, id);
+        Registry<Structure> reg = Regs.registryOrThrow(access, Registries.STRUCTURE);
+        Structure st = Regs.value(reg, id);
         if (st == null) throw new ToolException("No structure '" + id + "'. Use registry_entries registry=minecraft:worldgen/structure.");
         JsonObject o = new JsonObject();
         o.addProperty("id", id.toString());
@@ -108,13 +107,13 @@ final class ServerTools {
         o.add("biomes", biomes);
         st.biomes().unwrapKey().ifPresent(tag -> o.addProperty("biome_tag", "#" + tag.location()));
         JsonArray sets = new JsonArray();
-        Registry<StructureSet> setReg = Mc.registryOrThrow(access, Registries.STRUCTURE_SET);
+        Registry<StructureSet> setReg = Regs.registryOrThrow(access, Registries.STRUCTURE_SET);
         for (var e : setReg.entrySet()) {
             StructureSet set = e.getValue();
             boolean contains = set.structures().stream().anyMatch(se -> se.structure().is(id));
             if (!contains) continue;
             JsonObject so = new JsonObject();
-            so.addProperty("id", Mc.id(e.getKey()).toString());
+            so.addProperty("id", Regs.id(e.getKey()).toString());
             so.add("placement", Json.encode(StructurePlacement.CODEC, set.placement(), access));
             JsonArray members = new JsonArray();
             for (var se : set.structures()) {
@@ -128,7 +127,7 @@ final class ServerTools {
         }
         o.add("structure_sets", sets);
         JsonArray tagsArr = new JsonArray();
-        Mc.holder(reg, id).ifPresent(h -> h.tags().map(t -> "#" + t.location()).sorted().forEach(tagsArr::add));
+        Regs.holder(reg, id).ifPresent(h -> h.tags().map(t -> "#" + t.location()).sorted().forEach(tagsArr::add));
         o.add("tags", tagsArr);
         if (a.bool("include_raw", false)) o.add("raw", Json.encode(Structure.DIRECT_CODEC, st, access));
         return o;
@@ -159,7 +158,7 @@ final class ServerTools {
             var hit = result.hit();
             JsonObject o = new JsonObject();
             o.addProperty("found", hit != null);
-            o.addProperty("dimension", Mc.id(org.dim()).toString());
+            o.addProperty("dimension", Regs.id(org.dim()).toString());
             o.add("origin", Json.pos(org.pos()));
             result.limitChunks().ifPresent(chunks -> o.addProperty("search_limit_chunks", chunks));
             if (hit != null) {
@@ -182,7 +181,7 @@ final class ServerTools {
         String spec = a.reqStr("structure");
         int radius = a.integer("radius_chunks", 1000, 1, 4000);
         return locate(a, "structure", radius * 16, (level, origin) -> {
-            HolderSet<Structure> set = Regs.holderSet(Mc.registryOrThrow(level.registryAccess(), Registries.STRUCTURE), spec);
+            HolderSet<Structure> set = Regs.holderSet(Regs.registryOrThrow(level.registryAccess(), Registries.STRUCTURE), spec);
             // The game's radius counts steps of each structure's placement grid, not chunks, and is the same number of steps
             // for all of them: enough for the densest grid to cover the radius. Without a grid (strongholds) it is unused.
             OptionalInt spacing = gridSpacing(level, set);
@@ -205,7 +204,7 @@ final class ServerTools {
         String spec = a.reqStr("biome");
         int radius = a.integer("radius", 6400, 64, 12800);
         return locate(a, "biome", radius, (level, origin) -> {
-            HolderSet<Biome> set = Regs.holderSet(Mc.registryOrThrow(level.registryAccess(), Registries.BIOME), spec);
+            HolderSet<Biome> set = Regs.holderSet(Regs.registryOrThrow(level.registryAccess(), Registries.BIOME), spec);
             return new SearchResult(level.findClosestBiome3d(set::contains, origin, radius, 32, 64), OptionalInt.empty());
         });
     }

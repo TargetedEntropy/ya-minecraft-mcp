@@ -1,12 +1,12 @@
 package dev.yamc.mcp.json;
 
+import dev.yamc.mcp.util.Regs;
 import dev.yamc.mcp.util.Mc;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import dev.yamc.mcp.util.Json;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
@@ -39,7 +39,7 @@ public final class EntityJson {
     public static JsonObject summary(Entity e, LocalPlayer p) {
         JsonObject o = new JsonObject();
         o.addProperty("entity_id", e.getId());
-        o.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
+        o.addProperty("type", Regs.name(e.getType()));
         o.addProperty("name", e.getName().getString());
         if (e.hasCustomName()) o.addProperty("custom_name", true);
         o.addProperty("category", category(e));
@@ -86,7 +86,7 @@ public final class EntityJson {
             o.add("effects", fx);
             o.addProperty("armor", le.getArmorValue());
         }
-        if (e instanceof Player pl) o.addProperty("player_name", Mc.name(pl.getGameProfile()));
+        if (e instanceof Player pl) o.addProperty("player_name", Mc.profileName(pl.getGameProfile()));
         return o;
     }
 }

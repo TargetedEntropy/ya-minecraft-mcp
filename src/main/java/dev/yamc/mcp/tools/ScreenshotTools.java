@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.McClient;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.yamc.mcp.client.Capture;
@@ -13,7 +14,6 @@ import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.platform.Settings;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -150,7 +150,7 @@ final class ScreenshotTools {
         Minecraft mc = Minecraft.getInstance();
         JsonObject meta = new JsonObject();
         Capture.Shot shot = Ticker.run(() -> {
-            meta.addProperty("screen", Mc.screen(mc) == null ? "in-game" : Mc.screen(mc).getClass().getSimpleName());
+            meta.addProperty("screen", McClient.screen(mc) == null ? "in-game" : McClient.screen(mc).getClass().getSimpleName());
             List<Capture.Change> changes = new ArrayList<>();
             if (req.freecam()) changes.add(camera(mc, req, meta));
             if (req.freecam() || req.hideHud()) changes.add(new Capture.HideHud());
@@ -166,7 +166,7 @@ final class ScreenshotTools {
     /** Checks the freecam against the config and the world, works out the camera, and describes it in {@code meta}. */
     private static Capture.Change camera(Minecraft mc, Request req, JsonObject meta) {
         LocalPlayer player = Ctx.player();
-        if (Mc.screen(mc) != null) throw new ToolException("Close the open screen first (close_screen): freecam shows the world only.");
+        if (McClient.screen(mc) != null) throw new ToolException("Close the open screen first (close_screen): freecam shows the world only.");
         int max = Settings.FREECAM_MAX_DISTANCE.get();
         if (max == 0) throw new ToolException("Freecam is disabled (config: tools.freecamMaxDistance=0).");
         if (!mc.hasSingleplayerServer() && !Settings.FREECAM_ON_MULTIPLAYER.get())
@@ -231,7 +231,7 @@ final class ScreenshotTools {
             img.resizeSubRectTo(0, 0, img.getWidth(), img.getHeight(), out);
         }
         try {
-            byte[] png = Mc.png(out);
+            byte[] png = McClient.png(out);
             meta.addProperty("width", out.getWidth());
             meta.addProperty("height", out.getHeight());
             ToolResult r = new ToolResult().image(Base64.getEncoder().encodeToString(png), "image/png");

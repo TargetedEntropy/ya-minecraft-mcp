@@ -1,6 +1,6 @@
 package dev.yamc.mcp.tools;
 
-import dev.yamc.mcp.util.Mc;
+import dev.yamc.mcp.util.Regs;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.ToolException;
 import net.minecraft.client.Minecraft;
@@ -53,7 +53,7 @@ final class Ctx {
 
     static Item item(String id) {
         var rl = Args.parseId(id);
-        Item it = Mc.value(BuiltInRegistries.ITEM, rl);
+        Item it = Regs.value(BuiltInRegistries.ITEM, rl);
         if (it == Items.AIR && !rl.getPath().equals("air"))
             throw new ToolException("Unknown item '" + rl + "'. Use registry_entries with registry=minecraft:item to search.");
         return it;
@@ -61,7 +61,7 @@ final class Ctx {
 
     static Block block(String id) {
         var rl = Args.parseId(id);
-        Block b = Mc.value(BuiltInRegistries.BLOCK, rl);
+        Block b = Regs.value(BuiltInRegistries.BLOCK, rl);
         if (b == Blocks.AIR && !rl.getPath().equals("air"))
             throw new ToolException("Unknown block '" + rl + "'. Use registry_entries with registry=minecraft:block to search.");
         return b;

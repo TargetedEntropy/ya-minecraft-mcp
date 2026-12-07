@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.McClient;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.tasks.Guard;
@@ -7,7 +8,6 @@ import dev.yamc.mcp.tasks.PathFinder;
 import dev.yamc.mcp.tasks.PathFinder.Pos;
 import dev.yamc.mcp.tasks.WalkableTerrain;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -57,7 +57,7 @@ final class WalkTask extends PhasedTask {
         super(guard);
         this.goal = goal;
         this.range = range;
-        if (Mc.screen(mc) != null) throw new ToolException("A screen is open. Close it first (close_screen).");
+        if (McClient.screen(mc) != null) throw new ToolException("A screen is open. Close it first (close_screen).");
         if (player.isPassenger()) throw new ToolException("The player is riding something. Get off first.");
         if (player.getAbilities().flying || player.isFallFlying() || player.isSwimming() || player.isInWater() || !player.onGround())
             throw new ToolException("The player has to stand on the ground, not fly, fall or swim.");

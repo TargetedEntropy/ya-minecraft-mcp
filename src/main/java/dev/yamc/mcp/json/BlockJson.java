@@ -1,5 +1,6 @@
 package dev.yamc.mcp.json;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.util.Json;
@@ -20,7 +21,7 @@ public final class BlockJson {
     /** {id, properties} of a block state. */
     public static JsonObject state(BlockState s) {
         JsonObject o = new JsonObject();
-        o.addProperty("id", BuiltInRegistries.BLOCK.getKey(s.getBlock()).toString());
+        o.addProperty("id", Regs.name(s.getBlock()));
         if (!s.getProperties().isEmpty()) {
             JsonObject props = new JsonObject();
             for (Property<?> p : s.getProperties()) props.addProperty(p.getName(), value(s, p));

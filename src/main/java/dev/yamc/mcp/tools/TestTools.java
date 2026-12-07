@@ -95,7 +95,7 @@ final class TestTools {
     }
 
     private static int mockPlayers(MinecraftServer s) {
-        return (int) s.getPlayerList().getPlayers().stream().filter(p -> MOCK_PLAYER.equals(Mc.name(p.getGameProfile()))).count();
+        return (int) s.getPlayerList().getPlayers().stream().filter(p -> MOCK_PLAYER.equals(Mc.profileName(p.getGameProfile()))).count();
     }
 
     private static ServerPlayer player(MinecraftServer s) {

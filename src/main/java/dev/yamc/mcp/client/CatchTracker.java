@@ -1,9 +1,9 @@
 package dev.yamc.mcp.client;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonObject;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -61,7 +61,7 @@ public final class CatchTracker {
         for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, area)) {
             if (e.tickCount > FRESH_TICKS || !onLootPath(e.position(), reeledAt, to) || !attributed.add(e.getId())) continue;
             JsonObject c = new JsonObject();
-            c.addProperty("item", BuiltInRegistries.ITEM.getKey(e.getItem().getItem()).toString());
+            c.addProperty("item", Regs.name(e.getItem().getItem()));
             c.addProperty("count", e.getItem().getCount());
             EventLog.add(GameEvent.FISH_CAUGHT, c);
         }

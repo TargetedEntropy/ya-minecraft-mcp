@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.McClient;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.yamc.mcp.client.EventLog;
@@ -109,7 +110,7 @@ sealed interface Interaction {
         public void send(Minecraft mc, LocalPlayer p, JsonObject o) {
             if (!p.isDeadOrDying()) throw new ToolException("Player is not dead.");
             p.respawn();
-            Mc.setScreen(mc, null);
+            McClient.setScreen(mc, null);
         }
 
         /** The death screen. */
@@ -130,7 +131,7 @@ sealed interface Interaction {
         boolean sneak = a.bool("sneak", false);
         // A screen that is open: respawn needs its screen; sneaking cannot start with one open; anything else warns of it.
         if (sneak && interaction.usesScreen()) throw new ToolException("sneak does not apply to " + action + ".");
-        if (sneak && Mc.screen(mc) != null) throw new ToolException("Cannot sneak while a screen is open. Use close_screen first. Nothing was sent.");
+        if (sneak && McClient.screen(mc) != null) throw new ToolException("Cannot sneak while a screen is open. Use close_screen first. Nothing was sent.");
         Supplier<Ticker.Job<JsonObject>> input = () -> Effects.observe(() -> state(mc, interaction), () -> {
             JsonObject o = new JsonObject();
             o.addProperty("action", action);
@@ -144,7 +145,7 @@ sealed interface Interaction {
     }
 
     private static void warnOfScreen(Minecraft mc, JsonObject o) {
-        var screen = Mc.screen(mc);
+        var screen = McClient.screen(mc);
         if (screen == null) return;
         o.addProperty("screen_open", screen.getClass().getName());
         o.addProperty("warning", "This screen was already open. A player could not do this with it open, so it may not work as expected, "
@@ -194,7 +195,7 @@ sealed interface Interaction {
 
     private static Map<String, Object> state(Minecraft mc, Interaction interaction) {
         Map<String, Object> s = new HashMap<>();
-        var screen = Mc.screen(mc);
+        var screen = McClient.screen(mc);
         if (screen != null) s.put("screen", screen.getClass().getName());
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null) return s;

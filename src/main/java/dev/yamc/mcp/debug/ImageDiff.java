@@ -1,12 +1,12 @@
 package dev.yamc.mcp.debug;
 
+import dev.yamc.mcp.util.McClient;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
@@ -83,20 +83,20 @@ public final class ImageDiff {
             try (NativeImage diff = new NativeImage(w, h, false)) {
                 for (int y = 0; y < h; y++) {
                     for (int x = 0; x < w; x++) {
-                        int a = Mc.argb(current, x, y), b = Mc.argb(base, x, y);
+                        int a = McClient.argb(current, x, y), b = McClient.argb(base, x, y);
                         int d = Math.max(Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)),
                                 Math.max(Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)), Math.abs((a & 255) - (b & 255))));
                         maxDelta = Math.max(maxDelta, d);
                         if (d > threshold) {
                             differing++;
-                            Mc.setArgb(diff, x, y, DIFF_COLOR);
+                            McClient.setArgb(diff, x, y, DIFF_COLOR);
                         } else {
                             int grey = (((a >> 16) & 255) * 3 + ((a >> 8) & 255) * 6 + (a & 255)) / 30; // dimmed luminance
-                            Mc.setArgb(diff, x, y, 0xFF000000 | grey << 16 | grey << 8 | grey);
+                            McClient.setArgb(diff, x, y, 0xFF000000 | grey << 16 | grey << 8 | grey);
                         }
                     }
                 }
-                return new Result(w, h, differing, maxDelta, differing == 0 ? null : Mc.png(diff));
+                return new Result(w, h, differing, maxDelta, differing == 0 ? null : McClient.png(diff));
             }
         }
     }

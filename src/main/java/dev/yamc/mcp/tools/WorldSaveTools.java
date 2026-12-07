@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.McClient;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.mcp.Args;
@@ -10,7 +11,6 @@ import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.IntegratedServer;
-import dev.yamc.mcp.util.Mc;
 import dev.yamc.mcp.util.Poll;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -129,11 +129,11 @@ final class WorldSaveTools {
         JsonObject o = new JsonObject();
         o.addProperty("from", local ? "singleplayer" : "server");
         if (local) o.addProperty("chunk_loading_settled", pauseFirst(mc));
-        Step quit = Step.start(mc, () -> Mc.quitWorld(mc));
+        Step quit = Step.start(mc, () -> McClient.quitWorld(mc));
         boolean left = quit.await(timeout, () -> leftWorld(mc));
         o.addProperty("left", left);
         o.addProperty("ms", System.currentTimeMillis() - start);
-        o.addProperty("screen", Mc.screenName(Mc.screen(mc)));
+        o.addProperty("screen", McClient.screenName(McClient.screen(mc)));
         if (quit.error != null) o.addProperty("error", quit.error.toString());
         else if (!left) o.addProperty("note", "Timed out: the game may still be saving. Check the screen before doing anything else.");
         return ToolResult.json(o);
@@ -150,11 +150,11 @@ final class WorldSaveTools {
         boolean canPause = ClientThread.call(() -> {
             MinecraftServer server = mc.getSingleplayerServer();
             if (server == null || server.isPublished()) return false;
-            Screen screen = Mc.screen(mc);
+            Screen screen = McClient.screen(mc);
             if (screen instanceof PauseScreen) return true;
             // The game only pauses with no screen open.
             if (screen instanceof AbstractContainerScreen<?> && mc.player != null) mc.player.closeContainer();
-            else if (screen != null) Mc.setScreen(mc, null);
+            else if (screen != null) McClient.setScreen(mc, null);
             mc.pauseGame(false);
             return true;
         });
@@ -211,7 +211,7 @@ final class WorldSaveTools {
         AtomicBoolean cancelled = new AtomicBoolean();
         Step open = Step.start(mc, () -> mc.createWorldOpenFlows().openWorld(id, () -> {
             cancelled.set(true);
-            Mc.setScreen(mc, new TitleScreen());
+            McClient.setScreen(mc, new TitleScreen());
         }));
         boolean done = open.await(timeout, () -> cancelled.get() || inWorldOrAsked(mc));
         boolean in = inWorld(mc);
@@ -219,9 +219,9 @@ final class WorldSaveTools {
         o.addProperty("opened", in);
         o.addProperty("id", id);
         o.addProperty("ms", System.currentTimeMillis() - start);
-        Screen screen = Mc.screen(mc);
+        Screen screen = McClient.screen(mc);
         if (screen != null) {
-            o.addProperty("screen", Mc.screenName(screen));
+            o.addProperty("screen", McClient.screenName(screen));
             o.addProperty("screen_title", screen.getTitle().getString());
         }
         if (open.error != null) o.addProperty("error", open.error.toString());
@@ -234,7 +234,7 @@ final class WorldSaveTools {
 
     /** Out of the world, and not on a screen that waits for saving or disconnecting. */
     private static boolean leftWorld(Minecraft mc) {
-        return mc.level == null && !mc.hasSingleplayerServer() && !Mc.waitingScreen(Mc.screen(mc));
+        return mc.level == null && !mc.hasSingleplayerServer() && !McClient.waitingScreen(McClient.screen(mc));
     }
 
     private static boolean inWorld(Minecraft mc) {
@@ -243,7 +243,7 @@ final class WorldSaveTools {
 
     /** In the world, or stopped on a screen that is not a loading one: the game asks something (or it failed to start). */
     private static boolean inWorldOrAsked(Minecraft mc) {
-        return !Mc.waitingScreen(Mc.screen(mc)) && (inWorld(mc) || !mc.hasSingleplayerServer());
+        return !McClient.waitingScreen(McClient.screen(mc)) && (inWorld(mc) || !mc.hasSingleplayerServer());
     }
 
     /**

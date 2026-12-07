@@ -1,5 +1,6 @@
 package dev.yamc.mcp.integration.ftbquests;
 
+import dev.yamc.mcp.util.Regs;
 import dev.ftb.mods.ftbquests.client.ClientQuestFile;
 import dev.ftb.mods.ftbquests.integration.item_filtering.ItemMatchingSystem;
 import dev.ftb.mods.ftbquests.quest.Chapter;
@@ -18,7 +19,6 @@ import dev.ftb.mods.ftbquests.quest.task.Task;
 import dev.yamc.mcp.quests.QuestBook;
 import dev.yamc.mcp.quests.QuestSource;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
@@ -79,7 +79,7 @@ public final class FtbQuestSource implements QuestSource {
         if (t instanceof ItemTask it) {
             ItemStack stack = it.getItemStack();
             boolean filter = ItemMatchingSystem.INSTANCE.isItemFilter(stack);
-            String what = filter ? stack.getHoverName().getString() : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+            String what = filter ? stack.getHoverName().getString() : Regs.name(stack.getItem());
             item = new QuestBook.ItemTask(what, !filter, it.getMaxProgress(), it.consumesResources());
         }
         return new QuestBook.Task(t.getType().getTypeId().toString(), t.getTitle().getString(), team.getProgress(t), t.getMaxProgress(),

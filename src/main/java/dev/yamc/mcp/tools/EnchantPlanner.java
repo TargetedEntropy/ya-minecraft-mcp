@@ -1,16 +1,15 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.planning.AnvilPlanner;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -34,7 +33,7 @@ final class EnchantPlanner {
         var p = Ctx.player();
         ItemStack target = a.has("item") ? Ctx.item(a.reqStr("item")).getDefaultInstance() : p.getMainHandItem().copy();
         if (target.isEmpty()) throw new ToolException("The player holds nothing. Hold the item, or give item.");
-        Registry<Enchantment> registry = Mc.registryOrThrow(p.registryAccess(), Registries.ENCHANTMENT);
+        Registry<Enchantment> registry = Regs.registryOrThrow(p.registryAccess(), Registries.ENCHANTMENT);
         List<Wanted> wanted = wanted(a.strList("books"), registry);
         List<String> notes = new ArrayList<>();
         check(target, wanted, notes);
@@ -45,7 +44,7 @@ final class EnchantPlanner {
         AnvilPlanner.Plan<Wanted> plan = AnvilPlanner.plan(repairCost, books);
 
         JsonObject o = new JsonObject();
-        o.addProperty("item", BuiltInRegistries.ITEM.getKey(target.getItem()).toString());
+        o.addProperty("item", Regs.name(target.getItem()));
         o.addProperty("repair_cost_before", repairCost);
         if (plan == null) {
             o.addProperty("possible", false);
@@ -83,7 +82,7 @@ final class EnchantPlanner {
                 throw new ToolException("'" + spec + "' should look like minecraft:sharpness=5.");
             }
             var rl = Args.parseId(id.trim());
-            Holder<Enchantment> e = Mc.holder(registry, rl).orElseThrow(() ->
+            Holder<Enchantment> e = Regs.holder(registry, rl).orElseThrow(() ->
                     new ToolException("Unknown enchantment '" + rl + "'. Use registry_entries registry=minecraft:enchantment."));
             if (level < 1 || level > 255) throw new ToolException("The level in '" + spec + "' must be 1 to 255.");
             for (Wanted w : out) if (w.enchantment.equals(e)) throw new ToolException(rl + " is given twice. Combining books of one enchantment is not planned.");

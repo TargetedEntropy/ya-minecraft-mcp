@@ -1,14 +1,13 @@
 package dev.yamc.mcp.memory;
 
+import dev.yamc.mcp.util.Regs;
 import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.platform.Settings;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -52,7 +51,7 @@ public final class ContainerTracker {
         // Crafting tables and the like keep nothing. The ender chest does, but not in its block entity.
         if (mc.level.getBlockEntity(u.pos) == null) return;
         BlockState state = mc.level.getBlockState(u.pos);
-        open = new Open(s, Mc.id(mc.level.dimension()).toString(), first(u.pos, state), state);
+        open = new Open(s, Regs.id(mc.level.dimension()).toString(), first(u.pos, state), state);
     }
 
     public static void screenClosing(Screen screen) {
@@ -87,13 +86,13 @@ public final class ContainerTracker {
             if (slot.container instanceof Inventory) continue;
             any = true;
             ItemStack stack = slot.getItem();
-            if (!stack.isEmpty()) items.merge(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getCount(), Integer::sum);
+            if (!stack.isEmpty()) items.merge(Regs.name(stack.getItem()), stack.getCount(), Integer::sum);
         }
         return any ? items : null;
     }
 
     private static WorldStore.Container container(Open o, Map<String, Integer> items) {
-        String block = BuiltInRegistries.BLOCK.getKey(o.state.getBlock()).toString(), title = o.screen.getTitle().getString();
+        String block = Regs.name(o.state.getBlock()), title = o.screen.getTitle().getString();
         long now = System.currentTimeMillis();
         return o.state.is(Blocks.ENDER_CHEST) ? new WorldStore.Container(null, 0, 0, 0, block, title, now, items)
                 : new WorldStore.Container(o.dimension, o.pos.getX(), o.pos.getY(), o.pos.getZ(), block, title, now, items);
@@ -109,8 +108,8 @@ public final class ContainerTracker {
     /** Whether a remembered container is certainly gone: its block is loaded and is now another one. */
     public static boolean gone(WorldStore.Container c) {
         Level l = Minecraft.getInstance().level;
-        if (l == null || c.dimension() == null || !Mc.id(l.dimension()).toString().equals(c.dimension())) return false;
+        if (l == null || c.dimension() == null || !Regs.id(l.dimension()).toString().equals(c.dimension())) return false;
         BlockPos pos = new BlockPos(c.x(), c.y(), c.z());
-        return l.isLoaded(pos) && !BuiltInRegistries.BLOCK.getKey(l.getBlockState(pos).getBlock()).toString().equals(c.block());
+        return l.isLoaded(pos) && !Regs.name(l.getBlockState(pos).getBlock()).equals(c.block());
     }
 }

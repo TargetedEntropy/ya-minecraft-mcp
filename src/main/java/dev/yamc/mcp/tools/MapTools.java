@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.mcp.Schema;
 import dev.yamc.mcp.mcp.Tool;
@@ -10,7 +11,6 @@ import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.IntegratedServer;
 import dev.yamc.mcp.util.Json;
 import dev.yamc.mcp.util.MapGrid;
-import dev.yamc.mcp.util.Mc;
 import dev.yamc.mcp.util.Png;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
@@ -94,7 +94,7 @@ final class MapTools {
         int perPixel = 1 << data.scale, half = SIZE * perPixel / 2;
         JsonObject o = new JsonObject();
         o.addProperty("map_id", id.id());
-        o.addProperty("dimension", Mc.id(data.dimension).toString());
+        o.addProperty("dimension", Regs.id(data.dimension).toString());
         o.addProperty("scale", data.scale);
         o.addProperty("blocks_per_pixel", perPixel);
         if (center != null) {
@@ -127,7 +127,7 @@ final class MapTools {
     /** A marker at world coordinates, or else in map pixels: the map keeps them in half pixels from its center. */
     private static JsonObject marker(MapDecoration d, @Nullable Center center, int perPixel) {
         JsonObject j = new JsonObject();
-        j.addProperty("type", d.type().unwrapKey().map(k -> Mc.id(k).toString()).orElse("unknown"));
+        j.addProperty("type", d.type().unwrapKey().map(k -> Regs.id(k).toString()).orElse("unknown"));
         d.name().ifPresent(n -> j.addProperty("name", n.getString()));
         if (center != null) {
             j.addProperty("x", center.x + d.x() * perPixel / 2);

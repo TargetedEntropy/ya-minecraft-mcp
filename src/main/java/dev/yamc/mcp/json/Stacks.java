@@ -1,5 +1,6 @@
 package dev.yamc.mcp.json;
 
+import dev.yamc.mcp.util.Regs;
 import dev.yamc.mcp.util.Json;
 
 import com.google.gson.JsonArray;
@@ -22,7 +23,7 @@ public final class Stacks {
             o.addProperty("count", 0);
             return o;
         }
-        o.addProperty("id", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        o.addProperty("id", Regs.name(stack.getItem()));
         o.addProperty("count", stack.getCount());
         o.addProperty("name", stack.getHoverName().getString());
         if (stack.isDamageableItem()) {

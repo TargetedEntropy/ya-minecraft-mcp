@@ -1,6 +1,5 @@
 package dev.yamc.mcp.tools;
 
-import dev.yamc.mcp.util.Mc;
 import dev.yamc.mcp.YamcMcp;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -102,14 +101,14 @@ final class ExportTools {
 
     private static <T> JsonArray entries(Registry<T> reg, RegistryAccess access) {
         JsonArray arr = new JsonArray();
-        Mc.holders(reg).sorted(Comparator.comparing((Holder.Reference<T> h) -> Mc.id(h.key())))
+        Regs.holders(reg).sorted(Comparator.comparing((Holder.Reference<T> h) -> Regs.id(h.key())))
                 .forEach(h -> arr.add(RegistryJson.entry(reg, h, access, true, true, true)));
         return arr;
     }
 
     private static <T> JsonObject tags(Registry<T> reg) {
         JsonObject tags = new JsonObject();
-        Mc.tags(reg).sorted(Comparator.comparing((HolderSet.Named<T> s) -> s.key().location())).forEach(set ->
+        Regs.tags(reg).sorted(Comparator.comparing((HolderSet.Named<T> s) -> s.key().location())).forEach(set ->
                 tags.add("#" + set.key().location(), Json.strings(set.stream().map(Holder::getRegisteredName).sorted().toList())));
         return tags;
     }

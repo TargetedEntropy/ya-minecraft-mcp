@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.YamcMcp;
@@ -15,7 +16,6 @@ import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.Inventories;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
 import dev.yamc.mcp.util.Paging;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
@@ -90,7 +90,7 @@ final class RegionTools {
                 if (!l.isLoaded(p)) throw new ToolException("The block at " + p.toShortString() + " is not loaded. Move closer, or save a smaller box.");
                 b.add(BlockStateParser.serialize(l.getBlockState(p)));
             }
-            return b.build(Mc.id(l.dimension()).toString(), box.min().getX(), box.min().getY(), box.min().getZ(), box.sizeX(), box.sizeY(), box.sizeZ());
+            return b.build(Regs.id(l.dimension()).toString(), box.min().getX(), box.min().getY(), box.min().getZ(), box.sizeX(), box.sizeY(), box.sizeZ());
         });
         boolean replaced = Files.exists(f);
         store().save(name, region);
@@ -119,7 +119,7 @@ final class RegionTools {
         BlockPos min = origin(a, r);
         ClientThread.call(() -> {
             ClientLevel l = Ctx.level();
-            String dimension = Mc.id(l.dimension()).toString();
+            String dimension = Regs.id(l.dimension()).toString();
             if (!a.has("x") && !dimension.equals(r.dimension()))
                 throw new ToolException("This region was saved in " + r.dimension() + ", but the player is in " + dimension + ". Give x, y and z to compare it here.");
             int i = 0;
@@ -170,7 +170,7 @@ final class RegionTools {
         states.forEach((state, n) -> {
             if (Region.isAir(state)) return;
             var id = Args.parseId(Region.id(state));
-            Item item = BuiltInRegistries.BLOCK.containsKey(id) ? Mc.value(BuiltInRegistries.BLOCK, id).asItem() : Items.AIR;
+            Item item = BuiltInRegistries.BLOCK.containsKey(id) ? Regs.value(BuiltInRegistries.BLOCK, id).asItem() : Items.AIR;
             if (item == Items.AIR) noItem.merge(id.toString(), n, Integer::sum);
             else if (Region.itemsFor(state) > 0) needed.merge(item, n * Region.itemsFor(state), Integer::sum);
         });
@@ -182,7 +182,7 @@ final class RegionTools {
             int has = have.getOrDefault(e.getKey(), 0), lacks = Math.max(0, e.getValue() - has);
             missing[0] += lacks;
             JsonObject j = new JsonObject();
-            j.addProperty("item", BuiltInRegistries.ITEM.getKey(e.getKey()).toString());
+            j.addProperty("item", Regs.name(e.getKey()));
             j.addProperty("needed", e.getValue());
             if (useInventory) j.addProperty("have", has);
             j.addProperty("missing", lacks);

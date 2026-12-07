@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.mcp.Args;
@@ -91,7 +92,7 @@ final class ExploreTools {
             ResourceKey<Level> from = level.dimension();
             ResourceKey<Level> to = from == Level.OVERWORLD ? Level.NETHER : from == Level.NETHER ? Level.OVERWORLD : null;
             if (to == null)
-                throw new ToolException("Nether portals only link the Overworld and the Nether; the player is in " + Mc.id(from) + ".");
+                throw new ToolException("Nether portals only link the Overworld and the Nether; the player is in " + Regs.id(from) + ".");
             Vec3 at = given ? Vec3.atBottomCenterOf(Ctx.posArg(a)) : p.position();
             return new Ask(from, to, at, level.dimensionType().coordinateScale() / targetScale(to), IntegratedServer.get() != null);
         });
@@ -141,8 +142,8 @@ final class ExploreTools {
     /** The coordinate scale of the target dimension (1 for the Overworld, 8 for the Nether, unless a pack changes them). */
     private static double targetScale(ResourceKey<Level> to) {
         ResourceKey<DimensionType> type = to == Level.NETHER ? BuiltinDimensionTypes.NETHER : BuiltinDimensionTypes.OVERWORLD;
-        DimensionType t = Mc.value(Mc.registryOrThrow(Ctx.regs(), Registries.DIMENSION_TYPE), Mc.id(type));
-        if (t == null) throw new ToolException("The dimension type " + Mc.id(type) + " is not known to this game.");
+        DimensionType t = Regs.value(Regs.registryOrThrow(Ctx.regs(), Registries.DIMENSION_TYPE), Regs.id(type));
+        if (t == null) throw new ToolException("The dimension type " + Regs.id(type) + " is not known to this game.");
         return t.coordinateScale();
     }
 
@@ -170,7 +171,7 @@ final class ExploreTools {
 
     private static JsonObject place(ResourceKey<Level> dimension, BlockPos pos) {
         JsonObject o = Json.pos(pos);
-        o.addProperty("dimension", Mc.id(dimension).toString());
+        o.addProperty("dimension", Regs.id(dimension).toString());
         return o;
     }
 
@@ -198,7 +199,7 @@ final class ExploreTools {
                     BlockState st = level.getBlockState(pos.set(x, y, z));
                     Growth g = growth(st);
                     if (g == null) continue;
-                    String id = BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString();
+                    String id = Regs.name(st.getBlock());
                     if (only != null && !only.equals(id)) continue;
                     tally.add(id, g.stage(), g.max(), g.ready(), pos.immutable(), Math.sqrt(pos.distToCenterSqr(p.position())));
                 }
@@ -236,7 +237,7 @@ final class ExploreTools {
     /** The crop argument as a block id; refused when it is no block, or not a crop this tool knows. */
     private static String cropFilter(String arg) {
         var id = Args.parseId(arg);
-        var block = Mc.value(BuiltInRegistries.BLOCK, id);
+        var block = Regs.value(BuiltInRegistries.BLOCK, id);
         if (block == null || block == Blocks.AIR && !id.getPath().equals("air"))
             throw new ToolException("Unknown block '" + id + "' (crops are blocks: minecraft:carrots, not the item minecraft:carrot).");
         if (growth(block.defaultBlockState()) == null)

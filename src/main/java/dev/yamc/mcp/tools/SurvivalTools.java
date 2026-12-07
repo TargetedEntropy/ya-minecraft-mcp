@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.client.EventLog;
@@ -15,12 +16,10 @@ import dev.yamc.mcp.mcp.ToolResult;
 import dev.yamc.mcp.util.Bearing;
 import dev.yamc.mcp.util.Inventories;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -82,7 +81,7 @@ final class SurvivalTools {
         BlockPos pos = death.pos();
         o.addProperty("died", true);
         o.add("pos", Json.pos(pos));
-        o.addProperty("dimension", Mc.id(death.dimension()).toString());
+        o.addProperty("dimension", Regs.id(death.dimension()).toString());
         lastDeathEvent(pos).ifPresent(e -> o.addProperty("seconds_ago", (System.currentTimeMillis() - e.time()) / 1000));
         boolean here = death.dimension() == p.level().dimension();
         o.addProperty("same_dimension", here);
@@ -213,14 +212,14 @@ final class SurvivalTools {
         List<Gear.Candidate<Carried>> candidates = carried.stream().map(c -> new Gear.Candidate<>(c, c.stack().isCorrectToolForDrops(state),
                 c.stack().getDestroySpeed(state), level(c.stack(), Enchantments.EFFICIENCY))).toList();
         JsonObject o = new JsonObject();
-        o.addProperty("block", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+        o.addProperty("block", Regs.name(state.getBlock()));
         o.addProperty("needs_correct_tool", needsTool);
         JsonArray best = new JsonArray();
         for (Gear.Candidate<Carried> c : Gear.rank(candidates, needsTool)) {
             ItemStack stack = c.item().stack();
             JsonObject x = new JsonObject();
             x.addProperty("slot", c.item().slot());
-            x.addProperty("item", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            x.addProperty("item", Regs.name(stack.getItem()));
             x.addProperty("gets_drops", c.getsDrops(needsTool));
             x.addProperty("speed", Json.round(c.effectiveSpeed()));
             int silk = level(stack, Enchantments.SILK_TOUCH), fortune = level(stack, Enchantments.FORTUNE);

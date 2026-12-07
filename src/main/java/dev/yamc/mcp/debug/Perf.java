@@ -1,12 +1,12 @@
 package dev.yamc.mcp.debug;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.IntegratedServer;
 import dev.yamc.mcp.util.Json;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -41,7 +41,7 @@ public final class Perf {
         o.add("memory", mem);
         if (mc.level != null) {
             Counter entities = new Counter();
-            for (Entity e : mc.level.entitiesForRendering()) entities.add(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
+            for (Entity e : mc.level.entitiesForRendering()) entities.add(Regs.name(e.getType()));
             o.add("entities", entities.json(top));
         }
         return o;
@@ -60,10 +60,10 @@ public final class Perf {
         JsonArray levels = new JsonArray();
         for (ServerLevel l : s.getAllLevels()) {
             JsonObject lo = new JsonObject();
-            lo.addProperty("dimension", dev.yamc.mcp.util.Mc.id(l.dimension()).toString());
+            lo.addProperty("dimension", dev.yamc.mcp.util.Regs.id(l.dimension()).toString());
             lo.addProperty("loaded_chunks", l.getChunkSource().getLoadedChunksCount());
             Counter entities = new Counter();
-            for (Entity e : l.getAllEntities()) entities.add(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
+            for (Entity e : l.getAllEntities()) entities.add(Regs.name(e.getType()));
             lo.add("entities", entities.json(top));
             Counter tickers = new Counter();
             for (TickingBlockEntity t : l.blockEntityTickers) tickers.add(t.getType());

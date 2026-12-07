@@ -1,5 +1,6 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.memory.ContainerTracker;
@@ -7,7 +8,6 @@ import dev.yamc.mcp.memory.WorldMemory;
 import dev.yamc.mcp.memory.WorldStore;
 import dev.yamc.mcp.planning.Fetch;
 import dev.yamc.mcp.util.Json;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -46,7 +46,7 @@ record StoredItems(List<Box> boxes, int known) {
     private static Map<Item, Integer> items(WorldStore.Container c) {
         Map<Item, Integer> out = new HashMap<>();
         c.items().forEach((id, n) -> {
-            Item item = Mc.value(BuiltInRegistries.ITEM, Args.parseId(id));
+            Item item = Regs.value(BuiltInRegistries.ITEM, Args.parseId(id));
             if (item != Items.AIR) out.merge(item, n, Integer::sum); // not an item any more: a mod was removed
         });
         return out;
@@ -66,7 +66,7 @@ record StoredItems(List<Box> boxes, int known) {
         o.add("fetch", Json.array(Fetch.plan(needed, boxes, Box::items), v -> {
             JsonObject j = MemoryTools.container(v.container().container(), now);
             Map<String, Integer> take = new TreeMap<>();
-            v.take().forEach((item, n) -> take.put(BuiltInRegistries.ITEM.getKey(item).toString(), n));
+            v.take().forEach((item, n) -> take.put(Regs.name(item), n));
             j.add("take", PlanJson.counts(take));
             return j;
         }));

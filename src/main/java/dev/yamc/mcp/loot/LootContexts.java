@@ -1,7 +1,7 @@
 package dev.yamc.mcp.loot;
 
+import dev.yamc.mcp.util.Regs;
 import dev.yamc.mcp.mcp.ToolException;
-import dev.yamc.mcp.util.Mc;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -63,11 +63,11 @@ public final class LootContexts {
 
     private static Block named(ResourceLocation id) {
         if (!BuiltInRegistries.BLOCK.containsKey(id)) throw new ToolException("Unknown block '" + id + "'.");
-        return Mc.value(BuiltInRegistries.BLOCK, id);
+        return Regs.value(BuiltInRegistries.BLOCK, id);
     }
 
     private static Block blockWith(ResourceLocation table) {
-        List<Block> blocks = BuiltInRegistries.BLOCK.stream().filter(b -> table.equals(Mc.lootTable(b))).limit(2).toList();
+        List<Block> blocks = BuiltInRegistries.BLOCK.stream().filter(b -> table.equals(Regs.lootTable(b))).limit(2).toList();
         if (blocks.size() != 1)
             throw new ToolException((blocks.isEmpty() ? "No block uses" : "Several blocks use") + " this table. Give block, the id of the block to break.");
         return blocks.get(0);

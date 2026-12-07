@@ -1,5 +1,7 @@
 package dev.yamc.mcp.fabric;
 
+import dev.yamc.mcp.util.McClient;
+import dev.yamc.mcp.util.Regs;
 //? if fabric {
 /*import dev.yamc.mcp.YamcMcp;
 import dev.yamc.mcp.client.ClientEvents;
@@ -23,16 +25,16 @@ public final class YamcMcpFabric implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> ClientEvents.shutdown());
         ClientTickEvents.END_CLIENT_TICK.register(mc -> ClientEvents.tick());
         ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, time) ->
-                ClientEvents.chat(message, sender == null ? null : dev.yamc.mcp.util.Mc.id(sender), false, false));
+                ClientEvents.chat(message, sender == null ? null : dev.yamc.mcp.util.Mc.profileId(sender), false, false));
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> ClientEvents.chat(message, null, true, overlay));
         ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) -> ClientEvents.loggingIn());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> ClientEvents.loggingOut());
         //? if >=26.1 {
         /^net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.AFTER_SOLID_FEATURES.register(ctx ->
-                ClientEvents.renderLevel(ctx.poseStack(), dev.yamc.mcp.util.Mc.camera(net.minecraft.client.Minecraft.getInstance())));
+                ClientEvents.renderLevel(ctx.poseStack(), dev.yamc.mcp.util.McClient.camera(net.minecraft.client.Minecraft.getInstance())));
         ^///?} elif >=1.21.9 {
         /^net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents.AFTER_ENTITIES.register(ctx ->
-                ClientEvents.renderLevel(ctx.matrices(), dev.yamc.mcp.util.Mc.camera(net.minecraft.client.Minecraft.getInstance())));
+                ClientEvents.renderLevel(ctx.matrices(), dev.yamc.mcp.util.McClient.camera(net.minecraft.client.Minecraft.getInstance())));
         ^///?} else
         net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.AFTER_ENTITIES.register(ctx -> ClientEvents.renderLevel(ctx.matrixStack(), ctx.camera()));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registries) -> dispatcher.register(YamcMcp.command()));

@@ -118,7 +118,7 @@ def sneak_click(server, h):
     server.do(f"tp {PLAYER} {x} {y} {z} 0 0", "Teleported")
     server.do(f"setblock {x + 2} {y} {z} minecraft:crafting_table", "Changed")
     server.do(f"item replace entity {PLAYER} weapon.mainhand with minecraft:stone 8", "Replaced")
-    h.until("the player is there", lambda: h.call("player_status")["block_position"] == {"x": x, "y": y, "z": z})
+    h.until("the player is there", lambda: h.call("player_status")["block_position"] == {"x": x, "y": y, "z": z})  # tp'd by the server
     h.until("the client sees the table", lambda: h.call("block_at", x=x + 2, y=y, z=z)["id"] == "minecraft:crafting_table")
     h.has(**{"minecraft:stone": 8})
     placed = h.call("interact", action="use_on_block", x=x + 2, y=y, z=z, face="up", sneak=True)
@@ -126,7 +126,10 @@ def sneak_click(server, h):
     def on_server():
         return "Test passed" in server.do(f"execute if block {x + 2} {y + 1} {z} minecraft:stone", "Test ")
 
-    there = any(on_server() or time.sleep(1) for _ in range(10))  # the client may report before the server is done
+    try:  # the client may report before the server is done
+        there = h.until("the server has the block", on_server, timeout=10)
+    except TimeoutError:
+        there = False
     h.check("interact with sneak places a block on the server", placed.get("sneaking") and "screen" not in placed.get("changes", {})
             and there, placed)
     h.check("no screen opened", not h.call("open_container")["open"])

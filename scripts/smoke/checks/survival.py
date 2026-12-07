@@ -39,8 +39,7 @@ def death(h, x, y, z):
     h.call("interact", action="respawn")
     h.until("the player is alive", lambda: h.call("player_status")["health"] > 0)
     h.until("the game is not paused", lambda: h.call("move", keys=["sneak"], ticks=1))
-    h.do(f"tp @s {x} {y} {z + 4} 0 0")
-    h.until("the player is back", lambda: h.call("player_status")["block_position"] == {"x": x, "y": y, "z": z + 4})
+    h.tp(x, y, z + 4, "the player is back")
     # After respawning far away, the client gets this place's chunks again; death_info rightly says "not loaded" until then.
     h.until("the place is loaded again", lambda: h.call("block_at", x=x, y=y - 1, z=z)["id"] == "minecraft:grass_block", timeout=60)
 

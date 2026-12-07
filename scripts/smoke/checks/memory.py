@@ -35,13 +35,11 @@ def craft_from_storage(h, x, y, z):
     h.works("containers_forget", "forgot")
     near, far = (x + 3, y, z + 2), (x + 8, y, z + 2)
     for (cx, cy, cz), n in ((near, 5), (far, 64)):
-        h.do(f'setblock {cx} {cy} {cz} minecraft:chest[facing=north]{{Items:[{{Slot:0b,id:"minecraft:oak_planks",count:{n}}}]}}',
-             f"tp @s {cx} {cy} {cz - 2} 0 0")
-        h.until("the player is by the chest", lambda: h.call("player_status")["block_position"] == {"x": cx, "y": cy, "z": cz - 2})
+        h.do(f'setblock {cx} {cy} {cz} minecraft:chest[facing=north]{{Items:[{{Slot:0b,id:"minecraft:oak_planks",count:{n}}}]}}')
+        h.tp(cx, cy, cz - 2, "the player is by the chest")
         h.open_block(cx, cy, cz)
         h.close()
-    h.do(f"tp @s {x} {y} {z} 0 0")
-    h.until("the player is back", lambda: h.call("player_status")["block_position"] == {"x": x, "y": y, "z": z})
+    h.tp(x, y, z, "the player is back")
     h.until("both chests are remembered", lambda: h.call("find_item", item="minecraft:oak_planks")["containers_known"] == 2)
     plan = h.call("craft_plan", item="minecraft:chest", use_inventory=False, use_storage=True)
     fetch = plan.get("storage", {}).get("fetch", [])

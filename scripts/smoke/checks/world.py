@@ -84,7 +84,7 @@ def sneaking(h, x, y, z):
         return h.call("player_status")["flags"]["sneaking"]
 
     def stopped(what):
-        time.sleep(0.5)  # a key that stays on would be on by now
+        h.ticks(10)  # a key that stays on would be on by now
         h.check(f"the player does not sneak after {what}", not sneaks())
 
     for tool, keys in (("move", {"keys": ["sneak"]}), ("key_press", {"name": "key.sneak"})):

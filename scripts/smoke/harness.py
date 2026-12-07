@@ -89,8 +89,17 @@ class Harness:
             seq = self.call("run_command", command=f'tellraw @s "{marker}"')["seq"]
             if not self.call("wait_for_event", types=["system_message"], contains=marker, since=seq, timeout_seconds=30)["matched"]:
                 raise TimeoutError(f"the server did not finish: {commands}")
+        self.ticks(2)
+
+    def ticks(self, n):
+        """Waits until the game has run n more ticks: a time that does not depend on how fast the server is."""
         now = self.call("player_status")["game_time"]
-        self.until("two more ticks", lambda: self.call("player_status")["game_time"] >= now + 2)
+        self.until(f"{n} more ticks", lambda: self.call("player_status")["game_time"] >= now + n)
+
+    def tp(self, x, y, z, what="the player is there"):
+        """Teleports the player (facing south, level) and waits until the client has them there."""
+        self.do(f"tp @s {x} {y} {z} 0 0")
+        self.until(what, lambda: self.call("player_status")["block_position"] == {"x": x, "y": y, "z": z})
 
     # ---------------------------------------------------------------- the world
 

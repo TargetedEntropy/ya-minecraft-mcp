@@ -1,6 +1,5 @@
 """Tasks that take many ticks. Each starts in a new area."""
 import threading
-import time
 
 
 def run(h):
@@ -22,9 +21,9 @@ def walking(h):
     goal = {"x": x + 8, "y": y + 1, "z": z}
 
     def place():
-        h.do("effect clear @s", f"tp @s {x} {y} {z} 0 0")
-        h.until("the player stands at the start", lambda: h.call("player_status")["block_position"] == {"x": x, "y": y, "z": z})
-        time.sleep(0.6)  # past the end of a hit's effects, and on the ground
+        h.do("effect clear @s")
+        h.tp(x, y, z, "the player stands at the start")
+        h.ticks(12)  # past the end of a hit's effects, and on the ground
 
     place()
     walked = h.call("go_to", **goal)

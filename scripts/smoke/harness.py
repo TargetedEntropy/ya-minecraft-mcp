@@ -66,16 +66,17 @@ class Harness:
     def until(self, what, condition, timeout=20):
         """Waits for a condition to be true, and returns its value. Fails the group if it does not happen."""
         deadline = time.monotonic() + timeout
+        error = None
         while True:
             try:
                 value = condition()
-            except (ToolError, OSError, KeyError, TypeError):
-                value = None
+            except (ToolError, OSError, KeyError, TypeError) as e:
+                value, error = None, e
             if value:
                 return value
             if time.monotonic() > deadline:
                 self.stop_if_dead()
-                raise TimeoutError(f"waited {timeout} s for: {what}")
+                raise TimeoutError(f"waited {timeout} s for: {what}" + (f" (last error: {error!r})" if error else ""))
             time.sleep(0.1)
 
     def do(self, *commands):

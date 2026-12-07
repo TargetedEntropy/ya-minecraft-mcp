@@ -41,11 +41,16 @@ def death(h, x, y, z):
     h.do(f"tp @s {x} {y} {z + 4} 0 0")
     h.until("the player is back", lambda: h.call("player_status")["block_position"] == {"x": x, "y": y, "z": z + 4})
 
+    last = {}
+
     def with_drops():
-        info = h.call("death_info")
+        last["death_info"] = info = h.call("death_info")
         return info if info.get("nearby", {}).get("items", 0) >= 5 else None
 
-    info = h.until("death_info sees the dropped items", with_drops)
+    try:
+        info = h.until("death_info sees the dropped items", with_drops)
+    except TimeoutError as e:  # say what it saw, and where the player is: the cause of this rare timeout is not known yet
+        raise TimeoutError(f"{e}; last death_info: {last.get('death_info')}; player: {h.call('player_status')}") from None
     h.check("death_info gives the place, the way there and when",
             info["died"] and info["pos"] == {"x": x, "y": y, "z": z} and info["same_dimension"]
             and info["direction"] == "north" and 3 <= info["distance"] <= 5 and "seconds_ago" in info, info)

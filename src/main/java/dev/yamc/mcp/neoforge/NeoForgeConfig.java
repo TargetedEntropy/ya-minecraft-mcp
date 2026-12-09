@@ -45,9 +45,15 @@ final class NeoForgeConfig implements Settings.Source {
         });
     }
 
+    /**
+     * The value, or the declared default while NeoForge hasn't loaded the config: events such as the first screen
+     * opening come before that, and after another mod fails to construct NeoForge never loads it at all (it shows its
+     * error screen instead, which must not crash).
+     */
     @Override
     @SuppressWarnings("unchecked") // define() stores a Supplier<T> for each Setting<T>
     public <T> T get(Setting<T> setting) {
+        if (!spec.isLoaded()) return setting.def();
         return (T) values.get(setting).get();
     }
 }

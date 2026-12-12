@@ -124,7 +124,7 @@ final class HarvestTask extends PhasedTask {
         if (!walkedTo.add(pos)) return giveUp;
         WalkTask walk;
         try {
-            walk = new WalkTask(guard, pos, 3);
+            walk = WalkTask.toReach(guard, pos);
         } catch (ToolException e) {
             return giveUp;
         }

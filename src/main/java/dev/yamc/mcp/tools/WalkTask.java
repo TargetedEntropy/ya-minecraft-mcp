@@ -35,6 +35,19 @@ final class WalkTask extends PhasedTask {
         return stopped.equals(LOOKED_AROUND) || stopped.equals(PRESSED_A_KEY);
     }
 
+    /**
+     * A walk to where a block is within reach: near it, or else below or above it, as high as the player stands now.
+     *
+     * @throws ToolException if there is no way to either
+     */
+    static WalkTask toReach(Guard guard, BlockPos block) {
+        try {
+            return new WalkTask(guard, block, 3);
+        } catch (ToolException e) {
+            return new WalkTask(guard, new BlockPos(block.getX(), Ctx.player().blockPosition().getY(), block.getZ()), 2);
+        }
+    }
+
     /** Where the player looks. */
     private record View(float yaw, float pitch) {
         private static final float TURNED_DEGREES = 1;

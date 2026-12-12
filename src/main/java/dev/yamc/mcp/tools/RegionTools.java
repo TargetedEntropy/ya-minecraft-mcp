@@ -66,7 +66,26 @@ final class RegionTools {
                         .bool("use_inventory", "Compare with the player's inventory (default true)."))
                 .anyThread()
                 .handler(RegionTools::materials));
+
+        r.add(Gates.action(Tool.destructive("build")).title("Build a saved region")
+                .desc("Places the blocks of a saved region (region_save) that are missing, from the player's inventory: lowest first, each "
+                        + "against a block that is already there, walking to those out of reach (like go_to). Give x, y, z to build a copy "
+                        + "somewhere else (not turned). It breaks nothing, so blocks in the way stay (not_placed.in_the_way), and it places "
+                        + "blocks as the game does for where the player stands, so stairs, logs and the like may face another way "
+                        + "(other_state; see region_compare). It does not climb or build scaffolding: blocks too high stay not_reached. "
+                        + "missing_items says what to bring (build_materials shows it beforehand). Meant for small builds, such as a "
+                        + "portal frame or a wall." + TaskTools.STOPS)
+                .schema(BUILD.addTo(target().integer("max_blocks", "Place at most this many blocks (default 64, max " + BuildTask.MAX_BLOCKS + ").")))
+                .anyThread()
+                .handler(a -> BUILD.run(a, () -> {
+                    Region region = store().load(a.reqStr("name"));
+                    BlockPos origin = a.has("x") || a.has("y") || a.has("z") ? Ctx.reqPos(a) : null;
+                    int max = a.integer("max_blocks", 64, 1, BuildTask.MAX_BLOCKS);
+                    return guard -> new BuildTask(guard, region, origin, max);
+                })));
     }
+
+    private static final TaskTools.Timeout BUILD = new TaskTools.Timeout(120, 600);
 
     private static Schema target() {
         return Schema.of().reqStr("name", "The saved region's name.")
@@ -75,7 +94,7 @@ final class RegionTools {
 
     // ------------------------------------------------------------------ files
 
-    private static RegionStore store() {
+    static RegionStore store() {
         return new RegionStore(YamcMcp.platform().gameDir().resolve("yamcmcp-regions"));
     }
 

@@ -2,7 +2,6 @@ package dev.yamc.mcp.tools;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import dev.yamc.mcp.gear.Gear;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.tasks.Guard;
 import dev.yamc.mcp.util.Inventories;
@@ -13,8 +12,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -57,7 +54,7 @@ final class MineTask extends PhasedTask {
     private final int wanted;
     private final boolean veinCut;
     private int mined;
-    private @Nullable Item tool;
+    private @Nullable String tool;
     private @Nullable JsonObject collected;
 
     MineTask(Guard guard, BlockPos start, boolean vein, int maxBlocks, int minDurability, boolean collect) {
@@ -103,11 +100,11 @@ final class MineTask extends PhasedTask {
         if (todo.isEmpty()) return finish();
         Vec3 eye = player.getEyePosition();
         BlockPos pos = todo.stream().min(Comparator.comparingDouble(p -> eye.distanceToSqr(Vec3.atCenterOf(p)))).orElseThrow();
-        if (MineJob.inReach(player, pos)) return takeTool(pos);
+        if (MineJob.inReach(player, pos)) return breakBlock(pos);
         if (!walkedTo.add(pos)) return giveUp(pos);
         WalkTask walk;
         try {
-            walk = new WalkTask(guard, pos, 3);
+            walk = WalkTask.toReach(guard, pos);
         } catch (ToolException e) {
             return giveUp(pos);
         }
@@ -120,42 +117,15 @@ final class MineTask extends PhasedTask {
         return next();
     }
 
-    /** Takes the best carried tool for the block in the hand, unless the hand is as good. */
-    private Phase takeTool(BlockPos pos) {
-        BlockState state = level.getBlockState(pos);
-        boolean needsTool = state.requiresCorrectToolForDrops();
-        List<Gear.Candidate<ItemStack>> ranked = Gear.rank(Inventories.main(player.getInventory()).stream().filter(s -> !s.isEmpty())
-                .map(s -> new Gear.Candidate<>(s, s.isCorrectToolForDrops(state), s.getDestroySpeed(state), SurvivalTools.level(s, Enchantments.EFFICIENCY)))
-                .toList(), needsTool);
-        if (needsTool && (ranked.isEmpty() || !ranked.get(0).correctForDrops()))
-            return stop("nothing carried gets the drops of " + Regs.name(kind) + ": it needs the right tool (see gear_check)");
-        List<ItemStack> usable = ranked.stream().filter(c -> c.correctForDrops() || !needsTool).map(Gear.Candidate::item).filter(this::lasts).toList();
-        if (!ranked.isEmpty() && usable.isEmpty()) return stop("the tools for " + Regs.name(kind) + " are about to break (min_durability " + minDurability + ")");
-        if (usable.isEmpty()) return breakBlock(pos); // a hand is as good as anything carried
-        ItemStack best = usable.get(0);
-        tool = best.getItem();
-        Hands.Brought brought = Hands.bring(mc, player, s -> s == best);
-        if (brought instanceof Hands.Brought.Missing) return stop("the tool could not be taken in the hand");
-        // From the inventory, the server needs a moment to know what is in the hand.
-        return brought instanceof Hands.Brought.Swapped ? wait(2, () -> breakBlock(pos)) : breakBlock(pos);
-    }
-
-    private boolean lasts(ItemStack s) {
-        return !s.isDamageableItem() || minDurability == 0 || s.getMaxDamage() - s.getDamageValue() > minDurability;
-    }
-
     private Phase wait(int ticks, Phase then) {
         return ticks <= 0 ? then : () -> wait(ticks - 1, then);
     }
 
     private Phase breakBlock(BlockPos pos) {
-        MineJob job;
-        try {
-            job = new MineJob(pos, BLOCK_SECONDS);
-        } catch (ToolException e) {
-            return giveUp(pos);
-        }
-        return run(job, result -> {
+        return run(new DigJob(pos, minDurability, BLOCK_SECONDS), result -> {
+            if (result.has("tool")) tool = result.get("tool").getAsString();
+            if (DigJob.failedFor(result, DigJob.Problem.NOT_IN_REACH)) return giveUp(pos);
+            if (result.has("problem")) return stop(result.get("message").getAsString());
             if (!result.get("confirmed").getAsBoolean()) return stop("at " + pos.toShortString() + ": " + result.get("message").getAsString());
             mined++;
             todo.remove(pos);
@@ -189,7 +159,7 @@ final class MineTask extends PhasedTask {
         o.addProperty("blocks", wanted);
         o.addProperty("mined", mined);
         if (veinCut) o.addProperty("more", "The vein has more blocks than max_blocks: call again.");
-        if (tool != null) o.addProperty("tool", Regs.name(tool));
+        if (tool != null) o.addProperty("tool", tool);
         if (!notReached.isEmpty()) {
             JsonArray out = new JsonArray();
             notReached.stream().limit(8).forEach(p -> out.add(Json.pos(p)));

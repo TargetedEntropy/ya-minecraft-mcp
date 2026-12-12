@@ -4,6 +4,8 @@
 def run(h):
     using_items(h)
     placing_blocks(h)
+    eating(h)
+    equipping(h)
 
 
 def using_items(h):
@@ -68,3 +70,61 @@ def placing_blocks(h):
     water = h.call("place_block", x=x - 2, y=y, z=z, item="minecraft:water_bucket")
     h.check("place_block empties a bucket of water", water["confirmed"] and water["block_after"] == "minecraft:water", water)
     h.do(f"fill {x - 6} {y} {z - 4} {x + 3} {y + 1} {z + 4} minecraft:air", "clear @s")
+
+
+def held(h):
+    return h.call("player_status")["main_hand"].get("id")
+
+
+def eating(h):
+    h.area()
+    h.do("give @s minecraft:bread 2")
+    h.has(**{"minecraft:bread": 2})
+    h.refuses("eat", "not hungry")
+    h.refuses("eat", "is not food", item="minecraft:stone")
+    h.refuses("eat", "carries no", item="minecraft:cooked_beef")
+    try:  # in peaceful the player is never hungry for long
+        # A pickaxe in the hand, and the best food in the inventory: rotten flesh would fill more than bread.
+        h.do("clear @s", "difficulty easy", "item replace entity @s hotbar.0 with minecraft:diamond_pickaxe",
+             "item replace entity @s inventory.5 with minecraft:cooked_beef 2", "give @s minecraft:rotten_flesh 4", "give @s minecraft:bread 2",
+             "effect give @s minecraft:hunger 30 255")
+        h.call("select_slot", slot=0)
+        h.until("the player is hungry", lambda: h.call("player_status")["food"] <= 11)
+        h.do("effect clear @s")
+        before = h.call("player_status")["food"]
+        ate = h.call("eat")
+        foods = {e["item"]: e["count"] for e in ate["eaten"]}
+        h.check("eat eats the best food from the inventory until the player is full, and not rotten flesh",
+                ate["confirmed"] and ate["food_before"] == before and ate["food_after"] >= 19 and foods.get("minecraft:cooked_beef") == 1
+                and "minecraft:rotten_flesh" not in foods and "stopped" not in ate, ate)
+        h.check("eat puts back what was in the hand", held(h) == "minecraft:diamond_pickaxe", h.call("player_status")["main_hand"])
+    finally:
+        h.do("difficulty peaceful", "effect clear @s")
+    h.do("clear @s", "give @s minecraft:golden_apple")
+    h.has(**{"minecraft:golden_apple": 1})
+    named = h.call("eat", item="minecraft:golden_apple")
+    h.check("eat eats a named food once, even if the player is not hungry",
+            named["confirmed"] and named["eaten"] == [{"item": "minecraft:golden_apple", "count": 1}], named)
+    h.do("clear @s", "effect clear @s")
+
+
+def equipping(h):
+    h.area()
+    h.refuses("equip", "carries no armour")
+    h.do("item replace entity @s armor.head with minecraft:leather_helmet", "give @s minecraft:iron_helmet", "give @s minecraft:iron_boots",
+         "give @s minecraft:golden_boots", "item replace entity @s inventory.3 with minecraft:diamond_chestplate", "give @s minecraft:shield",
+         "give @s minecraft:iron_sword")
+    h.has(**{"minecraft:shield": 1, "minecraft:iron_sword": 1, "minecraft:diamond_chestplate": 1})
+    worn = h.call("equip")
+    slots = {e["slot"]: e["item"] for e in worn["items"] if e["equipped"]}
+    h.check("equip puts on the best armour for each slot", worn["confirmed"] and slots == {
+        "head": "minecraft:iron_helmet", "chest": "minecraft:diamond_chestplate", "feet": "minecraft:iron_boots"} and worn["armor_points"] == 12, worn)
+    h.has(**{"minecraft:leather_helmet": 1})  # what was worn is carried now
+    h.refuses("equip", "carries no armour")
+    shield = h.call("equip", item="minecraft:shield")
+    h.check("equip puts a shield in the off hand", shield["confirmed"] and h.call("player_status")["off_hand"].get("id") == "minecraft:shield", shield)
+    sword = h.call("equip", item="minecraft:iron_sword")
+    h.check("equip takes a sword in the main hand", sword["confirmed"] and held(h) == "minecraft:iron_sword", sword)
+    h.refuses("equip", "cannot be worn there", item="minecraft:golden_boots", slot="head")
+    h.refuses("equip", "already", item="minecraft:iron_helmet")
+    h.do("clear @s")

@@ -73,7 +73,7 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
-## Tools (117)
+## Tools (119)
 
 **Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`, `enchant_plan`, `brew_plan`, `map_read`, `portal_link`, `crop_check`, `book_read`, `scoreboard`, `commands`
 - `death_info`: where the player last died (kept by the server, also between sessions), the distance and way there, and, if
@@ -189,8 +189,9 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
 **Tasks** (actions done over many ticks, then checked): `transfer_items`, `restock` (tops up chosen items from the open
 container, and can put their extras back), `craft`, `go_to`, `place_block` (places a block at a position, sneaking so
 that a chest there isn't opened) and `use_item` (eats or drinks until it is used up, draws and shoots a bow, raises a
-shield). They stop when you take damage, a screen opens or closes, the game pauses or time runs out. `go_to` also stops
-when you look around or press another movement, attack or use key; `use_item` goes on when you take damage. Off on
+shield), `eat` (eats the best food carried until you are full) and `equip` (puts on the best armour carried, or one
+item where it belongs). They stop when you take damage, a screen opens or closes, the game pauses or time runs out. `go_to` also stops
+when you look around or press another movement, attack or use key; `use_item` and `eat` go on when you take damage. Off on
 multiplayer servers by default (see Config).
 
 List tools share the same filters (`namespace`, `query`, which matches the id or the display name, and `regex`) and paging (`page_size`, `cursor` → `next_cursor`).

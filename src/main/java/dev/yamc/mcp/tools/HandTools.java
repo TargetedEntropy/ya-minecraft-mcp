@@ -23,7 +23,8 @@ final class HandTools {
         }
     }
 
-    private static final TaskTools.Timeout USE = new TaskTools.Timeout(40, 60), PLACE = new TaskTools.Timeout(10, 30);
+    private static final TaskTools.Timeout USE = new TaskTools.Timeout(40, 60), PLACE = new TaskTools.Timeout(10, 30),
+            EAT = new TaskTools.Timeout(60, 120), EQUIP = new TaskTools.Timeout(20, 60);
 
     static void register(ToolRegistry r) {
         r.add(Gates.action(Tool.destructive("use_item")).title("Use the held item")
@@ -34,27 +35,56 @@ final class HandTools {
                         + "other tasks it goes on when the player is hurt. Stops if a screen opens or closes, the game pauses or time runs out. "
                         + "Off on multiplayer servers unless the player allows it (tools.tasksOnMultiplayer).")
                 .schema(USE.addTo(Schema.of().choice("hand", "main (default) or off.", Hand.class)
-                        .integer("ticks", "How long to hold it, in ticks (1 to " + UseItemTask.MAX_TICKS + "; 20 = 1 second). Default: until it is used up; "
-                                + "for items that never are (bow, shield), " + UseItemTask.DEFAULT_HELD_TICKS + ", which fully draws a bow and loads a crossbow.")))
+                        .integer("ticks", "How long to hold it, in ticks (1 to " + ItemUse.MAX_TICKS + "; 20 = 1 second). Default: until it is used up; "
+                                + "for items that never are (bow, shield), " + ItemUse.DEFAULT_HELD_TICKS + ", which fully draws a bow and loads a crossbow.")))
                 .anyThread()
                 .handler(a -> USE.run(a, seconds -> Guard.downTo(seconds, 0), () -> {
                     InteractionHand hand = a.choice("hand", Hand.MAIN).hand;
-                    Integer ticks = a.has("ticks") ? a.integer("ticks", 0, 1, UseItemTask.MAX_TICKS) : null;
+                    Integer ticks = a.has("ticks") ? a.integer("ticks", 0, 1, ItemUse.MAX_TICKS) : null;
                     return guard -> new UseItemTask(guard, hand, ticks);
                 })));
 
         r.add(Gates.action(Tool.destructive("place_block")).title("Place a block")
-                .desc("Places an item's block at a position and checks that it is there: selects the item in the hotbar, looks at a block next "
+                .desc("Places an item's block at a position and checks that it is there: takes the item in the hand, looks at a block next "
                         + "to the position, sneaks (so that a chest or door there is not used instead) and clicks it. There must be a block next to "
                         + "the position, within reach. Also for other items that are used on a block's side, such as a bucket of water. "
                         + "face_seen=false means the player could not see the side that was clicked, which some servers refuse." + TaskTools.STOPS)
                 .schema(PLACE.addTo(Schema.of().reqInt("x", "X.").reqInt("y", "Y.").reqInt("z", "Z.")
-                        .str("item", "Item id to place, from the hotbar (default: the item in the main hand).")))
+                        .str("item", "Item id to place, from the hotbar or inventory (default: the item in the main hand).")))
                 .anyThread()
                 .handler(a -> PLACE.run(a, () -> {
                     BlockPos pos = Ctx.reqPos(a);
                     Item item = a.has("item") ? Ctx.item(a.reqStr("item")) : null;
                     return guard -> new PlaceBlockTask(guard, pos, item);
+                })));
+
+        r.add(Gates.action(Tool.destructive("eat")).title("Eat")
+                .desc("Eats carried food until the player is no longer hungry: picks the food that fills the most without wasting any, takes "
+                        + "it in the hand (and puts back what was there), and eats one after another. Food that harms, teleports or is precious "
+                        + "(rotten flesh, raw chicken, chorus fruit, golden apples, ...) is only eaten when named with item; a named food is "
+                        + "eaten at least once. Like use_item it goes on when the player is hurt. Stops if a screen opens or closes, the game "
+                        + "pauses or time runs out. Off on multiplayer servers unless the player allows it (tools.tasksOnMultiplayer).")
+                .schema(EAT.addTo(Schema.of().str("item", "Food item id (default: the best food carried).")
+                        .integer("until_food", "Stop at this food level, 1 to 20 (default 20: full).")))
+                .anyThread()
+                .handler(a -> EAT.run(a, seconds -> Guard.downTo(seconds, 0), () -> {
+                    Item item = a.has("item") ? Ctx.item(a.reqStr("item")) : null;
+                    int target = a.integer("until_food", EatTask.FULL, 1, EatTask.FULL);
+                    return guard -> new EatTask(guard, item, target);
+                })));
+
+        r.add(Gates.action(Tool.destructive("equip")).title("Equip")
+                .desc("Puts carried gear on. Without item: the best armour carried (by armour and toughness) for each slot that is empty or "
+                        + "has worse. With item: puts it where it belongs (armour, an elytra, a shield in the off hand; anything else in the "
+                        + "main hand), or in slot. What was there goes where the new piece was. Needs the player's own inventory: no container "
+                        + "open." + TaskTools.STOPS)
+                .schema(EQUIP.addTo(Schema.of().str("item", "Item id (default: the best armour carried).")
+                        .choice("slot", "Where to put item (default: where it belongs).", EquipTask.Where.class)))
+                .anyThread()
+                .handler(a -> EQUIP.run(a, () -> {
+                    Item item = a.has("item") ? Ctx.item(a.reqStr("item")) : null;
+                    EquipTask.Where to = a.optChoice("slot", EquipTask.Where.class);
+                    return guard -> new EquipTask(guard, item, to);
                 })));
     }
 }

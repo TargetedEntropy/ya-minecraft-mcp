@@ -15,7 +15,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -53,7 +52,6 @@ final class PlaceBlockTask extends PhasedTask {
     private final Level level = Ctx.level();
     private final BlockPos pos;
     private final Item item;
-    private final int slot;
     private final Support support;
     private final BlockState before;
     private final int countBefore;
@@ -71,22 +69,9 @@ final class PlaceBlockTask extends PhasedTask {
         before = level.getBlockState(pos);
         if (this.item instanceof BlockItem b && before.is(b.getBlock())) throw new ToolException("There is already " + Regs.name(before.getBlock()) + " at " + pos.toShortString() + ".");
         if (!before.canBeReplaced()) throw new ToolException("There is " + Regs.name(before.getBlock()) + " at " + pos.toShortString() + ". Break it first (mine_block).");
-        slot = hotbarSlot();
+        if (!Hands.carries(player, s -> s.is(this.item))) throw new ToolException("The player carries no " + Regs.name(this.item) + ".");
         support = support();
         countBefore = count();
-    }
-
-    /** The hotbar slot with the item, the selected one first. */
-    private int hotbarSlot() {
-        Inventory inv = player.getInventory();
-        List<ItemStack> main = Inventories.main(inv);
-        int selected = Inventories.selected(inv);
-        if (main.get(selected).is(item)) return selected;
-        for (int i = 0; i < 9; i++) if (main.get(i).is(item)) return i;
-        for (int i = 9; i < main.size(); i++)
-            if (main.get(i).is(item)) throw new ToolException("The " + Regs.name(item) + " is in inventory slot " + i + ", not in the hotbar. Move it there first: "
-                    + "container_click with slot=" + i + ", click_type=swap and button=<hotbar slot 0-8>.");
-        throw new ToolException("The player carries no " + Regs.name(item) + ".");
     }
 
     private int count() {
@@ -120,7 +105,7 @@ final class PlaceBlockTask extends PhasedTask {
 
     @Override
     protected Phase begin() {
-        Inventories.select(player.getInventory(), slot);
+        if (Hands.bring(mc, player, s -> s.is(item)) instanceof Hands.Brought.Missing) return stop("the item is no longer carried");
         player.lookAt(EntityAnchorArgument.Anchor.EYES, support.point);
         // Riding, sneaking would make the player get off.
         if (!player.isPassenger()) sneak = HeldKeys.hold(List.of(mc.options.keyShift));

@@ -66,6 +66,14 @@ public final class Guard {
     /** Why the task must stop now, or null if it can go on. */
     @Nullable
     public String stop() {
+        String why = stopWithAnyScreen();
+        if (why != null) return why;
+        return McClient.screen(mc) != screen || player.containerMenu != menu ? "a screen was opened or closed" : null;
+    }
+
+    /** Like {@link #stop}, for a task that opens or closes a screen itself, such as the one shown in a bed. */
+    @Nullable
+    public String stopWithAnyScreen() {
         if (mc.player != player || mc.level != level) return "the player left the world, died or changed dimension";
         if (player.isDeadOrDying()) return "the player died";
         boolean damaged = health() < health || player.hurtTime > hurtTime;
@@ -73,7 +81,6 @@ public final class Guard {
         hurtTime = player.hurtTime;
         if (damaged && Float.isNaN(healthLimit)) return "the player took damage";
         if (damaged && health <= healthLimit) return "the player's health fell to " + Math.round(health * 10) / 10.0;
-        if (McClient.screen(mc) != screen || player.containerMenu != menu) return "a screen was opened or closed";
         if (mc.isPaused()) return "the game was paused";
         if (System.currentTimeMillis() > deadline) return "it ran out of time";
         return null;

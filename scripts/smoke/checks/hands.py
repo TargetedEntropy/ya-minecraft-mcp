@@ -6,6 +6,7 @@ def run(h):
     placing_blocks(h)
     eating(h)
     equipping(h)
+    sleeping(h)
 
 
 def using_items(h):
@@ -128,3 +129,21 @@ def equipping(h):
     h.refuses("equip", "cannot be worn there", item="minecraft:golden_boots", slot="head")
     h.refuses("equip", "already", item="minecraft:iron_helmet")
     h.do("clear @s")
+
+
+def sleeping(h):
+    x, y, z = h.area()
+    h.refuses("sleep", "no bed within reach")
+    h.do(f"setblock {x + 1} {y} {z + 1} minecraft:red_bed[facing=south,part=foot]", f"setblock {x + 1} {y} {z + 2} minecraft:red_bed[facing=south,part=head]")
+    h.refuses("sleep", "no bed at", x=x, y=y + 1, z=z)
+    try:
+        h.do("time set noon")
+        awake = h.call("sleep")
+        h.check("sleep says that the player did not lie down by day, and why", not awake["slept"] and not awake["confirmed"]
+                and "night" in awake.get("game_said", ""), awake)
+        h.do("time set midnight")
+        slept = h.call("sleep")
+        h.check("sleep sleeps in the nearest bed until morning", slept["slept"] and slept["confirmed"] and slept["is_day"]
+                and slept["bed"]["x"] == x + 1, slept)
+    finally:
+        h.do("time set noon", f"fill {x + 1} {y} {z + 1} {x + 1} {y} {z + 2} minecraft:air")

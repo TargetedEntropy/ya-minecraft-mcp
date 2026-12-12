@@ -1,12 +1,18 @@
 package dev.yamc.mcp.tools;
 
+import dev.yamc.mcp.mcp.Args;
 import dev.yamc.mcp.mcp.Schema;
 import dev.yamc.mcp.mcp.Tool;
+import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.mcp.ToolRegistry;
 import dev.yamc.mcp.tasks.Guard;
+import dev.yamc.mcp.util.Regs;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.phys.EntityHitResult;
 
 /** Tasks done with the player's hands: using an item until it is done, and placing a block. */
 final class HandTools {
@@ -25,7 +31,9 @@ final class HandTools {
 
     private static final TaskTools.Timeout USE = new TaskTools.Timeout(40, 60), PLACE = new TaskTools.Timeout(10, 30),
             EAT = new TaskTools.Timeout(60, 120), EQUIP = new TaskTools.Timeout(20, 60), SLEEP = new TaskTools.Timeout(60, 300),
-            MINE = new TaskTools.Timeout(120, 480), COLLECT = new TaskTools.Timeout(60, 300);
+            MINE = new TaskTools.Timeout(120, 480), COLLECT = new TaskTools.Timeout(60, 300), ATTACK = new TaskTools.Timeout(60, 300);
+    /** How far away attack looks for a mob of a type. */
+    private static final int ATTACK_RANGE = 24;
 
     static void register(ToolRegistry r) {
         r.add(Gates.action(Tool.destructive("use_item")).title("Use the held item")
@@ -133,5 +141,44 @@ final class HandTools {
                     Item item = a.has("item") ? Ctx.item(a.reqStr("item")) : null;
                     return guard -> new CollectDropsTask(guard, radius, item);
                 })));
+
+        r.add(Gates.action(Tool.destructive("attack")).title("Attack a mob")
+                .desc("Fights one mob until it is dead, then picks up what it dropped: takes the carried weapon that hits hardest, walks "
+                        + "up to the mob, hits each time the attack has recharged, raises a shield from the off hand in between, and backs "
+                        + "away from a creeper that is about to explode. Give entity_id (from nearby_entities), or type for the nearest mob "
+                        + "of that kind within " + ATTACK_RANGE + " blocks, or neither for the mob under the crosshair. It walks straight at the "
+                        + "mob (it does not find a way around walls, and will not step into lava, fire or a deep drop), does not attack "
+                        + "players, and fights only this one mob: others may join in. Unlike other tasks it goes on when the player is "
+                        + "hurt, until health is at or below min_health; then eat or get away. Also stops if a screen opens or closes, the "
+                        + "game pauses or time runs out. Off on multiplayer servers unless the player allows it (tools.tasksOnMultiplayer).")
+                .schema(ATTACK.addTo(Schema.of().integer("entity_id", "The mob's entity id.")
+                        .str("type", "Entity type id, e.g. minecraft:zombie: the nearest one.")
+                        .number("min_health", "Stop when the player's health is at or below this (default 8 = 4 hearts; 0 = fight to the death).")
+                        .bool("collect", "Pick up the drops afterwards (default true).")))
+                .anyThread()
+                .handler(a -> ATTACK.run(a, seconds -> Guard.downTo(seconds, (float) minHealth(a)), () -> {
+                    float minHealth = (float) minHealth(a);
+                    boolean collect = a.bool("collect", true);
+                    if (a.has("entity_id") && a.has("type")) throw new ToolException("Give entity_id or type, not both.");
+                    return guard -> new AttackTask(guard, target(a), minHealth, collect);
+                })));
+    }
+
+    private static double minHealth(Args a) {
+        double health = a.dbl("min_health", 8);
+        if (health < 0 || health > 40) throw new ToolException("min_health must be 0 to 40.");
+        return health;
+    }
+
+    /** The mob to attack. Client thread. */
+    private static Entity target(Args a) {
+        if (a.has("entity_id")) return Ctx.entity(a.reqInt("entity_id"));
+        if (a.has("type")) {
+            var id = a.reqId("type");
+            if (!BuiltInRegistries.ENTITY_TYPE.containsKey(id)) throw new ToolException("Unknown entity type '" + id + "'. Use registry_entries with registry=minecraft:entity_type.");
+            return AttackTask.nearest(Regs.value(BuiltInRegistries.ENTITY_TYPE, id), ATTACK_RANGE);
+        }
+        if (Ctx.mc().hitResult instanceof EntityHitResult hit) return hit.getEntity();
+        throw new ToolException("Give entity_id or type: the crosshair is not on a mob.");
     }
 }

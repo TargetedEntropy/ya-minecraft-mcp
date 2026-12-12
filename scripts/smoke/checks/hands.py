@@ -8,6 +8,7 @@ def run(h):
     equipping(h)
     sleeping(h)
     mining(h)
+    fighting(h)
 
 
 def using_items(h):
@@ -181,3 +182,31 @@ def mining(h):
     h.refuses("mine", "is air", x=x + 2, y=y + 4, z=z)
     h.refuses("mine", "cannot be broken", x=x, y=-64, z=z)
     h.do("clear @s")
+
+
+def fighting(h):
+    x, y, z = h.area()
+    h.refuses("attack", "No loaded entity", entity_id=99999999)
+    h.refuses("attack", "There is no minecraft:cow", type="minecraft:cow")
+    h.refuses("attack", "Unknown entity type", type="minecraft:no_such_mob")
+    h.do("item replace entity @s inventory.7 with minecraft:iron_sword", f"summon minecraft:pig {x + 4} {y} {z + 3}")
+    h.has(**{"minecraft:iron_sword": 1})
+    h.until("the pig is there", lambda: h.call("nearby_entities", type="minecraft:pig", radius=10)["items"])
+    pig = h.call("attack", type="minecraft:pig")
+    h.check("attack takes the sword from the inventory, kills a pig and picks up what it dropped",
+            pig["killed"] and pig["confirmed"] and pig["weapon"] == "minecraft:iron_sword" and 2 <= pig["hits"] <= 4
+            and any(e["item"] == "minecraft:porkchop" for e in pig["picked_up"]) and held(h) == "minecraft:iron_sword", pig)
+
+    try:  # hostile mobs only exist above peaceful
+        h.do("difficulty easy", "item replace entity @s armor.chest with minecraft:iron_chestplate",
+             "item replace entity @s weapon.offhand with minecraft:shield", f"summon minecraft:husk {x - 5} {y} {z + 4}")
+        h.until("the husk is there", lambda: h.call("nearby_entities", type="minecraft:husk", radius=12)["items"])
+        husk = h.call("attack", type="minecraft:husk", min_health=2)
+        h.check("attack fights a husk that fights back, and wins", husk["killed"] and husk["hits"] >= 3 and "stopped" not in husk, husk)
+        h.do(f"summon minecraft:pig {x + 3} {y} {z + 3}")
+        h.until("another pig is there", lambda: h.call("nearby_entities", type="minecraft:pig", radius=10)["items"])
+        h.do("damage @s 14")
+        h.refuses("attack", "already at or below min_health", type="minecraft:pig", min_health=10)
+    finally:
+        h.do("difficulty peaceful", "kill @e[type=!minecraft:player,distance=..40]", "clear @s", "effect clear @s")
+    h.ticks(40)  # the player's health comes back in peaceful

@@ -31,6 +31,8 @@ final class SleepTask extends PhasedTask {
     private static final int SEARCH = 5;
     /** Ticks to wait for the player to lie down, after the server had time to answer. */
     private static final int LIE_DOWN_TICKS = 20;
+    /** Ticks to wait for the new time after waking up. */
+    private static final int TIME_TICKS = 40;
 
     private final Minecraft mc = Ctx.mc();
     private final LocalPlayer player = Ctx.player();
@@ -40,6 +42,7 @@ final class SleepTask extends PhasedTask {
     private final long seq = EventLog.latest();
     private final JsonObject result = new JsonObject();
     private boolean slept;
+    private int sleptTicks;
 
     /** @param bed a bed's position, or null for the nearest one within reach */
     SleepTask(Guard guard, @Nullable BlockPos bed) {
@@ -92,7 +95,19 @@ final class SleepTask extends PhasedTask {
     }
 
     private Phase sleep() {
-        return player.isSleeping() ? this::sleep : done();
+        sleptTicks++;
+        return player.isSleeping() ? this::sleep : awake(TIME_TICKS);
+    }
+
+    /** Waits for the server to say what time it is now: it only does so about once a second. */
+    private Phase awake(int ticks) {
+        sleptTicks++;
+        return ticks <= 0 || Math.abs(Mc.dayTime(level) - (timeBefore + sleptTicks)) > 200 ? done() : () -> awake(ticks - 1);
+    }
+
+    /** Whether a time of day is by day, when beds do not work. */
+    private static boolean isDay(long time) {
+        return Math.floorMod(time, 24000L) < 12542;
     }
 
     @Override
@@ -106,7 +121,7 @@ final class SleepTask extends PhasedTask {
         result.addProperty("slept", slept);
         result.addProperty("time_before", timeBefore);
         result.addProperty("time_after", Mc.dayTime(level));
-        result.addProperty("is_day", Mc.isDay(level));
+        result.addProperty("is_day", isDay(Mc.dayTime(level)));
         if (player.isSleeping()) result.addProperty("still_sleeping", true);
         // What the game said, such as that it is not night or that monsters are near.
         List<EventLog.Event> said = EventLog.since(seq, Set.of(GameEvent.ACTIONBAR), 3, false);

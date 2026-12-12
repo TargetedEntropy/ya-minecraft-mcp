@@ -232,7 +232,7 @@ final class SurvivalTools {
         return o;
     }
 
-    private static int level(ItemStack s, ResourceKey<Enchantment> enchantment) {
+    static int level(ItemStack s, ResourceKey<Enchantment> enchantment) {
         ItemEnchantments e = s.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
         for (var entry : e.entrySet()) if (entry.getKey().is(enchantment)) return entry.getIntValue();
         return 0;

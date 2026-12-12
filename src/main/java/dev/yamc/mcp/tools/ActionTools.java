@@ -264,63 +264,7 @@ final class ActionTools {
     static ToolResult mine(Args a) throws Exception {
         BlockPos pos = Ctx.reqPos(a);
         int timeout = a.integer("timeout_seconds", 15, 1, 120);
-        return ToolResult.json(Ticker.run(() -> {
-            LocalPlayer p = Ctx.player();
-            Ctx.requireUnpaused();
-            var state = Ctx.level().getBlockState(pos);
-            if (state.isAir()) throw new ToolException("Block at " + pos.toShortString() + " is already air.");
-            double dist = p.getEyePosition().distanceTo(Vec3.atCenterOf(pos));
-            if (dist > p.blockInteractionRange() + 0.5) throw new ToolException("Block is out of reach (" + Json.round(dist) + " > " + p.blockInteractionRange() + ").");
-            String blockId = Regs.name(state.getBlock());
-            p.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos));
-            Direction face = Interaction.faceToward(p, pos);
-            Minecraft mc = Ctx.mc();
-            mc.gameMode.startDestroyBlock(pos, face);
-            long deadline = System.currentTimeMillis() + timeout * 1000L;
-            return new Ticker.Job<JsonObject>() {
-                int ticks;
-                int settle = -1; // ticks left to see whether the server puts the block back; -1 while mining
-
-                @Override
-                public JsonObject step() {
-                    LocalPlayer pl = mc.player;
-                    if (pl == null || mc.level == null) return mineResult(false, "left world", blockId, ticks);
-                    var now = mc.level.getBlockState(pos);
-                    if (settle >= 0) {
-                        if (now.is(state.getBlock())) return mineResult(false, "the server put the block back (protected area, or out of reach?)", blockId, ticks);
-                        return settle-- > 0 ? null : mineResult(true, "broken", blockId, ticks);
-                    }
-                    ticks++;
-                    // Not always air: water flows in, and ice turns into it.
-                    if (!now.is(state.getBlock())) {
-                        mc.gameMode.stopDestroyBlock();
-                        settle = Effects.settleTicks();
-                        return null;
-                    }
-                    if (System.currentTimeMillis() > deadline) return mineResult(false, "timeout (wrong tool or unbreakable?)", blockId, ticks);
-                    pl.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos));
-                    mc.gameMode.continueDestroyBlock(pos, face);
-                    Mc.swing(pl, InteractionHand.MAIN_HAND);
-                    return null;
-                }
-
-                @Override
-                public void end(boolean completed) {
-                    if (mc.gameMode != null) mc.gameMode.stopDestroyBlock();
-                }
-            };
-        }, (timeout + 10) * 1000L));
-    }
-
-    private static JsonObject mineResult(boolean ok, String msg, String block, int ticks) {
-        JsonObject o = new JsonObject();
-        o.addProperty("success", ok);
-        o.addProperty("input_sent", true);
-        o.addProperty("confirmed", ok);
-        o.addProperty("message", msg);
-        o.addProperty("block", block);
-        o.addProperty("ticks", ticks);
-        return o;
+        return ToolResult.json(Ticker.run(() -> new MineJob(pos, timeout), (timeout + 10) * 1000L));
     }
 
     private static KeyMapping key(Minecraft mc, String k) {

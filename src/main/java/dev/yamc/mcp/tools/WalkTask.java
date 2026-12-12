@@ -27,6 +27,13 @@ final class WalkTask extends PhasedTask {
     private static final int MAX_STEPS = 20_000;
     /** Ticks without getting closer to the next step before giving up. */
     private static final int STUCK_TICKS = 40;
+    private static final String LOOKED_AROUND = "the player looked around", PRESSED_A_KEY = "the player pressed a key";
+
+    /** Whether a walk's result says that the player took over, so that a task it was a part of should stop too. */
+    static boolean playerTookOver(JsonObject result) {
+        String stopped = result.has("stopped") ? result.get("stopped").getAsString() : "";
+        return stopped.equals(LOOKED_AROUND) || stopped.equals(PRESSED_A_KEY);
+    }
 
     /** Where the player looks. */
     private record View(float yaw, float pitch) {
@@ -90,9 +97,9 @@ final class WalkTask extends PhasedTask {
     protected String interruption() {
         String why = super.interruption();
         if (why != null) return why;
-        if (view != null && View.of(player).turnedFrom(view)) return "the player looked around";
+        if (view != null && View.of(player).turnedFrom(view)) return LOOKED_AROUND;
         for (KeyMapping k : new KeyMapping[]{mc.options.keyDown, mc.options.keyLeft, mc.options.keyRight, mc.options.keyShift, mc.options.keyAttack, mc.options.keyUse})
-            if (k.isDown()) return "the player pressed a key";
+            if (k.isDown()) return PRESSED_A_KEY;
         return null;
     }
 

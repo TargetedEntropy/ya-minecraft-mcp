@@ -7,6 +7,7 @@ def run(h):
     eating(h)
     equipping(h)
     sleeping(h)
+    mining(h)
 
 
 def using_items(h):
@@ -147,3 +148,36 @@ def sleeping(h):
                 and slept["bed"]["x"] == x + 1, slept)
     finally:
         h.do("time set noon", f"fill {x + 1} {y} {z + 1} {x + 1} {y} {z + 2} minecraft:air")
+
+
+def mining(h):
+    x, y, z = h.area()
+    h.do(f"summon minecraft:item {x + 3} {y} {z} {{Item:{{id:\"minecraft:diamond\",count:3}}}}")
+    picked = h.call("collect_drops")
+    h.check("collect_drops walks to an item and picks it up", picked["confirmed"]
+            and picked["picked_up"] == [{"item": "minecraft:diamond", "count": 3}] and picked["left_nearby"] == 0, picked)
+    nothing = h.call("collect_drops")
+    h.check("collect_drops with nothing lying there picks up nothing", nothing["confirmed"] and nothing["picked_up"] == [], nothing)
+
+    h.do("clear @s", f"fill {x + 2} {y} {z} {x + 2} {y + 2} {z} minecraft:oak_log", f"setblock {x - 2} {y} {z} minecraft:stone",
+         f"setblock {x + 7} {y} {z + 2} minecraft:dirt")
+    tree = h.call("mine", x=x + 2, y=y, z=z, vein=True)
+    h.check("mine breaks the logs of a tree by hand and picks them up", tree["confirmed"] and (tree["blocks"], tree["mined"]) == (3, 3)
+            and tree["picked_up"] == [{"item": "minecraft:oak_log", "count": 3}]
+            and h.call("block_at", x=x + 2, y=y + 2, z=z)["id"] == "minecraft:air", tree)
+
+    no_tool = h.call("mine", x=x - 2, y=y, z=z)
+    h.check("mine does not break stone without a pickaxe", not no_tool["confirmed"] and no_tool["mined"] == 0
+            and "needs the right tool" in no_tool.get("stopped", ""), no_tool)
+    h.do("item replace entity @s inventory.4 with minecraft:wooden_pickaxe", "item replace entity @s hotbar.0 with minecraft:wooden_shovel")
+    h.has(**{"minecraft:wooden_pickaxe": 1})
+    stone = h.call("mine", x=x - 2, y=y, z=z)
+    h.check("mine takes the pickaxe from the inventory for stone", stone["confirmed"] and stone["tool"] == "minecraft:wooden_pickaxe"
+            and {"item": "minecraft:cobblestone", "count": 1} in stone["picked_up"] and held(h) == "minecraft:wooden_pickaxe", stone)
+
+    far = h.call("mine", x=x + 7, y=y, z=z + 2)
+    h.check("mine walks to a block that is out of reach, and takes the shovel for dirt", far["confirmed"] and far["tool"] == "minecraft:wooden_shovel"
+            and {"item": "minecraft:dirt", "count": 1} in far["picked_up"], far)
+    h.refuses("mine", "is air", x=x + 2, y=y + 4, z=z)
+    h.refuses("mine", "cannot be broken", x=x, y=-64, z=z)
+    h.do("clear @s")

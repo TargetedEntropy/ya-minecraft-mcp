@@ -6,6 +6,7 @@ import dev.yamc.mcp.tasks.Guard;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 /**
  * A task that goes from one {@link Phase} to the next, one per tick. First its own, until one returns {@link #done} or
@@ -23,6 +24,8 @@ abstract class PhasedTask implements Ticker.Job<JsonObject> {
 
     protected final Guard guard;
     private Phase phase = this::begin;
+    /** A job that is run as a part of this task now, or null. */
+    private @Nullable Ticker.Job<JsonObject> part;
 
     PhasedTask(Guard guard) {
         this.guard = guard;
@@ -50,6 +53,38 @@ abstract class PhasedTask implements Ticker.Job<JsonObject> {
      */
     protected abstract JsonObject report(@Nullable String stopped);
 
+    /**
+     * Runs another job as a part of this task, such as walking somewhere, and goes on with its result. If this task stops
+     * first, the job is ended as if cancelled. A task given this task's guard stops for the same reasons.
+     */
+    protected final Phase run(Ticker.Job<JsonObject> job, Function<JsonObject, Phase> then) {
+        part = job;
+        return new Phase() {
+            @Override
+            public Phase tick() {
+                JsonObject result;
+                try {
+                    result = job.step();
+                } catch (RuntimeException e) {
+                    throw e;
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+                if (result == null) return this;
+                part = null;
+                job.end(true);
+                return then.apply(result);
+            }
+        };
+    }
+
+    private void endPart() {
+        if (part == null) return;
+        Ticker.Job<JsonObject> job = part;
+        part = null;
+        job.end(false);
+    }
+
     protected final Phase done() {
         return new CleaningUp(null, cleanUp());
     }
@@ -61,6 +96,7 @@ abstract class PhasedTask implements Ticker.Job<JsonObject> {
     @Override
     public final JsonObject step() {
         String why = phase instanceof Ending ? null : interruption();
+        if (why != null) endPart();
         phase = why != null ? stop(why) : phase.tick();
         return phase instanceof Finished f ? report(f.stopped) : null;
     }
@@ -68,6 +104,7 @@ abstract class PhasedTask implements Ticker.Job<JsonObject> {
     @Override
     public final void end(boolean completed) {
         if (completed) return;
+        endPart();
         BooleanSupplier cleaning = cleanUp(); // cancelled, timed out or failed: there are no more ticks
         while (cleaning.getAsBoolean()) ;
     }

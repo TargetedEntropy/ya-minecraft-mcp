@@ -24,7 +24,8 @@ final class HandTools {
     }
 
     private static final TaskTools.Timeout USE = new TaskTools.Timeout(40, 60), PLACE = new TaskTools.Timeout(10, 30),
-            EAT = new TaskTools.Timeout(60, 120), EQUIP = new TaskTools.Timeout(20, 60), SLEEP = new TaskTools.Timeout(60, 300);
+            EAT = new TaskTools.Timeout(60, 120), EQUIP = new TaskTools.Timeout(20, 60), SLEEP = new TaskTools.Timeout(60, 300),
+            MINE = new TaskTools.Timeout(120, 480), COLLECT = new TaskTools.Timeout(60, 300);
 
     static void register(ToolRegistry r) {
         r.add(Gates.action(Tool.destructive("use_item")).title("Use the held item")
@@ -98,6 +99,39 @@ final class HandTools {
                 .handler(a -> SLEEP.run(a, () -> {
                     BlockPos bed = a.has("x") || a.has("y") || a.has("z") ? Ctx.reqPos(a) : null;
                     return guard -> new SleepTask(guard, bed);
+                })));
+
+        r.add(Gates.action(Tool.destructive("mine")).title("Mine blocks")
+                .desc("Breaks the block at a position and picks up what it drops. With vein=true, also every block of the same kind that "
+                        + "touches it (also at corners): a vein of ore, or a tree's logs. For each block it walks closer if it is out of reach "
+                        + "(like go_to: no digging or climbing), takes the best carried tool in the hand, and checks that the block stayed "
+                        + "broken. It does not mine a block whose drops need a tool that is not carried, and stops before a tool breaks. "
+                        + "not_reached lists blocks it could not get to. For one block with the held tool and no walking, use mine_block. "
+                        + "Mining the block the player stands on makes them fall." + TaskTools.STOPS)
+                .schema(MINE.addTo(Schema.of().reqInt("x", "X.").reqInt("y", "Y.").reqInt("z", "Z.")
+                        .bool("vein", "Also the blocks of the same kind that touch it (default false).")
+                        .integer("max_blocks", "With vein: at most this many blocks (default 32, max " + MineTask.MAX_BLOCKS + ").")
+                        .integer("min_durability", "Stop when the tool has this many uses left or fewer (default 2; 0 = use it until it breaks).")
+                        .bool("collect", "Pick up the drops afterwards (default true).")))
+                .anyThread()
+                .handler(a -> MINE.run(a, () -> {
+                    BlockPos pos = Ctx.reqPos(a);
+                    boolean vein = a.bool("vein", false), collect = a.bool("collect", true);
+                    int max = a.integer("max_blocks", 32, 1, MineTask.MAX_BLOCKS), minDurability = a.integer("min_durability", 2, 0, 100000);
+                    return guard -> new MineTask(guard, pos, vein, max, minDurability, collect);
+                })));
+
+        r.add(Gates.action(Tool.destructive("collect_drops")).title("Collect dropped items")
+                .desc("Walks to items lying on the ground nearby, nearest first, and picks them up. picked_up is what the player carries "
+                        + "more of afterwards; left_nearby counts items still lying there (the inventory may be full); not_reached those "
+                        + "there was no way to walk to (like go_to: no digging, swimming or climbing)." + TaskTools.STOPS)
+                .schema(COLLECT.addTo(Schema.of().integer("radius", "How far around the player to look, in blocks (default 8, max " + CollectDropsTask.MAX_RADIUS + ").")
+                        .str("item", "Only pick up this item id (default: everything).")))
+                .anyThread()
+                .handler(a -> COLLECT.run(a, () -> {
+                    int radius = a.integer("radius", 8, 1, CollectDropsTask.MAX_RADIUS);
+                    Item item = a.has("item") ? Ctx.item(a.reqStr("item")) : null;
+                    return guard -> new CollectDropsTask(guard, radius, item);
                 })));
     }
 }

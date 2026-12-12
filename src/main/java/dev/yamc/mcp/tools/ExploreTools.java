@@ -178,7 +178,7 @@ final class ExploreTools {
     // ------------------------------------------------------------------ crop_check
 
     /** How far a crop has grown. {@code ready}: worth harvesting now (sweet berries before they are fully grown). */
-    private record Growth(int stage, int max, boolean ready) {}
+    record Growth(int stage, int max, boolean ready) {}
 
     private static JsonObject cropCheck(Args a) {
         LocalPlayer p = Ctx.player();
@@ -247,7 +247,7 @@ final class ExploreTools {
     }
 
     /** How far a block has grown, if it is a crop this tool knows; null otherwise. */
-    private static @Nullable Growth growth(BlockState st) {
+    static @Nullable Growth growth(BlockState st) {
         if (st.getBlock() instanceof CropBlock crop)
             return new Growth(crop.getAge(st), crop.getMaxAge(), crop.isMaxAge(st));
         if (st.getBlock() instanceof NetherWartBlock) return stage(st.getValue(NetherWartBlock.AGE), NetherWartBlock.MAX_AGE);

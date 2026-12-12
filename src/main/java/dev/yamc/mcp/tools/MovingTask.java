@@ -24,10 +24,15 @@ abstract class MovingTask extends SlotTask {
         private int placed;
 
         Move(Predicate<ItemStack> matches, int wanted, boolean toContainer) {
+            this(matches, wanted, toContainer ? inventory() : container, toContainer ? container : inventory());
+        }
+
+        /** Between certain slots, such as into a furnace's fuel slot. */
+        Move(Predicate<ItemStack> matches, int wanted, List<Slot> from, List<Slot> to) {
             this.matches = matches;
             this.wanted = wanted;
-            from = toContainer ? inventory() : container;
-            to = toContainer ? container : inventory();
+            this.from = from;
+            this.to = to;
             fromBefore = count(from);
             toBefore = count(to);
         }
@@ -66,6 +71,7 @@ abstract class MovingTask extends SlotTask {
     /** Sets what to move, in order. */
     protected final void moves(List<Move> moves) {
         this.moves = List.copyOf(moves);
+        current = 0;
     }
 
     @Override
@@ -73,8 +79,18 @@ abstract class MovingTask extends SlotTask {
         return this::take;
     }
 
+    /** What to do when everything was moved: by default, the task is done. It can set more {@link #moves} and return {@link #moving}. */
+    protected Phase afterMoves() {
+        return done();
+    }
+
+    /** The phase that makes the moves that were set. */
+    protected final Phase moving() {
+        return this::take;
+    }
+
     private Phase take() {
-        if (current >= moves.size()) return done();
+        if (current >= moves.size()) return afterMoves();
         Move m = moves.get(current);
         int left = m.wanted - m.placed;
         if (left <= 0) {

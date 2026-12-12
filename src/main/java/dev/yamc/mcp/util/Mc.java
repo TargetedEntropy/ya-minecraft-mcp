@@ -261,4 +261,17 @@ public final class Mc {
         *///?} else
         return t.getColor().getName();
     }
+
+    /** How many ticks an item burns as fuel in a furnace; 0 if it is no fuel, or if only the server can tell. */
+    public static int burnTicks(net.minecraft.world.level.Level level, ItemStack stack) {
+        //? if >=26.3 {
+        /*var fuel = stack.get(net.minecraft.core.component.DataComponents.COOKING_FUEL);
+        return fuel != null && fuel.burnTime() instanceof net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt.Constant c ? c.value() : 0;
+        *///?} elif >=1.21.2 {
+        /*return level.fuelValues().burnDuration(stack);
+        *///?} elif neoforge {
+        /*return stack.getBurnTime(net.minecraft.world.item.crafting.RecipeType.SMELTING);
+        *///?} else
+        return net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity.getFuel().getOrDefault(stack.getItem(), 0);
+    }
 }

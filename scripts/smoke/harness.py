@@ -109,6 +109,7 @@ class Harness:
         self.call("close_screen")
         # The server also answers while the game is paused, such as behind the loading screen of a reload.
         self.until("the game is not paused", lambda: self.call("move", keys=["sneak"], ticks=1))
+        self.call("select_slot", slot=0)  # another group may have selected another
         # Undoes what a group that failed half way may have left: frozen ticks, or the player in another dimension.
         self.do("tick unfreeze", "gamemode survival", "clear @s", "effect clear @s",
                 f"execute in minecraft:overworld run tp @s {x} {y} {z} 0 0")

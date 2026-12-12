@@ -213,7 +213,8 @@ sealed interface Interaction {
         if (target instanceof LivingEntity l) state.put("target_health", l.getHealth());
     }
 
-    private static void result(LocalPlayer p, InteractionHand hand, InteractionResult result, JsonObject o) {
+    /** Swings the arm if the result says so, and adds its name. */
+    static void result(LocalPlayer p, InteractionHand hand, InteractionResult result, JsonObject o) {
         if (Mc.swings(result)) Mc.swing(p, hand);
         o.addProperty("result", Mc.name(result));
     }

@@ -42,7 +42,7 @@ public final class Settings {
     public static final Setting.Bool FREECAM_ON_MULTIPLAYER = new Setting.Bool("tools", "freecamOnMultiplayer", false,
             "Allow the screenshot freecam on multiplayer servers (always allowed in singleplayer/LAN host). Many servers treat freecam as cheating.");
     public static final Setting.Bool TASKS_ON_MULTIPLAYER = new Setting.Bool("tools", "tasksOnMultiplayer", false,
-            "Allow transfer_items, restock, craft and go_to on multiplayer servers (always allowed in singleplayer/LAN host). Many servers forbid automation.");
+            "Allow the task tools (those that act on their own over many ticks, such as craft, go_to and place_block) on multiplayer servers (always allowed in singleplayer/LAN host). Many servers forbid automation.");
     public static final Setting.Int EVENT_BUFFER_SIZE = new Setting.Int("tools", "eventBufferSize", 1000, 50, 20000,
             "Number of recent game events kept for events_since / wait_for_event.");
     public static final Setting.Int LOG_BUFFER_SIZE = new Setting.Int("tools", "logBufferSize", 5000, 100, 100000,

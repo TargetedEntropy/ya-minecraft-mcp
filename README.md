@@ -73,7 +73,7 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
-## Tools (115)
+## Tools (117)
 
 **Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`, `enchant_plan`, `brew_plan`, `map_read`, `portal_link`, `crop_check`, `book_read`, `scoreboard`, `commands`
 - `death_info`: where the player last died (kept by the server, also between sessions), the distance and way there, and, if
@@ -187,9 +187,11 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
   lists it once it is closed.
 
 **Tasks** (actions done over many ticks, then checked): `transfer_items`, `restock` (tops up chosen items from the open
-container, and can put their extras back), `craft`, `go_to`. They stop when you take damage, a
-screen opens or closes, the game pauses or time runs out. `go_to` also stops when you look around or press another
-movement, attack or use key. Off on multiplayer servers by default (see Config).
+container, and can put their extras back), `craft`, `go_to`, `place_block` (places a block at a position, sneaking so
+that a chest there isn't opened) and `use_item` (eats or drinks until it is used up, draws and shoots a bow, raises a
+shield). They stop when you take damage, a screen opens or closes, the game pauses or time runs out. `go_to` also stops
+when you look around or press another movement, attack or use key; `use_item` goes on when you take damage. Off on
+multiplayer servers by default (see Config).
 
 List tools share the same filters (`namespace`, `query`, which matches the id or the display name, and `regex`) and paging (`page_size`, `cursor` → `next_cursor`).
 
@@ -209,7 +211,7 @@ added to your file with their defaults, and your own settings stay as they are.
   what was saved before; `containers_forget` deletes it for the current world.
 - `tools.rememberTrades` (true): remember the trades of the villagers and traders whose screen you open, for `find_trade`.
   Turning it off keeps what was saved before; `trades_forget` deletes it for the current world.
-- `tools.tasksOnMultiplayer` (false): allow `transfer_items`, `restock`, `craft` and `go_to` on multiplayer servers. Many servers forbid automation.
+- `tools.tasksOnMultiplayer` (false): allow the task tools (such as `craft`, `go_to` and `place_block`) on multiplayer servers. Many servers forbid automation.
 - `tools.freecamMaxDistance` (32): how far the screenshot camera may go from the player; 0 turns freecam off.
 - `tools.freecamOnMultiplayer` (false): allow freecam on multiplayer servers. Many servers count freecam as cheating, since it
   can see through walls.

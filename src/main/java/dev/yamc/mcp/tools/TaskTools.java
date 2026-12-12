@@ -20,22 +20,28 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.IntFunction;
 
 /** Whole tasks, done and checked over many ticks. Each is watched by a {@link Guard}. */
 final class TaskTools {
     private TaskTools() {}
 
-    private static final String STOPS = " Stops if the player takes damage, a screen opens or closes, the game pauses or time runs out (stopped says why). "
+    static final String STOPS = " Stops if the player takes damage, a screen opens or closes, the game pauses or time runs out (stopped says why). "
             + "confirmed is checked after the server had time to answer. Off on multiplayer servers unless the player allows it (tools.tasksOnMultiplayer).";
 
     /** A task's timeout_seconds argument. */
-    private record Timeout(int defaultSeconds, int maxSeconds) {
+    record Timeout(int defaultSeconds, int maxSeconds) {
         Schema addTo(Schema s) {
             return s.integer("timeout_seconds", "Default " + defaultSeconds + ", max " + maxSeconds + ".");
         }
 
         /** Checks that tasks are allowed before anything else, so that the model is not told to fix an argument first. */
         ToolResult run(Args a, Preparation task) throws Exception {
+            return run(a, Guard::new, task);
+        }
+
+        /** @param guard makes the task's guard from its time limit in seconds, for tasks that go on when the player is hurt */
+        ToolResult run(Args a, IntFunction<Guard> guard, Preparation task) throws Exception {
             ClientThread.call(() -> {
                 Guard.requireAllowed();
                 return null;
@@ -43,16 +49,16 @@ final class TaskTools {
             Start start = task.prepare();
             int seconds = a.integer("timeout_seconds", defaultSeconds, 1, maxSeconds);
             // The guard's own limit comes first, so that the task can clean up and report.
-            return ToolResult.json(Ticker.run(() -> start.start(new Guard(seconds)), (seconds + 20) * 1000L));
+            return ToolResult.json(Ticker.run(() -> start.start(guard.apply(seconds)), (seconds + 20) * 1000L));
         }
     }
 
     /** Reads the arguments and whatever else the task needs. Not on the client thread. */
-    private interface Preparation {
+    interface Preparation {
         Start prepare() throws Exception;
     }
 
-    private interface Start {
+    interface Start {
         Ticker.Job<JsonObject> start(Guard guard);
     }
 

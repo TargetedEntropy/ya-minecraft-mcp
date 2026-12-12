@@ -18,12 +18,27 @@ public final class Guard {
     private final @Nullable Screen screen;
     private final AbstractContainerMenu menu;
     private final long deadline;
+    /** Damage stops the task only once the player's health is at or below this; NaN means any damage does. */
+    private final float healthLimit;
     private float health;
     /** Ticks left of the red flash, which the server starts with each hit, even if the player is healed in the same tick. */
     private int hurtTime;
 
-    /** Starts watching, or fails if tasks are not allowed here. */
+    /** Starts watching, or fails if tasks are not allowed here. Any damage stops the task. */
     public Guard(int timeoutSeconds) {
+        this(timeoutSeconds, Float.NaN);
+    }
+
+    /**
+     * For tasks that go on while the player is hurt, such as eating or fighting: damage only stops the task once the
+     * player's health (with absorption) is at or below the limit. 0 means only dying stops it.
+     */
+    public static Guard downTo(int timeoutSeconds, float healthLimit) {
+        return new Guard(timeoutSeconds, healthLimit);
+    }
+
+    private Guard(int timeoutSeconds, float healthLimit) {
+        this.healthLimit = healthLimit;
         player = mc.player;
         level = mc.level;
         if (player == null || level == null) throw new ToolException("Not in a world. Join a world first.");
@@ -56,7 +71,8 @@ public final class Guard {
         boolean damaged = health() < health || player.hurtTime > hurtTime;
         health = health(); // healing first does not hide damage
         hurtTime = player.hurtTime;
-        if (damaged) return "the player took damage";
+        if (damaged && Float.isNaN(healthLimit)) return "the player took damage";
+        if (damaged && health <= healthLimit) return "the player's health fell to " + Math.round(health * 10) / 10.0;
         if (McClient.screen(mc) != screen || player.containerMenu != menu) return "a screen was opened or closed";
         if (mc.isPaused()) return "the game was paused";
         if (System.currentTimeMillis() > deadline) return "it ran out of time";

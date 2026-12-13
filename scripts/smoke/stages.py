@@ -470,14 +470,25 @@ def dragon(h):
     h.call("equip", item="minecraft:shield")
 
     # From the platform to the island, and towards the middle: the crystals and the dragon are seen from there.
-    trips = journey(h, 8, None, 8, 4)
-    h.check("travel gets from the platform to the middle of the island", trips[-1]["confirmed"], trips[-1])
+    # Near the middle, but not at the fountain: the dragon lands there and breathes on it.
+    camps = [(20, 20), (-20, -20)]
+    trips = journey(h, *camps[0][:1], None, camps[0][1], 4)
+    h.check("travel gets from the platform to near the middle of the island", trips[-1]["confirmed"], trips[-1])
     status = h.until("the dragon and its crystals are seen", lambda: (lambda st: st if st.get("dragon_seen") and st["crystals_seen"] else None)(
         h.call("dragon_status")), timeout=120)
     print(f"  dragon_status: {str(status)[:900]}", flush=True)
 
     def heal():
-        if h.call("player_status")["health"] <= 10:
+        """Hurt: away from where it happened (the dragon's breath stays on the ground), then eat and wait."""
+        if h.call("player_status")["health"] <= 14:
+            camps.reverse()
+            try:
+                # With defend, so that it goes on while the breath still hurts: standing in it is what kills.
+                away = h.call("travel", x=camps[0][0], z=camps[0][1], range=4, timeout_seconds=90, dig=True, defend=True, min_health=1,
+                              place=["minecraft:cobblestone", "minecraft:end_stone"])
+                print(f"  away: {str(away)[:300]}", flush=True)
+            except Exception as e:
+                print(f"  travel: {str(e)[:200]}", flush=True)
             recover(h, {})
 
     shot_at = set()
@@ -488,7 +499,7 @@ def dragon(h):
         crystal = min(open_ones, key=lambda c: c["distance"])
         heal()
         try:
-            shot = h.call("shoot", entity_id=crystal["entity_id"], shots=8, min_health=6, timeout_seconds=120)
+            shot = h.call("shoot", entity_id=crystal["entity_id"], shots=4, min_health=14, timeout_seconds=120)
         except Exception as e:
             shot = {"error": str(e)[:200]}
         print(f"  shoot crystal: {str(shot)[:400]}", flush=True)
@@ -511,9 +522,9 @@ def dragon(h):
         try:
             if beast["perched"]:
                 h.call("travel", x=3, z=3, range=3, timeout_seconds=60, **WAY)
-                hit = h.call("attack", entity_id=beast["entity_id"], min_health=8, collect=False, timeout_seconds=60)
+                hit = h.call("attack", entity_id=beast["entity_id"], min_health=12, collect=False, timeout_seconds=30)
             else:
-                hit = h.call("shoot", entity_id=beast["entity_id"], shots=4, min_health=8, timeout_seconds=60)
+                hit = h.call("shoot", entity_id=beast["entity_id"], shots=2, min_health=14, timeout_seconds=60)
         except Exception as e:
             hit = {"error": str(e)[:200]}
         rounds.append(hit)

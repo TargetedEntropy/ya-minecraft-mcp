@@ -316,7 +316,7 @@ final class WalkTask extends PhasedTask {
         private final Supplier<Phase> then;
         /** The cell that gets the next block: where the feet are. */
         private int y;
-        private int ticks;
+        private int ticks, centring;
         private boolean clicked;
 
         Pillar(Pos from, Pos to, Item item, Supplier<Phase> then) {
@@ -333,6 +333,7 @@ final class WalkTask extends PhasedTask {
             sneak.close();
             sneak = null;
             mc.options.keyJump.setDown(false);
+            mc.options.keyUp.setDown(false);
             working = false;
             view = View.of(player);
             return next;
@@ -341,6 +342,17 @@ final class WalkTask extends PhasedTask {
         @Override
         public Phase tick() {
             if (y >= to.y()) return end(then.get());
+            // From the middle of the block: at its edge, something beside it may be in the way of the jump.
+            double dx = to.x() + 0.5 - player.getX(), dz = to.z() + 0.5 - player.getZ();
+            boolean offCentre = !clicked && player.onGround() && Math.hypot(dx, dz) > 0.15 && centring++ < PILLAR_TICKS;
+            mc.options.keyUp.setDown(offCentre);
+            if (offCentre) {
+                sneak.press(); // so as not to walk off an edge
+                player.setYRot((float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90);
+                player.setXRot(0);
+                inputSent = true;
+                return this;
+            }
             if (++ticks > PILLAR_TICKS) return end(stop("the player could not get up on a block at " + to.x() + ", " + y + ", " + to.z()));
             sneak.press();
             if (!clicked && Hands.bring(mc, player, s -> s.is(item)) instanceof Hands.Brought.Missing) return end(stop("there are no blocks left to place"));

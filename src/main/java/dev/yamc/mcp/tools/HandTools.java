@@ -164,14 +164,14 @@ final class HandTools {
                 })));
     }
 
-    private static double minHealth(Args a) {
+    static double minHealth(Args a) {
         double health = a.dbl("min_health", 8);
         if (health < 0 || health > 40) throw new ToolException("min_health must be 0 to 40.");
         return health;
     }
 
     /** The mob to attack. Client thread. */
-    private static Entity target(Args a) {
+    static Entity target(Args a) {
         if (a.has("entity_id")) return Ctx.entity(a.reqInt("entity_id"));
         if (a.has("type")) {
             var id = a.reqId("type");

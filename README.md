@@ -73,9 +73,9 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
-## Tools (130)
+## Tools (136)
 
-**Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`, `enchant_plan`, `brew_plan`, `map_read`, `portal_link`, `crop_check`, `book_read`, `scoreboard`, `commands`
+**Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`, `enchant_plan`, `brew_plan`, `map_read`, `portal_link`, `crop_check`, `dragon_status`, `book_read`, `scoreboard`, `commands`
 - `death_info`: where the player last died (kept by the server, also between sessions), the distance and way there, and, if
   that place is loaded, the items and experience still lying near it.
 - `gear_check`: durability of carried tools, weapons and armor (with warnings when low), attack damage and speed, armor
@@ -90,6 +90,8 @@ Every response reports a `source` (`static`, `synced`, `integrated_server`, `cli
   for a portal. In singleplayer or a LAN world you host, also which portal it would use and whether that one leads back.
 - `crop_check`: crops near the player by how grown they are, and where the ready ones are, nearest first (wheat-like crops,
   also modded ones built the same way, nether wart, cocoa, sweet berries, pitcher plants and glow berries).
+- `dragon_status`: in the End, the end crystals that are left (and which are caged), the dragon's health and what it
+  is doing (perched or flying), and whether the exit portal is open.
 - `book_read`: the pages, title and author of a written book or book and quill the player carries.
 - `scoreboard`: objectives (and where each is shown), teams, the player's scores, and an objective's scores. On other
   servers the client only gets the objectives shown somewhere; in singleplayer it reads the server's whole scoreboard.
@@ -205,6 +207,12 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
   stairs down or up, placing torches, and stops at water, lava, drops and caves).
 - Building: `build` (places the missing blocks of a saved region from your inventory; small builds such as a portal
   frame).
+- Nether and End: `shoot` (aims a bow or crossbow at a mob or a position, allowing for the arrow's fall and the
+  target's movement, and says whether it hit; never shoots at players), `eye_throw` (throws an eye of ender and gives
+  the direction to the stronghold; with a second throw from another place, where the two cross), `enchant` (puts an
+  item and lapis in the open enchanting table and picks an option), `anvil` (combines two items or renames one in the
+  open anvil if you have the levels: the steps of `enchant_plan`), `brew` (one step of `brew_plan` in the open brewing
+  stand: bottles, fuel, the ingredient, and the wait).
 
 They stop when you take damage, a screen opens or closes, the game pauses or time runs out. `go_to` and `travel` also
 stop when you look around or press another movement, attack or use key; `use_item` and `eat` go on when you take

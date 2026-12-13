@@ -149,12 +149,19 @@ final class ShootTask extends PhasedTask {
         return ticks <= 0 ? then : () -> wait(ticks - 1, then);
     }
 
+    /** Whether nothing solid lies between the eyes and the middle of the target: its feet may stand on a block's edge. */
+    private boolean inView(Entity e) {
+        Vec3 middle = e.getBoundingBox().getCenter();
+        return player.level().clip(new net.minecraft.world.level.ClipContext(player.getEyePosition(), middle, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE, player)).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
+    }
+
     private Phase draw() {
         ItemStack held = player.getMainHandItem();
         weapon = Regs.name(held.getItem());
         if (player.getProjectile(held).isEmpty()) return stop("there are no arrows left");
         // Arrows are not spent on what is behind a wall, unless the last one went over it and hit.
-        if (target != null && hits == hitsWhenSeen && !player.hasLineOfSight(target))
+        if (target != null && hits == hitsWhenSeen && !inView(target))
             return stop("the target cannot be seen from here: something is in the way. Go where it is in view");
         hitsWhenSeen = hits;
         boolean crossbow = held.getItem() instanceof CrossbowItem;

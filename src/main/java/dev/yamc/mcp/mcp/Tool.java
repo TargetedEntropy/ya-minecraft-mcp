@@ -51,6 +51,21 @@ public record Tool(String name, String title, String description, JsonObject inp
     }
 
     /**
+     * Runs the tool as a call from a client does: behind its gates, with checked arguments, on its thread. What the tool
+     * refuses or explains is an error result; anything else it throws is a fault.
+     */
+    public ToolResult run(Args args) throws Exception {
+        String gate = gateReason();
+        if (gate != null) return ToolResult.text(gate, true);
+        try {
+            checkArguments(args.raw());
+            return thread == Thread.CLIENT ? dev.yamc.mcp.util.ClientThread.call(() -> handler.call(args)) : handler.call(args);
+        } catch (ToolException e) {
+            return ToolResult.text(e.getMessage(), true);
+        }
+    }
+
+    /**
      * Checks a call's arguments against the schema before the handler sees them, so no tool has to:
      * <ul>
      * <li>an argument the tool does not take is refused: it would be ignored, and the call would look as if it had worked;</li>

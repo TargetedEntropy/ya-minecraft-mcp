@@ -128,13 +128,7 @@ public final class McpProtocol {
         if (tool == null) throw new RpcError(-32602, "Unknown tool: " + name);
         Args args = new Args(params.has("arguments") && params.get("arguments").isJsonObject() ? params.getAsJsonObject("arguments") : null);
         try {
-            String gate = tool.gateReason();
-            if (gate != null) return ToolResult.text(gate, true).toJson();
-            tool.checkArguments(args.raw());
-            ToolResult res = tool.thread() == Tool.Thread.CLIENT ? ClientThread.call(() -> tool.handler().call(args)) : tool.handler().call(args);
-            return res.toJson();
-        } catch (ToolException e) {
-            return ToolResult.text(e.getMessage(), true).toJson();
+            return tool.run(args).toJson();
         } catch (InterruptedException e) {
             throw e;
         } catch (Exception e) {

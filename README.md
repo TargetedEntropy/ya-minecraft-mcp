@@ -73,7 +73,7 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
-## Tools (136)
+## Tools (137)
 
 **Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`, `enchant_plan`, `brew_plan`, `map_read`, `portal_link`, `crop_check`, `dragon_status`, `book_read`, `scoreboard`, `commands`
 - `death_info`: where the player last died (kept by the server, also between sessions), the distance and way there, and, if
@@ -151,6 +151,8 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
 - `blocks_at` with `source=server` reads several blocks between the same two ticks, with `include_storage` for what they
   store, so you can check that moving things between them lost nothing.
 - `gametest_run`: run game tests (`/test`) and wait for per-test pass/fail with errors; `mode=list` lists them.
+- `run_steps`: run a list of tool calls in order as one scripted test. Each step can say what its result must contain
+  (`expect`: values by path) or that it must fail (`expect_error`); it stops at the first step that fails.
   It warns when tests left test players on the server: mods that send packets to every player may fail for them.
 - `tick_control`: freeze, step N ticks, sprint, or change the tick rate, waiting until done.
 - `packet_log`: count and list network packets while recording; mod channels show as `custom_payload <id>`.

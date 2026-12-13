@@ -34,7 +34,7 @@ final class ScreenTools {
 
     static void register(ToolRegistry r) {
         r.add(Tool.reading("open_container").title("Open screen / container")
-                .desc("The currently open GUI. For container screens (chests, furnaces, crafting, villager trades, anvils, modded machines) lists every slot with its index (use with container_click), plus furnace progress, brewing, enchanting costs and villager offers.")
+                .desc("Reads the screen that is open now; it does not open anything (use interact on a block or entity for that). For container screens (chests, furnaces, crafting, villager trades, anvils, modded machines) lists every slot with its index (use with container_click), plus furnace progress, brewing, enchanting costs and villager offers. Also works outside a world: on the title screen it gives the screen's class and title.")
                 .schema(Schema.of().bool("include_empty", "Include empty slots (default false).")
                         .bool("include_player_inventory", "Include the player's inventory slots of the menu (default false).")
                         .bool("include_components", "Full item components (default false)."))
@@ -46,7 +46,6 @@ final class ScreenTools {
 
     static JsonObject openContainer(Args a) {
         Minecraft mc = Ctx.mc();
-        LocalPlayer p = Ctx.player();
         JsonObject o = new JsonObject();
         var screen = McClient.screen(mc);
         if (screen == null) {
@@ -57,7 +56,9 @@ final class ScreenTools {
         o.addProperty("open", true);
         o.addProperty("screen", screen.getClass().getName());
         o.addProperty("title", screen.getTitle().getString());
-        if (!(screen instanceof AbstractContainerScreen<?> cs)) return o;
+        // Outside a world there are screens too, but no containers.
+        if (mc.player == null || !(screen instanceof AbstractContainerScreen<?> cs)) return o;
+        LocalPlayer p = mc.player;
         AbstractContainerMenu menu = cs.getMenu();
         o.addProperty("container_id", menu.containerId);
         o.addProperty("menu_class", menu.getClass().getName());

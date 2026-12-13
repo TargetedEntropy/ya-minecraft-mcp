@@ -27,6 +27,19 @@ public final class ToolResult {
         return json(o);
     }
 
+    public boolean isError() {
+        return error;
+    }
+
+    /** The first text of the result, or an empty string if it has none (an image). */
+    public String firstText() {
+        for (JsonElement c : content) {
+            JsonObject block = c.getAsJsonObject();
+            if (block.get("type").getAsString().equals("text")) return block.get("text").getAsString();
+        }
+        return "";
+    }
+
     public ToolResult text(String s) {
         JsonObject c = new JsonObject();
         c.addProperty("type", "text");

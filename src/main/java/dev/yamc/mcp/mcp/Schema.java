@@ -78,6 +78,19 @@ public final class Schema {
         return this;
     }
 
+    /** A required list of objects, each described by the text. */
+    public Schema reqObjectArray(String name, String desc) {
+        JsonObject p = new JsonObject();
+        p.addProperty("type", "array");
+        p.addProperty("description", desc);
+        JsonObject items = new JsonObject();
+        items.addProperty("type", "object");
+        p.add("items", items);
+        props.add(name, p);
+        required.add(name);
+        return this;
+    }
+
     /** Adds the standard filter + paging parameters used by every list tool. */
     public Schema paging(int defaultSize) {
         integer("page_size", "Results per page (default " + defaultSize + ", max 500).");

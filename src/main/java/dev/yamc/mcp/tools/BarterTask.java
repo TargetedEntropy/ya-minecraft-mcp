@@ -29,7 +29,7 @@ import java.util.function.BooleanSupplier;
 final class BarterTask extends PhasedTask {
     static final int RANGE = 16;
     /** How near the piglin the gold is dropped from: near enough for it to see, far enough not to pick it up again. */
-    private static final double NEAR = 6;
+    private static final double NEAR = 4;
     private static final int APPROACHES = 4;
     /** Ticks with no gold lying there and none in the piglin's hand before it is over: a piglin looks at an ingot for 6 seconds. */
     private static final int QUIET_TICKS = 40;
@@ -73,7 +73,7 @@ final class BarterTask extends PhasedTask {
         if (tries >= APPROACHES) return stop("the piglin keeps walking away");
         WalkTask walk;
         try {
-            walk = new WalkTask(guard, piglin.blockPosition(), NEAR - 2);
+            walk = new WalkTask(guard, piglin.blockPosition(), NEAR - 1);
         } catch (ToolException e) {
             return stop("there is no way to walk to the piglin: " + e.getMessage());
         }

@@ -154,7 +154,7 @@ def the_end(h):
     h.do("effect give @s minecraft:slow_falling 60 0 true", "effect give @s minecraft:resistance 600 4 true",
          "execute in minecraft:the_end run tp @s 0 80 0")
     try:
-        status = h.until("the dragon and its crystals are there", lambda: (lambda s: s if s.get("dragon_seen") and s["crystals_seen"] >= 8 else None)(
+        status = h.until("the dragon and its ten crystals are there", lambda: (lambda s: s if s.get("dragon_seen") and s["crystals_seen"] == 10 else None)(
             h.call("dragon_status")), timeout=120)
         h.check("dragon_status lists the crystals, the dragon and the closed exit portal",
                 status["crystals_seen"] == 10 and sum(c["in_cage"] for c in status["crystals"]) == 2 and status["dragon"]["max_health"] == 200

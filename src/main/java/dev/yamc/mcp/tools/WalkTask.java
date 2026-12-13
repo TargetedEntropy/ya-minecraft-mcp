@@ -44,7 +44,15 @@ final class WalkTask extends PhasedTask {
         static final Options NONE = new Options(false, List.of(), 2, false, null);
     }
 
-    private static final int MAX_STEPS = 20_000;
+    /** The most places a search for a way looks at: more for a goal that is farther away. */
+    private static final int MIN_STEPS = 4_000, MAX_STEPS = 20_000;
+
+    /** There is no way to the goal, as far as it was looked for. */
+    static final class NoWay extends ToolException {
+        NoWay(String message) {
+            super(message);
+        }
+    }
     /** Ticks without getting closer to the next step before giving up. */
     private static final int STUCK_TICKS = 40;
     /** How often blocks are dug for one step: more keep falling in. */
@@ -66,10 +74,14 @@ final class WalkTask extends PhasedTask {
      * @throws ToolException if there is no way to either
      */
     static WalkTask toReach(Guard guard, BlockPos block) {
+        return toReach(guard, block, Options.NONE);
+    }
+
+    static WalkTask toReach(Guard guard, BlockPos block, Options options) {
         try {
-            return new WalkTask(guard, block, 3);
+            return new WalkTask(guard, block, 3, options);
         } catch (ToolException e) {
-            return new WalkTask(guard, new BlockPos(block.getX(), Ctx.player().blockPosition().getY(), block.getZ()), 2);
+            return new WalkTask(guard, new BlockPos(block.getX(), Ctx.player().blockPosition().getY(), block.getZ()), 2, options);
         }
     }
 
@@ -124,9 +136,11 @@ final class WalkTask extends PhasedTask {
             throw new ToolException("The player has to stand on the ground, be on a ladder or swim, not fly or fall.");
         if (player.isUnderWater()) throw new ToolException("The player's head is under water. Come up first.");
         BlockPos feet = feet();
-        PathFinder.Result found = finder.find(new Pos(feet.getX(), feet.getY(), feet.getZ()), new Pos(goal.getX(), goal.getY(), goal.getZ()), range, MAX_STEPS);
+        // A goal that is near and cannot be reached should not cost as much as one that is far.
+        int steps = (int) Math.min(MAX_STEPS, MIN_STEPS + 40 * feet.distSqr(goal));
+        PathFinder.Result found = finder.find(new Pos(feet.getX(), feet.getY(), feet.getZ()), new Pos(goal.getX(), goal.getY(), goal.getZ()), range, steps);
         partWay = found.path() == null && options.partWay && found.nearer() != null;
-        if (found.path() == null && !partWay) throw new ToolException(found.cutOff()
+        if (found.path() == null && !partWay) throw new NoWay(found.cutOff()
                 ? "It is too far or too complicated to find a way. Go there in shorter parts."
                 : "There is no way there on foot: walking, jumping up one block or across a gap of one, dropping up to " + PathFinder.MAX_DROP
                 + ", climbing ladders and vines and swimming at the surface"

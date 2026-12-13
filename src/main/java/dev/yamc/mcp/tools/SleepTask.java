@@ -32,7 +32,7 @@ final class SleepTask extends PhasedTask {
     /** Ticks to wait for the player to lie down, after the server had time to answer. */
     private static final int LIE_DOWN_TICKS = 20;
     /** Ticks to wait for the new time after waking up. */
-    private static final int TIME_TICKS = 40;
+    private static final int TIME_TICKS = 100;
 
     private final Minecraft mc = Ctx.mc();
     private final LocalPlayer player = Ctx.player();
@@ -42,7 +42,6 @@ final class SleepTask extends PhasedTask {
     private final long seq = EventLog.latest();
     private final JsonObject result = new JsonObject();
     private boolean slept;
-    private int sleptTicks;
 
     /** @param bed a bed's position, or null for the nearest one within reach */
     SleepTask(Guard guard, @Nullable BlockPos bed) {
@@ -95,14 +94,15 @@ final class SleepTask extends PhasedTask {
     }
 
     private Phase sleep() {
-        sleptTicks++;
         return player.isSleeping() ? this::sleep : awake(TIME_TICKS);
     }
 
-    /** Waits for the server to say what time it is now: it only does so about once a second. */
+    /**
+     * Waits for the server to say that it is morning: it only tells the time about once a second, and less often when it
+     * is busy. If something else woke the player, it stays night, and this gives up.
+     */
     private Phase awake(int ticks) {
-        sleptTicks++;
-        return ticks <= 0 || Math.abs(Mc.dayTime(level) - (timeBefore + sleptTicks)) > 200 ? done() : () -> awake(ticks - 1);
+        return ticks <= 0 || isDay(Mc.dayTime(level)) ? done() : () -> awake(ticks - 1);
     }
 
     /** Whether a time of day is by day, when beds do not work. */

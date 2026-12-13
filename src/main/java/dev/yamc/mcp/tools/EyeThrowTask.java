@@ -36,8 +36,8 @@ final class EyeThrowTask extends PhasedTask {
     private static final double MIN_APART = 16, MIN_ANGLE = 2;
     private static final int COLLECT_RADIUS = 16;
 
-    /** A throw whose direction is known, and the world it was in. */
-    private record Thrown(Level level, Triangulation.Ray ray) {}
+    /** A throw whose direction is known, and the world it was in: not kept alive by this once the player has left it. */
+    private record Thrown(java.lang.ref.WeakReference<Level> level, Triangulation.Ray ray) {}
 
     /** The last throw, to work out the place with the next. Client thread. */
     private static @Nullable Thrown last;
@@ -133,8 +133,8 @@ final class EyeThrowTask extends PhasedTask {
 
     /** Keeps this throw for the next one, if it gave a direction. */
     private Phase remember() {
-        before = last != null && last.level == level ? last : null;
-        if (flown() >= 1) last = new Thrown(level, ray());
+        before = last != null && last.level.get() == level ? last : null;
+        if (flown() >= 1) last = new Thrown(new java.lang.ref.WeakReference<>(level), ray());
         return done();
     }
 

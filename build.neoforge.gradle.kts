@@ -39,7 +39,8 @@ neoForge {
             val joinServer = providers.gradleProperty("joinServer").orNull
             if (joinServer != null) programArguments.addAll("--quickPlayMultiplayer", joinServer)
             else systemProperty("yamcmcp.devAutoWorld", smokeWorld ?: "mcptest")
-            if (smokeWorld != null) systemProperty("yamcmcp.devFlatWorld", "true")
+            // The stage test wants a normal world instead, with the fixed seed.
+            if (smokeWorld != null && providers.gradleProperty("smokeNormal").orNull == null) systemProperty("yamcmcp.devFlatWorld", "true")
             programArguments.addAll("--width", "854", "--height", "480")
         }
     }

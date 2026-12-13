@@ -1,0 +1,62 @@
+"""Starts one build's test client in a new normal world (survival, normal difficulty, a fixed seed) and plays stages of the
+game through the tools only, as a model would: no commands that give items or change the world.
+
+  scripts/stage-test.sh 1.21.1-fabric [--keep] [--only STAGE ...]
+
+Exits with 1 if a stage failed. The stages are in stages.py; each builds on the one before."""
+import argparse
+import os
+import sys
+import traceback
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import stages  # noqa: E402
+from game import PORT, Game, StartError  # noqa: E402
+from harness import Harness, PlayerDied  # noqa: E402
+from launcher import cleaning_up  # noqa: E402
+from mcp import Client  # noqa: E402
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="stage-test.sh", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("node")
+    parser.add_argument("--keep", action="store_true")
+    parser.add_argument("--only", nargs="+", choices=list(stages.STAGES), default=list(stages.STAGES))
+    args = parser.parse_args()
+    os.chdir(Path(__file__).resolve().parents[2])
+    game = Game(args.node, ["-PsmokeNormal=true"])
+    with cleaning_up(game.stop, keep=args.keep):
+        return run(game, args.only)
+
+
+def run(game, names):
+    try:
+        game.start()
+        h = Harness(game, Client(PORT, game.token))
+        h.until("the player is in the world", lambda: "health" in h.call("player_status"), timeout=300)
+        h.until("the game is not paused", lambda: h.call("move", keys=["sneak"], ticks=1), timeout=120)
+        h.close()  # the world's loading screen can still be up
+        for name in names:
+            try:
+                stages.STAGES[name](h)
+            except PlayerDied:
+                raise
+            except Exception as e:  # a later stage needs this one, so the rest is not run
+                h.check(f"stage {name}", False, traceback.format_exc(limit=-3))
+                print(f"  in full: {e}", flush=True)
+                break
+        h.stop_if_dead()
+    except PlayerDied as e:
+        h.failed += 1
+        print(f"FAIL the player died ({e}), so the rest was not run")
+    except (StartError, TimeoutError) as e:
+        print(e)
+        return 1
+    print(f"{game.node}: {h.failed} failed")
+    return 1 if h.failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

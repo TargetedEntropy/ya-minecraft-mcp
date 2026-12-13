@@ -46,6 +46,7 @@ final class MineTask extends PhasedTask {
     private final Level level = Ctx.level();
     private final Block kind;
     private final int minDurability;
+    private final WalkTask.Options walking;
     private final boolean collect;
     private final Set<BlockPos> todo = new LinkedHashSet<>();
     private final Set<BlockPos> walkedTo = new HashSet<>();
@@ -57,8 +58,10 @@ final class MineTask extends PhasedTask {
     private @Nullable String tool;
     private @Nullable JsonObject collected;
 
-    MineTask(Guard guard, BlockPos start, boolean vein, int maxBlocks, int minDurability, boolean collect) {
+    /** @param dig whether to dig a way to blocks that are out of reach */
+    MineTask(Guard guard, BlockPos start, boolean vein, int maxBlocks, int minDurability, boolean collect, boolean dig) {
         super(guard);
+        walking = dig ? new WalkTask.Options(true, List.of(), minDurability, false, null) : WalkTask.Options.NONE;
         this.minDurability = minDurability;
         this.collect = collect;
         if (McClient.screen(mc) != null) throw new ToolException("A screen is open. Close it first (close_screen).");
@@ -104,7 +107,7 @@ final class MineTask extends PhasedTask {
         if (!walkedTo.add(pos)) return giveUp(pos);
         WalkTask walk;
         try {
-            walk = WalkTask.toReach(guard, pos);
+            walk = WalkTask.toReach(guard, pos, walking);
         } catch (ToolException e) {
             return giveUp(pos);
         }
@@ -137,7 +140,8 @@ final class MineTask extends PhasedTask {
         if (!collect || mined == 0) return done();
         return wait(DROP_TICKS, () -> {
             try {
-                return run(new CollectDropsTask(guard, COLLECT_RADIUS, null), result -> {
+                // Digging to them if need be: what was mined under other blocks drops where there is no way to walk.
+                return run(new CollectDropsTask(guard, COLLECT_RADIUS, null, true), result -> {
                     collected = result;
                     return WalkTask.playerTookOver(result) ? stop(result.get("stopped").getAsString()) : done();
                 });
@@ -171,8 +175,8 @@ final class MineTask extends PhasedTask {
         o.addProperty("input_sent", true);
         o.addProperty("confirmed", stopped == null && mined == wanted);
         if (stopped != null) o.addProperty("stopped", stopped);
-        else if (!notReached.isEmpty()) o.addProperty("note", "Some blocks are out of reach and there is no way to walk closer: they may be too high "
-                + "(build up with place_block) or behind something.");
+        else if (!notReached.isEmpty()) o.addProperty("note", "Some blocks are out of reach and there is no way to walk closer: they may be behind "
+                + "something (dig=true digs a way) or too high (build up with place_block).");
         return o;
     }
 }

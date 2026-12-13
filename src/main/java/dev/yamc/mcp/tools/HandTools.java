@@ -112,21 +112,22 @@ final class HandTools {
         r.add(Gates.action(Tool.destructive("mine")).title("Mine blocks")
                 .desc("Breaks the block at a position and picks up what it drops. With vein=true, also every block of the same kind that "
                         + "touches it (also at corners): a vein of ore, or a tree's logs. For each block it walks closer if it is out of reach "
-                        + "(like go_to: no digging or climbing), takes the best carried tool in the hand, and checks that the block stayed "
-                        + "broken. It does not mine a block whose drops need a tool that is not carried, and stops before a tool breaks. "
+                        + "(like go_to, without digging), takes the best carried tool in the hand, and checks that the block stayed "
+                        + "broken; for the drops it also digs, if they lie where it cannot walk. It does not mine a block whose drops need a tool that is not carried, and stops before a tool breaks. "
                         + "not_reached lists blocks it could not get to. For one block with the held tool and no walking, use mine_block. "
                         + "Mining the block the player stands on makes them fall." + TaskTools.STOPS)
                 .schema(MINE.addTo(Schema.of().reqInt("x", "X.").reqInt("y", "Y.").reqInt("z", "Z.")
                         .bool("vein", "Also the blocks of the same kind that touch it (default false).")
                         .integer("max_blocks", "With vein: at most this many blocks (default 32, max " + MineTask.MAX_BLOCKS + ").")
                         .integer("min_durability", "Stop when the tool has this many uses left or fewer (default 2; 0 = use it until it breaks).")
-                        .bool("collect", "Pick up the drops afterwards (default true).")))
+                        .bool("collect", "Pick up the drops afterwards (default true).")
+                        .bool("dig", "Dig a way to blocks that are out of reach, as go_to does with dig (default false): for ore in the ground.")))
                 .anyThread()
                 .handler(a -> MINE.run(a, () -> {
                     BlockPos pos = Ctx.reqPos(a);
-                    boolean vein = a.bool("vein", false), collect = a.bool("collect", true);
+                    boolean vein = a.bool("vein", false), collect = a.bool("collect", true), dig = a.bool("dig", false);
                     int max = a.integer("max_blocks", 32, 1, MineTask.MAX_BLOCKS), minDurability = a.integer("min_durability", 2, 0, 100000);
-                    return guard -> new MineTask(guard, pos, vein, max, minDurability, collect);
+                    return guard -> new MineTask(guard, pos, vein, max, minDurability, collect, dig);
                 })));
 
         r.add(Gates.action(Tool.destructive("collect_drops")).title("Collect dropped items")
@@ -134,12 +135,14 @@ final class HandTools {
                         + "more of afterwards; left_nearby counts items still lying there (the inventory may be full); not_reached those "
                         + "there was no way to walk to (like go_to: no digging, swimming or climbing)." + TaskTools.STOPS)
                 .schema(COLLECT.addTo(Schema.of().integer("radius", "How far around the player to look, in blocks (default 8, max " + CollectDropsTask.MAX_RADIUS + ").")
-                        .str("item", "Only pick up this item id (default: everything).")))
+                        .str("item", "Only pick up this item id (default: everything).")
+                        .bool("dig", "Dig to items that lie where there is no way to walk (default false).")))
                 .anyThread()
                 .handler(a -> COLLECT.run(a, () -> {
                     int radius = a.integer("radius", 8, 1, CollectDropsTask.MAX_RADIUS);
                     Item item = a.has("item") ? Ctx.item(a.reqStr("item")) : null;
-                    return guard -> new CollectDropsTask(guard, radius, item);
+                    boolean dig = a.bool("dig", false);
+                    return guard -> new CollectDropsTask(guard, radius, item, dig);
                 })));
 
         r.add(Gates.action(Tool.destructive("attack")).title("Attack a mob")

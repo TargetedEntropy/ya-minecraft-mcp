@@ -82,7 +82,8 @@ loom {
             val joinServer = providers.gradleProperty("joinServer").orNull
             if (joinServer != null) programArgs("--quickPlayMultiplayer", joinServer, "--username", "Dev")
             else vmArg("-Dyamcmcp.devAutoWorld=${smokeWorld ?: "mcptest"}")
-            if (smokeWorld != null) vmArg("-Dyamcmcp.devFlatWorld=true")
+            // The stage test wants a normal world instead, with the fixed seed.
+            if (smokeWorld != null && providers.gradleProperty("smokeNormal").orNull == null) vmArg("-Dyamcmcp.devFlatWorld=true")
             programArgs("--width", "854", "--height", "480")
         }
     }

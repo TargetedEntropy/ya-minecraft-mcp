@@ -96,7 +96,7 @@ def bartering(h):
     h.refuses("barter", "no grown piglin")
     try:  # piglins only exist above peaceful
         h.do("difficulty easy", "item replace entity @s armor.head with minecraft:golden_helmet", "give @s minecraft:gold_ingot 2",
-             f"summon minecraft:piglin {x + 5} {y} {z + 5} {{IsImmuneToZombification:1b}}")
+             f"summon minecraft:piglin {x + 3} {y} {z + 3} {{IsImmuneToZombification:1b}}")
         h.has(**{"minecraft:gold_ingot": 2})
         h.until("the piglin is there", lambda: h.call("nearby_entities", type="minecraft:piglin", radius=12)["items"])
         done = h.call("barter", count=2, timeout_seconds=120)

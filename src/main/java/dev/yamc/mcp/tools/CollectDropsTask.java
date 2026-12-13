@@ -36,6 +36,7 @@ final class CollectDropsTask extends PhasedTask {
     private final @Nullable Item item;
     private final Map<Item, Integer> before = Inventories.counts(player.getInventory(), false);
     private final int radius;
+    private final WalkTask.Options options;
     /** Items there was no way to walk to, or that were not picked up in time. */
     private final Set<ItemEntity> givenUp = new HashSet<>();
     /** How often walking to an item could not start: it may still be falling, or the player may be. */
@@ -45,9 +46,15 @@ final class CollectDropsTask extends PhasedTask {
 
     /** @param item the only item to pick up, or null for all */
     CollectDropsTask(Guard guard, int radius, @Nullable Item item) {
+        this(guard, radius, item, false);
+    }
+
+    /** @param dig whether to dig to items that lie where there is no way to walk, such as under what was mined */
+    CollectDropsTask(Guard guard, int radius, @Nullable Item item, boolean dig) {
         super(guard);
         this.radius = radius;
         this.item = item;
+        this.options = dig ? new WalkTask.Options(true, List.of(), 2, false, null) : WalkTask.Options.NONE;
         if (McClient.screen(mc) != null) throw new ToolException("A screen is open. Close it first (close_screen).");
     }
 
@@ -72,8 +79,10 @@ final class CollectDropsTask extends PhasedTask {
         if (drop.distanceTo(player) < 1.2) return waitFor(drop, PICK_UP_TICKS, done);
         WalkTask walk;
         try {
-            walk = new WalkTask(guard, drop.blockPosition(), 1);
-        } catch (ToolException e) {
+            walk = new WalkTask(guard, drop.blockPosition(), 1, options);
+        } catch (WalkTask.NoWay e) {
+            return skip(drop, e.getMessage(), done);
+        } catch (ToolException e) { // the player may be falling: that passes
             if (tries.merge(drop, 1, Integer::sum) < START_TRIES) return wait(RETRY_TICKS, () -> next(done));
             return skip(drop, e.getMessage(), done);
         }

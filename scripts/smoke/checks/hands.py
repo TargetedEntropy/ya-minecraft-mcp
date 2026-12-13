@@ -8,6 +8,7 @@ def run(h):
     equipping(h)
     sleeping(h)
     mining(h)
+    mining_in_rock(h)
     fighting(h)
 
 
@@ -182,6 +183,24 @@ def mining(h):
     h.refuses("mine", "is air", x=x + 2, y=y + 4, z=z)
     h.refuses("mine", "cannot be broken", x=x, y=-64, z=z)
     h.do("clear @s")
+
+
+def mining_in_rock(h):
+    """Coal ore in the middle of a block of stone, nine wide and high: out of reach from anywhere outside it."""
+    x, y, z = h.area()
+    ore = {"x": x - 8, "y": y + 4, "z": z}
+    h.do(f"fill {x - 12} {y} {z - 4} {x - 4} {y + 8} {z + 4} minecraft:stone", f"setblock {ore['x']} {ore['y']} {ore['z']} minecraft:coal_ore",
+         "give @s minecraft:wooden_pickaxe")
+    h.until("the ore is there", lambda: h.call("block_at", **ore)["id"] == "minecraft:coal_ore")
+    h.has(**{"minecraft:wooden_pickaxe": 1})
+    outside = h.call("mine", **ore)
+    h.check("mine without dig does not get to ore inside rock", not outside["confirmed"] and outside["mined"] == 0
+            and outside.get("not_reached_count") == 1 and "dig=true" in outside.get("note", ""), outside)
+    inside = h.call("mine", dig=True, timeout_seconds=240, **ore)
+    h.check("mine with dig digs to the ore, breaks it and picks up the coal",
+            inside["confirmed"] and inside["mined"] == 1 and {"item": "minecraft:coal", "count": 1} in inside["picked_up"]
+            and h.call("block_at", **ore)["id"] == "minecraft:air", inside)
+    h.do("clear @s", f"fill {x - 12} {y} {z - 4} {x - 4} {y + 8} {z + 4} minecraft:air", "kill @e[type=minecraft:item,distance=..30]")
 
 
 def fighting(h):

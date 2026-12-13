@@ -100,6 +100,35 @@ def tunnelling(h):
     h.do("clear @s", f"fill {x + 1} {y} {z - 1} {x + 12} {y + 5} {z + 2} minecraft:air", "kill @e[type=minecraft:item,distance=..30]")
 
 
+def looking_after(h, x, y, z):
+    """travel with defend and eat: a zombie on the way is fought, and the player eats when hungry."""
+    stand(h, x, y, z)
+    h.refuses("travel", "needs defend", x=x, y=y, z=z + 20, min_health=4)
+    try:  # monsters and hunger only exist above peaceful
+        h.do("difficulty easy", "time set day", "item replace entity @s hotbar.0 with minecraft:iron_sword",
+             "item replace entity @s armor.chest with minecraft:iron_chestplate", "give @s minecraft:cooked_beef 4",
+             "effect give @s minecraft:hunger 30 255")
+        h.call("select_slot", slot=0)
+        h.until("the player is hungry", lambda: h.call("player_status")["food"] <= 12)
+        h.do("effect clear @s", f"summon minecraft:husk {x} {y} {z + 12}", f"summon minecraft:enderman {x + 3} {y} {z + 6} {{NoAI:1b}}")
+        h.until("the husk is there", lambda: h.call("nearby_entities", type="minecraft:husk", radius=20)["items"])
+        trip = h.call("travel", x=x, y=y, z=z + 24, range=1, defend=True, eat=True, timeout_seconds=120)
+        h.check("travel with defend and eat kills the husk on the way, leaves the enderman alone, eats and arrives",
+                trip["confirmed"] and trip.get("killed") == {"minecraft:husk": 1} and trip.get("ate", 0) >= 1
+                and h.call("player_status")["food"] > 12
+                and len(h.call("nearby_entities", type="minecraft:enderman", radius=30)["items"]) == 1, trip)
+        stand(h, x, y, z)
+        h.do(f"summon minecraft:husk {x} {y} {z + 10}")
+        h.until("another husk is there", lambda: h.call("nearby_entities", type="minecraft:husk", radius=20)["items"])
+        hurt = h.call("travel", x=x, y=y, z=z + 24, range=1, timeout_seconds=60)
+        h.check("travel without defend stops when the player is hurt, and says what is near",
+                not hurt["confirmed"] and "damage" in hurt.get("stopped", "")
+                and any(m["type"] == "minecraft:husk" for m in hurt.get("monsters_near", [])), hurt)
+    finally:
+        h.do("difficulty peaceful", "kill @e[type=!minecraft:player,distance=..60]", "clear @s", "effect clear @s")
+    h.ticks(40)  # the player's health comes back in peaceful
+
+
 def far_and_portals(h):
     x, y, z = h.area()
     far = h.call("travel", x=x, y=y, z=z + 40, range=1)
@@ -109,6 +138,7 @@ def far_and_portals(h):
     h.check("travel goes as near as there is a way, and says how far is left",
             not near["confirmed"] and 28 <= near["left"] <= 32 and "no way on" in near.get("stopped", "") and near["position"]["z"] > z + 10, near)
 
+    looking_after(h, x, y, z)
     stand(h, x, y, z)
     h.do(f"fill {x + 1} {y} {z + 4} {x + 4} {y + 4} {z + 4} minecraft:obsidian", f"fill {x + 2} {y + 1} {z + 4} {x + 3} {y + 3} {z + 4} minecraft:air",
          f"setblock {x + 2} {y + 1} {z + 4} minecraft:fire")

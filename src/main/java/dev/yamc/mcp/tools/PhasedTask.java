@@ -110,7 +110,8 @@ abstract class PhasedTask implements Ticker.Job<JsonObject> {
         return ticks <= 0 ? then : () -> pause(ticks - 1, then);
     }
 
-    private void endPart() {
+    /** Ends the job that runs as a part of this task now, as if cancelled: for a phase that has to do something else first. */
+    protected final void endPart() {
         if (part == null) return;
         Ticker.Job<JsonObject> job = part;
         part = null;

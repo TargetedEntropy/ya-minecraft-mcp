@@ -20,12 +20,14 @@ import java.util.function.BooleanSupplier;
 /**
  * Goes to a place that may be far away, in parts: each as far as there is a way in the chunks that are loaded, then on
  * from there. It can end by walking into a portal, and then waits until the player has arrived in the other
- * dimension. Client thread.
+ * dimension. If asked to, it fights the monsters that come near and eats on the way. Client thread.
  */
 final class TravelTask extends PhasedTask {
     private static final int MAX_PARTS = 64;
     /** Parts in a row that do not get nearer before giving up. */
     private static final int MAX_STALLS = 2;
+    /** Ticks after fighting or eating before walking on: the player may be in the air. */
+    private static final int AFTER_CARE_TICKS = 15;
     /** Ticks for chunks to load between parts. */
     private static final int LOAD_TICKS = 10;
     /** Ticks to stand in a portal before giving up: a Nether portal takes 4 seconds. */
@@ -39,6 +41,12 @@ final class TravelTask extends PhasedTask {
     private final BlockPos goal;
     private final double range;
     private final WalkTask.Options options;
+    private final Care care;
+    /** Monsters that could not be fought: out of reach, or behind something. */
+    private final java.util.Set<Integer> leftAlone = new java.util.HashSet<>();
+    private final java.util.Map<String, Integer> killed = new java.util.TreeMap<>();
+    private int ate;
+    private boolean noFood;
     private final Vec3 start = player.position();
     private final String from = Regs.id(level.dimension()).toString();
     private WalkTask first;
@@ -47,8 +55,9 @@ final class TravelTask extends PhasedTask {
     private boolean arrived, credits;
 
     /** @param options what the walks may do; with a portal, the way ends in it */
-    TravelTask(Guard guard, BlockPos goal, double range, WalkTask.Options options) {
+    TravelTask(Guard guard, BlockPos goal, double range, WalkTask.Options options, Care care) {
         super(guard);
+        this.care = care;
         this.goal = goal;
         this.range = options.portal() != null ? 0 : range;
         this.options = options;
@@ -90,7 +99,7 @@ final class TravelTask extends PhasedTask {
             }
         }
         parts++;
-        return run(walk, result -> {
+        return watching(run(walk, result -> {
             if (result.has("blocks_dug")) dug += result.get("blocks_dug").getAsInt();
             if (result.has("blocks_placed")) placed += result.get("blocks_placed").getAsInt();
             if (options.portal() != null && gone()) return arriving(0);
@@ -104,6 +113,62 @@ final class TravelTask extends PhasedTask {
             }
             if (parts >= MAX_PARTS) return stop("it is too far for one call: call again");
             return wait(LOAD_TICKS, this::part);
+        }));
+    }
+
+    /** Walks on, unless there is something to do for the player first: then the walk ends, and a new part starts afterwards. */
+    private Phase watching(Phase walking) {
+        if (!care.any()) return walking;
+        return new Phase() {
+            @Override
+            public Phase tick() {
+                Phase first = gone() ? null : lookAfter();
+                if (first != null) {
+                    endPart();
+                    return first;
+                }
+                Phase next = walking.tick();
+                return next == walking ? this : next;
+            }
+        };
+    }
+
+    /** Fighting or eating, if it is time to; else null. */
+    @Nullable
+    private Phase lookAfter() {
+        net.minecraft.world.entity.Entity monster = care.defend() ? Care.threat(player, e -> leftAlone.contains(e.getId())) : null;
+        if (monster != null) return fight(monster);
+        if (care.eat() && !noFood && !player.isUsingItem() && player.getFoodData().getFoodLevel() <= Care.HUNGRY) return eat();
+        return null;
+    }
+
+    private Phase fight(net.minecraft.world.entity.Entity monster) {
+        String name = Regs.name(monster.getType());
+        AttackTask attack;
+        try {
+            attack = new AttackTask(guard, monster, care.minHealth(), false);
+        } catch (ToolException e) {
+            return stop("a monster is near (" + name + "), and it is not fought: " + e.getMessage());
+        }
+        return run(attack, result -> {
+            if (result.get("killed").getAsBoolean()) killed.merge(name, 1, Integer::sum);
+            else leftAlone.add(monster.getId());
+            return wait(AFTER_CARE_TICKS, this::part);
+        });
+    }
+
+    private Phase eat() {
+        EatTask meal;
+        try {
+            meal = new EatTask(guard, null, EatTask.FULL);
+        } catch (ToolException e) {
+            noFood = true;
+            return wait(AFTER_CARE_TICKS, this::part);
+        }
+        return run(meal, result -> {
+            for (com.google.gson.JsonElement e : result.getAsJsonArray("eaten")) ate += e.getAsJsonObject().get("count").getAsInt();
+            if (!result.get("confirmed").getAsBoolean() && player.getFoodData().getFoodLevel() <= Care.HUNGRY) noFood = true;
+            return wait(AFTER_CARE_TICKS, this::part);
         });
     }
 
@@ -160,6 +225,18 @@ final class TravelTask extends PhasedTask {
             o.addProperty("left", Json.round(left()));
         }
         o.addProperty("parts", parts);
+        if (!killed.isEmpty()) {
+            JsonObject k = new JsonObject();
+            killed.forEach(k::addProperty);
+            o.add("killed", k);
+        }
+        if (!leftAlone.isEmpty()) o.addProperty("monsters_not_reached", leftAlone.size());
+        if (ate > 0) o.addProperty("ate", ate);
+        if (noFood) o.addProperty("food_note", "The player is hungry and carries no food that eat takes by itself.");
+        if (stopped != null && now == player) {
+            com.google.gson.JsonArray near = Care.monstersNear(player);
+            if (!near.isEmpty()) o.add("monsters_near", near);
+        }
         if (dug > 0) o.addProperty("blocks_dug", dug);
         if (placed > 0) o.addProperty("blocks_placed", placed);
         return o;

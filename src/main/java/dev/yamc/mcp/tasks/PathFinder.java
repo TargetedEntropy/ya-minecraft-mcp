@@ -208,7 +208,8 @@ public final class PathFinder {
         if (at(p.up(-1)) == Cell.CLIMB && fits(p.up(-1))) out.add(new Move(p.up(-1), 1));
         if (place && (onFloor || onPlaced) && here == Cell.OPEN) {
             // Straight up, on a pillar of placed blocks.
-            for (int n = 1; n <= MAX_PILLAR && at(p.up(n + 1)).passable() && at(p.up(n)) == Cell.OPEN; n++)
+            // Not up into vines: the player would hold on to them instead of coming down on the block.
+            for (int n = 1; n <= MAX_PILLAR && at(p.up(n + 1)) == Cell.OPEN && at(p.up(n)) == Cell.OPEN; n++)
                 out.add(new Move(p.up(n), n * (1 + PLACE_COST)));
         }
         return out;

@@ -299,7 +299,7 @@ def blaze_rods(h):
             h.call("eat")
             h.ticks(200)
         tool = "attack" if target["distance"] < 6 else "shoot"
-        fight = h.call(tool, entity_id=target["id"], min_health=6, **({"shots": 6} if tool == "shoot" else {}))
+        fight = h.call(tool, entity_id=target["entity_id"], min_health=6, **({"shots": 6} if tool == "shoot" else {}))
         fights.append((tool, fight))
         print(f"  {tool}: {str(fight)[:500]}", flush=True)
         if fight.get("killed"):

@@ -26,13 +26,21 @@ def place_beside(h, item):
     raise AssertionError(f"no place for {item} beside the player: {problems}")
 
 
+def take_back(h, item, pos):
+    """Breaks a placed block and picks it up; if it fell somewhere, goes after it."""
+    had = carried(h, item)
+    h.call("mine", **pos)
+    if carried(h, item) == had:
+        h.call("collect_drops", radius=8, item=item, dig=True)
+
+
 def craft_at_table(h, recipe):
     """Places a crafting table, crafts in it, and takes the table along again."""
     table = place_beside(h, "minecraft:crafting_table")
     h.open_block(**table)
     made = h.call("craft", recipe=recipe)
     h.close()
-    h.call("mine", **table)
+    take_back(h, "minecraft:crafting_table", table)
     return made
 
 
@@ -60,6 +68,7 @@ def first_tools(h):
     stone = h.call("find_blocks", block="minecraft:stone", radius_chunks=3, limit=1)["results"][0]
     down = h.call("go_to", x=stone["x"], y=stone["y"] + 1, z=stone["z"], range=3, dig=True, timeout_seconds=240)
     h.check("go_to gets within reach of stone, digging where it has to", down["confirmed"], (stone, down))
+    stone = h.call("find_blocks", block="minecraft:stone", radius_chunks=1, limit=1)["results"][0]  # the way there may have gone through it
     rock = h.call("mine", x=stone["x"], y=stone["y"], z=stone["z"], vein=True, max_blocks=3, dig=True, timeout_seconds=240)
     h.check("mine breaks stone with the wooden pickaxe and picks up the cobblestone",
             rock["mined"] == 3 and rock.get("tool") == "minecraft:wooden_pickaxe" and carried(h, "minecraft:cobblestone") >= 3, rock)
@@ -76,7 +85,7 @@ def use_placed(h, item, act):
         return act()
     finally:
         h.close()
-        h.call("mine", **pos)
+        take_back(h, item, pos)
 
 
 def iron_tools(h):

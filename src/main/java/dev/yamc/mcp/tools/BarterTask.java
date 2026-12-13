@@ -10,7 +10,9 @@ import dev.yamc.mcp.util.Regs;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.piglin.Piglin;
@@ -31,6 +33,8 @@ final class BarterTask extends PhasedTask {
     /** How near the piglin the gold is dropped from: near enough for it to see, far enough not to pick it up again. */
     private static final double NEAR = 5;
     private static final int APPROACHES = 4;
+    /** How far the player goes back from where it dropped the gold. */
+    private static final double BACK = 3;
     /** Ticks with no gold lying there and none in the piglin's hand before it is over: a piglin looks at an ingot for 6 seconds. */
     private static final int QUIET_TICKS = 40;
     /** Ticks for the piglin to take the first ingot before giving up. */
@@ -90,12 +94,23 @@ final class BarterTask extends PhasedTask {
     }
 
     private Phase drop() {
-        if (dropped >= count) return () -> watch(0, 0);
+        if (dropped >= count) return stepBack();
         if (!player.getMainHandItem().is(Items.GOLD_INGOT)) return hold(); // the stack ran out: take the next
         if (!Mc.dropSelected(mc, player, false)) return stop("the gold could not be dropped");
         Mc.swing(player, InteractionHand.MAIN_HAND);
         dropped++;
         return this::drop;
+    }
+
+    /**
+     * Goes a few blocks away from the gold, the way that leads away from the piglin: a player who stays where the gold
+     * landed picks it up again. Stays if there is no way.
+     */
+    private Phase stepBack() {
+        Vec3 away = player.position().subtract(piglin.position()).multiply(1, 0, 1);
+        if (away.lengthSqr() < 0.01) return () -> watch(0, 0);
+        Vec3 to = player.position().add(away.normalize().scale(BACK));
+        return walk(() -> new WalkTask(guard, BlockPos.containing(to), 1), result -> watch(0, 0), why -> watch(0, 0));
     }
 
     private int goldLying() {
@@ -135,6 +150,9 @@ final class BarterTask extends PhasedTask {
         o.addProperty("piglin", piglin.getId());
         o.addProperty("dropped", dropped);
         if (lying > 0) o.addProperty("gold_left_lying", lying);
+        int goldNow = Inventories.counts(player.getInventory(), false).getOrDefault(Items.GOLD_INGOT, 0);
+        int back = goldNow - (before.getOrDefault(Items.GOLD_INGOT, 0) - dropped);
+        if (back > 0) o.addProperty("gold_picked_up_again", back);
         o.add("picked_up", CollectDropsTask.gained(before, Inventories.counts(player.getInventory(), false)));
         if (collected != null && collected.get("left_nearby").getAsInt() > 0) o.addProperty("drops_left_nearby", collected.get("left_nearby").getAsInt());
         o.addProperty("input_sent", dropped > 0);

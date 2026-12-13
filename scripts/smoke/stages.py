@@ -453,6 +453,84 @@ def end_portal(h):
     h.check("the game counts it: the advancement for entering the End is done", "true" in str(done).lower(), done)
 
 
+END_GEAR = ("minecraft:diamond_sword", "minecraft:diamond_pickaxe", "minecraft:diamond_helmet", "minecraft:diamond_chestplate",
+            "minecraft:diamond_leggings", "minecraft:diamond_boots", "minecraft:shield", "minecraft:bow", "minecraft:arrow 64", "minecraft:arrow 64",
+            "minecraft:arrow 64", "minecraft:arrow 64", "minecraft:cooked_beef 64", "minecraft:cobblestone 64", "minecraft:cobblestone 64",
+            "minecraft:cobblestone 64")
+
+
+def dragon(h):
+    """Prepared on the platform in the End with gear for the fight: destroys the crystals that can be shot, fights the dragon
+    until it is dead, and leaves through the exit portal."""
+    h.do("effect give @s minecraft:resistance 10 4 true", "execute in minecraft:the_end run tp @s 100 49 0")
+    h.ticks(60)
+    h.until("the player stands", lambda: h.call("player_status")["flags"]["on_ground"], timeout=60)
+    h.do("clear @s", *[f"give @s {item}" for item in END_GEAR])
+    h.call("equip")
+    h.call("equip", item="minecraft:shield")
+
+    # From the platform to the island, and towards the middle: the crystals and the dragon are seen from there.
+    trips = journey(h, 40, None, 0, 6)
+    h.check("travel gets from the platform onto the island", trips[-1]["confirmed"], trips[-1])
+    status = h.until("the dragon and its crystals are seen", lambda: (lambda st: st if st.get("dragon_seen") and st["crystals_seen"] else None)(
+        h.call("dragon_status")), timeout=120)
+    print(f"  dragon_status: {str(status)[:900]}", flush=True)
+
+    def heal():
+        if h.call("player_status")["health"] <= 10:
+            recover(h, {})
+
+    shot_at = set()
+    for _ in range(14):
+        open_ones = [c for c in h.call("dragon_status")["crystals"] if not c["in_cage"] and c["entity_id"] not in shot_at]
+        if not open_ones:
+            break
+        crystal = min(open_ones, key=lambda c: c["distance"])
+        heal()
+        try:
+            shot = h.call("shoot", entity_id=crystal["entity_id"], shots=8, min_health=6, timeout_seconds=120)
+        except Exception as e:
+            shot = {"error": str(e)[:200]}
+        print(f"  shoot crystal: {str(shot)[:400]}", flush=True)
+        if not shot.get("target_dead"):
+            shot_at.add(crystal["entity_id"])  # not again: the dragon is fought with it still there
+    left = h.call("dragon_status")
+    h.check("shoot destroys the crystals that are not in a cage", sum(not c["in_cage"] for c in left["crystals"]) <= 1, left["crystals"])
+
+    rounds, last = [], None
+    for _ in range(80):
+        status = h.call("dragon_status")
+        if not status.get("dragon_seen"):
+            if status.get("exit_portal", {}).get("open"):
+                break
+            h.ticks(40)
+            continue
+        beast = status["dragon"]
+        heal()
+        try:
+            if beast["perched"]:
+                h.call("travel", x=3, z=3, range=3, timeout_seconds=60, **WAY)
+                hit = h.call("attack", entity_id=beast["entity_id"], min_health=8, collect=False, timeout_seconds=60)
+            else:
+                hit = h.call("shoot", entity_id=beast["entity_id"], shots=4, min_health=8, timeout_seconds=60)
+        except Exception as e:
+            hit = {"error": str(e)[:200]}
+        rounds.append(hit)
+        if beast["health"] != last:
+            last = beast["health"]
+            print(f"  dragon at {last} ({beast['phase']}): {str(hit)[:260]}", flush=True)
+    done = h.call("advancements", query="kill_dragon")
+    h.check("shoot and attack kill the dragon: the game's advancement for it is done", '"done": true' in str(done).lower().replace("'", '"'), (done, rounds[-2:]))
+
+    h.call("travel", x=4, z=0, range=4, timeout_seconds=120, **WAY)
+    portal = h.call("find_blocks", block="minecraft:end_portal", radius_chunks=2, limit=1)["results"]
+    h.check("the exit portal is open", bool(portal), h.call("dragon_status"))
+    out = h.call("travel", x=portal[0]["x"], y=portal[0]["y"], z=portal[0]["z"], into_portal=True, timeout_seconds=180, **WAY)
+    h.check("travel leaves through the exit portal: the credits show", out.get("changed_dimension") or "credits" in str(out), out)
+    h.call("close_screen")
+    h.until("the player is back in the Overworld", lambda: h.call("world_info")["dimension"] == "minecraft:overworld", timeout=120)
+
+
 STAGES = {
     "first_tools": first_tools,
     "iron_tools": iron_tools,
@@ -461,4 +539,5 @@ STAGES = {
     "fortress": fortress,
     "stronghold": stronghold,
     "end_portal": end_portal,
+    "dragon": dragon,
 }

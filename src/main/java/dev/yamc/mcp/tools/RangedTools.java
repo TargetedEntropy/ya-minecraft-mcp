@@ -51,8 +51,9 @@ final class RangedTools {
                 .desc("Shoots a carried bow or crossbow at a mob or a position: takes it in the hand, draws fully, aims above the target "
                         + "for the arrow's fall and ahead of it for its movement, lets go, and watches whether the target was hurt (hits). "
                         + "Give entity_id (from nearby_entities), or type for the nearest of that kind within " + ShootTask.RANGE
-                        + " blocks, or x, y, z (e.g. a block to hit). Up to shots arrows, until the target is dead. It does not look "
-                        + "at walls in the way, does not move the player, and does not shoot at players. Like attack it goes on when "
+                        + " blocks, or x, y, z (e.g. a block to hit). Up to shots arrows, until the target is dead. It stops when "
+                        + "the target cannot be seen from where the player stands (a wall, a fence, a cage), does not move the player, "
+                        + "and does not shoot at players. Like attack it goes on when "
                         + "the player is hurt, until health is at or below min_health. Also stops if a screen opens or closes, the game "
                         + "pauses or time runs out. Off on multiplayer servers unless the player allows it (tools.tasksOnMultiplayer).")
                 .schema(SHOOT.addTo(Schema.of().integer("entity_id", "The target's entity id.")

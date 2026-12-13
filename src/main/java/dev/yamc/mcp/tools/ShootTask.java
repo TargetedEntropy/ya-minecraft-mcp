@@ -43,6 +43,8 @@ final class ShootTask extends PhasedTask {
     private final Minecraft mc = Ctx.mc();
     private final LocalPlayer player = Ctx.player();
     private final @Nullable Entity target;
+    /** How many shots had hit when the target was last looked for. */
+    private int hitsWhenSeen;
     private final @Nullable Vec3 point;
     private final int shots;
     private final int arrowsBefore = arrows();
@@ -151,6 +153,10 @@ final class ShootTask extends PhasedTask {
         ItemStack held = player.getMainHandItem();
         weapon = Regs.name(held.getItem());
         if (player.getProjectile(held).isEmpty()) return stop("there are no arrows left");
+        // Arrows are not spent on what is behind a wall, unless the last one went over it and hit.
+        if (target != null && hits == hitsWhenSeen && !player.hasLineOfSight(target))
+            return stop("the target cannot be seen from here: something is in the way. Go where it is in view");
+        hitsWhenSeen = hits;
         boolean crossbow = held.getItem() instanceof CrossbowItem;
         if (crossbow && CrossbowItem.isCharged(held)) return fire();
         if (aim(crossbow ? Ballistics.Shot.CROSSBOW : Ballistics.Shot.BOW) < 0) return stop("the target is out of range");

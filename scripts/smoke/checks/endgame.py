@@ -1,6 +1,12 @@
 """For the Nether and the End: shooting, eyes of ender, the dragon, and the enchanting table, anvil and brewing stand."""
 
-BOOK = 'minecraft:enchanted_book[stored_enchantments={levels:{"minecraft:sharpness":3}}]'
+
+
+def give_book(enchantment):
+    """The commands that give an enchanted book: its format changed in 1.21.5, and each version refuses the other's."""
+    return (f'give @s minecraft:enchanted_book[stored_enchantments={{levels:{{"minecraft:{enchantment}":3}}}}]',
+            f'give @s minecraft:enchanted_book[stored_enchantments={{"minecraft:{enchantment}":3}}]')
+
 WATER_BOTTLE = 'minecraft:potion[potion_contents={potion:"minecraft:water"}]'
 
 
@@ -101,7 +107,7 @@ def enchanting(h):
 
 def combining(h):
     x, y, z = h.area()
-    h.do(f"setblock {x + 1} {y} {z + 1} minecraft:anvil", "give @s minecraft:diamond_sword", f"give @s {BOOK}", "xp set @s 30 levels")
+    h.do(f"setblock {x + 1} {y} {z + 1} minecraft:anvil", "give @s minecraft:diamond_sword", *give_book("sharpness"), "xp set @s 30 levels")
     h.has(**{"minecraft:diamond_sword": 1, "minecraft:enchanted_book": 1})
     h.open_block(x + 1, y, z + 1)
     h.refuses("anvil", "Give right to combine, or name", left="minecraft:diamond_sword")
@@ -113,7 +119,7 @@ def combining(h):
             and done["result"]["enchantments"].get("minecraft:sharpness") == 3, done)
     named = h.call("anvil", left="minecraft:diamond_sword", name="Smoke Sword")
     h.check("anvil renames an item", named["confirmed"] and named["result"].get("custom_name") is True, named)
-    h.do("xp set @s 0 levels", "give @s minecraft:diamond_pickaxe", f"give @s {BOOK}".replace("sharpness", "efficiency"))
+    h.do("xp set @s 0 levels", "give @s minecraft:diamond_pickaxe", *give_book("efficiency"))
     h.has(**{"minecraft:diamond_pickaxe": 1, "minecraft:enchanted_book": 1})
     poor = h.call("anvil", left="minecraft:diamond_pickaxe", right="minecraft:enchanted_book")
     h.check("anvil says what it would make when the player has too few levels, and gives the items back",

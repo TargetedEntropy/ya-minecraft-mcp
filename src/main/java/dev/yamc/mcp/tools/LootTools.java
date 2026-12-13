@@ -43,7 +43,7 @@ final class LootTools {
     private static final long MAX_TOTAL_MS = 30_000;
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("loot_simulate").title("Simulate loot")
+        r.add(Tool.reading("loot_simulate", Tool.From.SERVER).title("Simulate loot")
                 .desc("Singleplayer only. Rolls a loot table many times, without dropping anything, and returns for each item how often it "
                         + "came up (chance per roll), how many per roll on average, and the smallest and largest amount in one roll. This is an estimate: more rolls make "
                         + "it more exact. It rolls as the game does, so loot modifiers from mods that hook into rolling are included, but not "

@@ -42,7 +42,7 @@ final class WorldSaveTools {
     private static final long PAUSE_WAIT_MS = 10_000;
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("world_list").title("List saved worlds")
+        r.add(Tool.reading("world_list", Tool.From.LOCAL).title("List saved worlds")
                 .desc("The singleplayer worlds on this computer, most recently played first: id (for open_world), name, game mode, "
                         + "version, and whether it can be opened. Also works on the title screen. The open world is named in open_now, "
                         + "and is not read while it is open.")

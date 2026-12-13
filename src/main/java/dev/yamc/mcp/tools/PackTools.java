@@ -36,7 +36,7 @@ final class PackTools {
     private PackTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("resource_trace").title("Trace a file to its packs")
+        r.add(Tool.reading("resource_trace", Tool.From.BOTH).title("Trace a file to its packs")
                 .desc("Every pack (mod, resource pack or datapack) that has a file, in load order: the last one is the one used (used=true). "
                         + "Some files are merged instead, so all of them count: lang files, sounds.json, atlases and tags (use tag_trace for tags). "
                         + "kind=assets: the client's files (textures, models, lang). kind=data: recipes, loot tables and so on (singleplayer only). "
@@ -48,7 +48,7 @@ final class PackTools {
                 .anyThread()
                 .handler(PackTools::resourceTrace));
 
-        r.add(Tool.reading("tag_trace").title("Trace a tag to its packs")
+        r.add(Tool.reading("tag_trace", Tool.From.SERVER).title("Trace a tag to its packs")
                 .desc("Singleplayer only. Which packs (mods or datapacks) put each entry in a tag: the tag's files in load order, with replace "
                         + "and (NeoForge) removes applied, and for each entry the packs that add it. Entries starting with # are other tags: trace "
                         + "those too. It reads files, so it includes optional entries that do not exist, and not changes made by code or scripts; "

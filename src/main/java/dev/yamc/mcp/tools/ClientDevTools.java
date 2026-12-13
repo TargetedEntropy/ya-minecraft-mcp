@@ -23,7 +23,7 @@ final class ClientDevTools {
     private ClientDevTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("keybinds").title("Key bindings")
+        r.add(Tool.reading("keybinds", Tool.From.LOCAL).title("Key bindings")
                 .desc("Every key binding (vanilla and mods): its name (translation key, e.g. key.mymod.open), category, bound "
                         + "key and display name. Filter with query. Press one with key_press.")
                 .schema(Schema.of().str("query", "Case-insensitive substring of the name, display name, category or key."))
@@ -38,7 +38,7 @@ final class ClientDevTools {
                 .anyThread()
                 .handler(ClientDevTools::keyPress));
 
-        r.add(Tool.reading("perf").title("Performance")
+        r.add(Tool.reading("perf", Tool.From.BOTH).title("Performance")
                 .desc("Client and (singleplayer) server performance: FPS, memory, server tick time (average, worst of the last "
                         + "100 ticks), tick rate, loaded chunks, and entity and ticking block entity counts by type and by mod, "
                         + "busiest first, to find what a mod adds that costs time.")
@@ -46,7 +46,7 @@ final class ClientDevTools {
                 .anyThread()
                 .handler(a -> ToolResult.json(Perf.snapshot(a.integer("top", 15, 1, 100)))));
 
-        r.add(Tool.reading("mixins").title("Mixins")
+        r.add(Tool.reading("mixins", Tool.From.LOCAL).title("Mixins")
                 .desc("Mixin configs loaded in the game (every mod's), with their package, priority and how many classes they "
                         + "target; filter with config. With target (a class name), the mixins actually applied to that class "
                         + "and the configs that declare it as a target, to find out why a mixin did not apply. Classes are only "

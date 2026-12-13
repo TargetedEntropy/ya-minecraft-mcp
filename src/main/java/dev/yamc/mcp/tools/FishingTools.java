@@ -26,7 +26,7 @@ final class FishingTools {
     private FishingTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("fishing_status").title("Fishing status")
+        r.add(Tool.reading("fishing_status", Tool.From.BOTH).title("Fishing status")
                 .desc("The player's fishing state: which hand holds a rod (durability, enchantments like Lure / Luck of the Sea), whether a line is cast, "
                         + "the bobber's position and state (flying, bobbing, hooked_in_entity), whether it is in water, whether a fish is biting right now, "
                         + "and open-water fishing (needed for treasure; singleplayer only). Fish bites are also recorded as fish_bite events and catches as fish_caught.")

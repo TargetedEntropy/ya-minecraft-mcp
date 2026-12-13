@@ -42,21 +42,21 @@ final class ServerTools {
     private ServerTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("loot_table").title("Loot table")
+        r.add(Tool.reading("loot_table", Tool.From.SERVER).title("Loot table")
                 .desc("Singleplayer only. A loot table (blocks/..., entities/..., chests/..., gameplay/...) with a flattened list of possible item drops and tag drops, plus the full table JSON. Find ids with registry_entries registry=minecraft:loot_table.")
                 .schema(Schema.of().reqStr("id", "Loot table id, e.g. minecraft:chests/simple_dungeon or minecraft:blocks/diamond_ore.")
                         .bool("include_raw", "Include full table JSON (default true)."))
                 .gate(Gates.INTEGRATED_SERVER)
                 .handler(a -> ToolResult.json(lootTable(a))));
 
-        r.add(Tool.reading("structure_info").title("Structure info")
+        r.add(Tool.reading("structure_info", Tool.From.SERVER).title("Structure info")
                 .desc("Singleplayer only. A structure's biomes it can generate in, generation step, the structure sets that place it (spacing/separation/salt) and the full JSON.")
                 .schema(Schema.of().reqStr("id", "Structure id, e.g. minecraft:village_plains or minecraft:ancient_city.")
                         .bool("include_raw", "Include full structure JSON (default false)."))
                 .gate(Gates.INTEGRATED_SERVER)
                 .handler(a -> ToolResult.json(structureInfo(a))));
 
-        r.add(Tool.reading("locate_structure").title("Locate structure")
+        r.add(Tool.reading("locate_structure", Tool.From.SERVER).title("Locate structure")
                 .desc("Singleplayer only (like /locate structure). Finds a nearby structure (id or #tag) around the player or given x/z in the player's current dimension. Like /locate, it searches outward over each structure's placement grid and stops at the first ring with a match, so a closer one may exist, and a match can lie beyond the radius (see within_radius). Runs on the server thread, in parts that each reach twice as far: the game stutters during a long search, and cancelling the call stops it after the part that is running. The returned Y is approximate.")
                 .schema(Schema.of().reqStr("structure", "Structure id or #tag, e.g. minecraft:stronghold, #minecraft:village.")
                         .integer("x", "Search origin X (default player).").integer("z", "Search origin Z (default player).")
@@ -64,7 +64,7 @@ final class ServerTools {
                 .gate(Gates.INTEGRATED_SERVER).gate(Gates.LOCATE).anyThread()
                 .handler(ServerTools::locateStructure));
 
-        r.add(Tool.reading("locate_biome").title("Locate biome")
+        r.add(Tool.reading("locate_biome", Tool.From.SERVER).title("Locate biome")
                 .desc("Singleplayer only (like /locate biome). Nearest biome (id or #tag) in the player's current dimension.")
                 .schema(Schema.of().reqStr("biome", "Biome id or #tag, e.g. minecraft:cherry_grove, #minecraft:is_ocean.")
                         .integer("x", "Origin X (default player).").integer("z", "Origin Z (default player).")

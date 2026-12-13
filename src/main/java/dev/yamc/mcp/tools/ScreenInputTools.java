@@ -50,7 +50,7 @@ final class ScreenInputTools {
             + "width and height); from a screenshot W pixels wide, x = pixel x * width / W, and the same for y.";
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("screen_widgets").title("Screen widgets")
+        r.add(Tool.reading("screen_widgets", Tool.From.LOCAL).title("Screen widgets")
                 .desc("The open screen (any mod GUI): its class, title and size, and every widget in it: class, position and size "
                         + "(GUI coordinates, as mouse_click / mouse_move take them), label, whether active/visible/focused/hovered, and "
                         + "text field contents. Each widget has an index for widget_click. Container slots are in open_container.")

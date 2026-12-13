@@ -33,7 +33,7 @@ final class DebugTools {
                         .integer("recent", "For status: how many recent packets to list (default 30, max 500)."))
                 .handler(DebugTools::packetLog));
 
-        r.add(Tool.reading("sound_log").title("Recent sounds")
+        r.add(Tool.reading("sound_log", Tool.From.CLIENT).title("Recent sounds")
                 .desc("The sounds the client played most recently (up to 500 are kept), newest last: id, category, subtitle, and for sounds in the "
                         + "world their position and distance from the player. Sounds are only played within range and when the game has sound "
                         + "output: an empty list does not prove that the server sent none (see packet_log).")
@@ -42,7 +42,7 @@ final class DebugTools {
                         .integer("limit", "Default 30, max 500."))
                 .handler(DebugTools::soundLog));
 
-        r.add(Tool.reading("mod_config").title("Mod config")
+        r.add(Tool.reading("mod_config", Tool.From.LOCAL).title("Mod config")
                 .desc("A mod's config. configs: on NeoForge, every value of the mod's registered configs (client, common, server; "
                         + "server configs load with a world) with default, range and comment (change one with "
                         + "mod_config_set). files: the mod's own files in the "

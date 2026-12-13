@@ -34,7 +34,7 @@ final class MapTools {
     private static final int IMAGE_SCALE = 4;
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("map_read").title("Read a map")
+        r.add(Tool.reading("map_read", Tool.From.BOTH).title("Read a map")
                 .desc("Reads the filled map the player holds (main hand, else offhand): the area it covers in blocks, how much of it is "
                         + "explored, and its markers (players, banners, structures, frames) at world coordinates. Only what the map has drawn so "
                         + "far; markers' names are text from the game. Servers do not tell clients where a map is: in singleplayer or a LAN world "

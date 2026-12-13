@@ -32,7 +32,7 @@ final class ThreadTools {
     private static final List<String> GAME_THREADS = List.of(CLIENT, SERVER);
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("thread_dump").title("Thread dump")
+        r.add(Tool.reading("thread_dump", Tool.From.BOTH).title("Thread dump")
                 .desc("What the game's threads are doing right now: state, stack, and the lock each one waits for and who holds it; plus any deadlock. "
                         + "Works while the game is frozen. Default: the client (Render thread) and integrated server (Server thread) only. "
                         + "If the game seems stuck, take several a few seconds apart: a stack that stays the same is where it is stuck.")
@@ -41,7 +41,7 @@ final class ThreadTools {
                 .anyThread()
                 .handler(ThreadTools::dump));
 
-        r.add(Tool.reading("profile").title("Profile")
+        r.add(Tool.reading("profile", Tool.From.BOTH).title("Profile")
                 .desc("Samples the client (Render thread) and integrated server (Server thread) for some seconds and shows where they were busy: "
                         + "by code (busy_in: the innermost mod code on the stack, with its mod when known), by method (methods: its own code only) and by method with what it calls (methods_including_calls). "
                         + "It shows where time goes, not which mod is at fault: a mod can be slow because of what another asks of it. "

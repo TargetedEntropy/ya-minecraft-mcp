@@ -35,7 +35,7 @@ final class RecipeTools {
     private RecipeTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("recipe_types").title("Recipe types").anyThread()
+        r.add(Tool.reading("recipe_types", Tool.From.BOTH).title("Recipe types").anyThread()
                 .desc("All recipe types with recipe counts (vanilla and modded machines, e.g. create:mixing, mekanism:crushing).")
                 .schema(Schema.of().idFilters().recipeSource())
                 .handler(a -> {
@@ -60,7 +60,7 @@ final class RecipeTools {
                     return ToolResult.json(o);
                 }));
 
-        r.add(Tool.reading("recipes_search").title("Search recipes").anyThread()
+        r.add(Tool.reading("recipes_search", Tool.From.BOTH).title("Search recipes").anyThread()
                 .desc("Search all recipes (vanilla and modded) by type, output item/tag, input item/tag ('what uses X'), recipe-id namespace, or query (matches recipe id and output name). Paged; each result has its ingredients and result, plus outputs when there are several, or fluids or chances. possibly_incomplete lists why a recipe may take or make more than is shown (never read empty ingredients as needing nothing): see include_raw. other_rules lists rules besides the items. possibly_missed counts recipes the output, input or query filter could not fully check.")
                 .schema(Schema.of()
                         .str("type", "Recipe type id, e.g. minecraft:crafting, minecraft:smelting, create:mixing.")
@@ -72,7 +72,7 @@ final class RecipeTools {
                         .paging(25))
                 .handler(a -> ToolResult.json(search(a))));
 
-        r.add(Tool.reading("recipe_get").title("Get recipe").anyThread()
+        r.add(Tool.reading("recipe_get", Tool.From.BOTH).title("Get recipe").anyThread()
                 .desc("Full details of one recipe by id: type, serializer, result, ingredients (with tags when known), shaped pattern, cooking time/xp, plus the raw codec-encoded JSON which covers modded recipe fields.")
                 .schema(Schema.of().reqStr("id", "Recipe id, e.g. minecraft:iron_pickaxe.")
                         .bool("include_raw", "Include the raw codec JSON (default true).")
@@ -85,7 +85,7 @@ final class RecipeTools {
                     return ToolResult.json(o);
                 }));
 
-        r.add(Tool.reading("craft_plan").title("Crafting plan").anyThread()
+        r.add(Tool.reading("craft_plan", Tool.From.BOTH).title("Crafting plan").anyThread()
                 .desc("Recursive crafting plan for an item: chooses recipes, expands intermediate ingredients, subtracts what the player already has, and returns ordered craft steps, raw materials needed and what is missing. Reversible recipes (storage blocks, nuggets, compression/decompression tiers) are not used for intermediate steps unless the inventory already holds their input, so items like logs and ingots are treated as raw materials.")
                 .schema(Schema.of().reqStr("item", "Item id to craft.")
                         .integer("count", "How many (default 1).")
@@ -100,7 +100,7 @@ final class RecipeTools {
                         .recipeSource())
                 .handler(a -> ToolResult.json(CraftPlanner.plan(a, RecipeSource.from(a)))));
 
-        r.add(Tool.reading("craftable_now").title("Craftable now").anyThread()
+        r.add(Tool.reading("craftable_now", Tool.From.BOTH).title("Craftable now").anyThread()
                 .desc("Recipes the player can craft right now from their inventory (ingredient counts only; reports whether a crafting table is needed).")
                 .schema(Schema.of().str("type", "Recipe type (default minecraft:crafting).")
                         .idFilters()

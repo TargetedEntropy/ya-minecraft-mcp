@@ -48,14 +48,14 @@ final class SurvivalTools {
     private static final int MAX_DROPS_LISTED = 30;
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("death_info").title("Last death")
+        r.add(Tool.reading("death_info", Tool.From.CLIENT).title("Last death")
                 .desc("Where the player last died (the server keeps it, also between sessions): position, dimension, and from "
                         + "here the distance and the way to face (yaw, as look_at and move take it). If that place is loaded, the "
                         + "items and experience lying near it; otherwise whether they are still there is not known. Only the latest "
                         + "death. Dropped items disappear after 5 minutes in loaded chunks; time while nobody is near does not count.")
                 .handler(a -> ToolResult.json(deathInfo())));
 
-        r.add(Tool.reading("gear_check").title("Check gear")
+        r.add(Tool.reading("gear_check", Tool.From.CLIENT).title("Check gear")
                 .desc("The tools, weapons and armor the player carries: durability left (with warnings when low), enchantments, "
                         + "attack damage and speed from the item's attributes (without enchantments), and armor points. With block "
                         + "(an id) or x, y, z (a block in the world), the carried items worth using on it, best first: those that "

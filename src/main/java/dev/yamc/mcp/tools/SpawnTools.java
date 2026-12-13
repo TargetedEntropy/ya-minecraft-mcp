@@ -23,7 +23,7 @@ final class SpawnTools {
     private SpawnTools() {}
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("spawn_check").title("Find dark spots")
+        r.add(Tool.reading("spawn_check", Tool.From.CLIENT).title("Find dark spots")
                 .desc("Spots in a box (max 32768 blocks) where hostile mobs might spawn, nearest first: room for a zombie-sized mob on a block mobs "
                         + "can spawn on, with block light low enough for this dimension. when=always, or night for spots under the sky. These are "
                         + "likely spots, not certain ones: mobs also have rules of their own (biome, height, slime chunks, distance to the player), "

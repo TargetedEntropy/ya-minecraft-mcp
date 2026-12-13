@@ -47,7 +47,7 @@ final class WatchTools {
     private enum Condition { BLOCK, ITEM, SCREEN }
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("watch").title("Watch values over time")
+        r.add(Tool.reading("watch", Tool.From.BOTH).title("Watch values over time")
                 .desc("Records the values of one block (x, y, z) or entity (entity_id) for a number of game ticks, and returns the values at "
                         + "the start and every change with the tick it happened on (from the start). Values: block state, saved data "
                         + "(nbt.*), and on the server a block's storage (storage.energy, storage.items[slot], storage.fluids[tank]). "
@@ -61,7 +61,7 @@ final class WatchTools {
                 .anyThread()
                 .handler(WatchTools::watch));
 
-        r.add(Tool.reading("wait_until").title("Wait until")
+        r.add(Tool.reading("wait_until", Tool.From.CLIENT).title("Wait until")
                 .desc("Waits until a condition is true on the client, or the timeout. condition=block: the block at x, y, z is block "
                         + "and/or has properties. item: the player has at least count of item. screen: a screen is open whose class "
                         + "or title contains screen (default any; \"none\": no screen). Use wait_for_event for things that happen, like chat or damage.")

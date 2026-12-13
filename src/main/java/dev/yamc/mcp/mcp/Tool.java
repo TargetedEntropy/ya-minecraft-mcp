@@ -102,8 +102,25 @@ public record Tool(String name, String title, String description, JsonObject inp
 
     // There is no default effect: each tool starts from one of these.
 
-    public static Builder reading(String name) {
-        return new Builder(name, Effect.READS);
+    /** Where a reading tool's data comes from. It is said at the end of the tool's description. */
+    public enum From {
+        CLIENT("Data: the client's view, which is what the server has sent this client; it can be partial or a moment old."),
+        SERVER("Data: the world's own server, so only in singleplayer or a LAN world you host."),
+        BOTH("Data: the client's view, and the world's own server where it runs here (singleplayer or a LAN world you host); "
+                + "on other servers only the client's view."),
+        LOCAL("Data: this computer (the game's own process and files, and this mod's notes), not the server.");
+
+        final String says;
+
+        From(String says) {
+            this.says = says;
+        }
+    }
+
+    public static Builder reading(String name, From from) {
+        Builder b = new Builder(name, Effect.READS);
+        b.from = from;
+        return b;
     }
 
     public static Builder changing(String name) {
@@ -119,6 +136,7 @@ public record Tool(String name, String title, String description, JsonObject inp
         private final Effect effect;
         private String title;
         private String description = "";
+        private From from;
         private JsonObject schema = Schema.of().build();
         private Thread thread = Thread.CLIENT;
         private final List<Gate> gates = new ArrayList<>();
@@ -155,7 +173,8 @@ public record Tool(String name, String title, String description, JsonObject inp
         }
 
         public Tool handler(Handler h) {
-            return new Tool(name, title, description, schema, effect, thread, List.copyOf(gates), h);
+            String says = from == null ? description : description + (description.endsWith(".") || description.isEmpty() ? " " : ". ") + from.says;
+            return new Tool(name, title, says.strip(), schema, effect, thread, List.copyOf(gates), h);
         }
     }
 }

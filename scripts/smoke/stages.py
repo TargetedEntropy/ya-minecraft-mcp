@@ -1,4 +1,5 @@
-"""Stages of the game, played with the tools only: nothing is given, and no command is run."""
+"""Stages of the game, played with the tools only. In the first stages nothing is given and no command is run; the later
+ones are prepared: they start by giving the gear a player would have by then (prepare), and use only tools after that."""
 
 
 def carried(h, item):
@@ -119,7 +120,86 @@ def iron_tools(h):
     h.check("an iron pickaxe is crafted", pick["confirmed"] and carried(h, "minecraft:iron_pickaxe") == 1, pick)
 
 
+def prepare(h, *items, surface=False):
+    """A prepared stage: gives the gear a player would have by then, with commands. After it, tools only."""
+    if surface:  # the stage before may have ended in a mine
+        h.do("execute in minecraft:overworld run spreadplayers 0 0 0 24 false @s")
+        h.ticks(60)
+        h.until("the player stands", lambda: h.call("player_status")["flags"]["on_ground"], timeout=60)
+    h.do("clear @s", *[f"give @s {item}" for item in items])
+    h.call("equip")  # the best armour that was given
+
+
+IRON_GEAR = ("minecraft:iron_sword", "minecraft:iron_pickaxe", "minecraft:iron_helmet", "minecraft:iron_chestplate", "minecraft:iron_leggings",
+             "minecraft:iron_boots", "minecraft:shield", "minecraft:cooked_beef 32", "minecraft:cobblestone 64")
+
+
+def solid(block):
+    return block.get("solid") and not block.get("air")
+
+
+def portal_site(h):
+    """A place for a portal near the player: four blocks of ground in a row along x, with five blocks of room above. Where
+    there is no such place, as in a forest or on a slope, it makes one: fills the ground in and clears what is above."""
+    feet = h.call("player_status")["block_position"]
+    best = None
+    for dy in (0, 1, -1):
+        for dz in (2, -2, 3, -3, 4, -4):
+            for dx in (-1, 0, -2, 1, -3, 2):
+                x, y, z = feet["x"] + dx, feet["y"] + dy, feet["z"] + dz
+                ground = [h.call("block_at", x=x + i, y=y - 1, z=z) for i in range(4)]
+                above = [h.call("block_at", x=x + i, y=y + up, z=z) for i in range(4) for up in range(5)]
+                if any(b["id"] in ("minecraft:water", "minecraft:lava") for b in ground + above):
+                    continue
+                work = sum(not solid(b) for b in ground) + sum(solid(b) for b in above)
+                if best is None or work < best[0]:
+                    best = (work, x, y, z, ground, above)
+                if work == 0:
+                    return x, y, z
+    if best is None:
+        raise AssertionError(f"no place for a portal near {feet}: water or lava everywhere")
+    _, x, y, z, ground, above = best
+    for b in above:
+        if solid(b):
+            h.call("mine", collect=False, dig=True, **b["pos"])
+    for b in sorted(ground, key=lambda b: not solid(b)):  # those that have something beside them first
+        if not solid(b):
+            h.call("place_block", item="minecraft:cobblestone", **b["pos"])
+    return x, y, z
+
+
+def nether(h):
+    """Prepared with obsidian and a flint and steel: builds a portal, lights it, goes to the Nether and comes back."""
+    prepare(h, *IRON_GEAR, "minecraft:obsidian 10", "minecraft:flint_and_steel", surface=True)
+    x, y, z = portal_site(h)
+    near = h.call("go_to", x=x + 1, y=y, z=z + (1 if z < h.call("player_status")["block_position"]["z"] else -1), range=1, dig=True)
+    # The frame without its corners is ten blocks of obsidian; the corners are cobblestone, to place the rest against.
+    frame = ([(x, y, "minecraft:cobblestone"), (x + 3, y, "minecraft:cobblestone"), (x + 1, y, "minecraft:obsidian"), (x + 2, y, "minecraft:obsidian")]
+             + [(side, y + up, "minecraft:obsidian") for side in (x, x + 3) for up in (1, 2, 3)]
+             + [(x, y + 4, "minecraft:cobblestone"), (x + 3, y + 4, "minecraft:cobblestone"), (x + 1, y + 4, "minecraft:obsidian"), (x + 2, y + 4, "minecraft:obsidian")])
+    placed = [h.call("place_block", x=bx, y=by, z=z, item=item) for bx, by, item in frame]
+    h.check("place_block builds a portal frame of ten obsidian", all(p["confirmed"] for p in placed) and carried(h, "minecraft:obsidian") == 0,
+            (near, [p for p in placed if not p["confirmed"]]))
+
+    h.call("equip", item="minecraft:flint_and_steel", slot="main_hand")
+    lit = h.call("interact", action="use_on_block", x=x + 1, y=y, z=z, face="up")
+    h.until("the portal is lit", lambda: h.call("block_at", x=x + 1, y=y + 1, z=z)["id"] == "minecraft:nether_portal")
+    h.check("a flint and steel lights the portal", True, lit)
+
+    there = h.call("travel", x=x + 1, y=y + 1, z=z, into_portal=True, timeout_seconds=120)
+    h.check("travel goes through the portal to the Nether", there["confirmed"] and there["dimension"] == "minecraft:the_nether", there)
+    done = h.call("advancements", query="enter_the_nether")
+    h.check("the game counts it: the advancement for entering the Nether is done", "true" in str(done).lower(), done)
+
+    portal = h.call("find_blocks", block="minecraft:nether_portal", radius_chunks=1, limit=1)["results"][0]
+    link = h.call("portal_link", x=portal["x"], y=portal["y"], z=portal["z"])
+    back = h.call("travel", x=portal["x"], y=portal["y"], z=portal["z"], into_portal=True, timeout_seconds=120)
+    h.check("travel comes back through the same portal", back["confirmed"] and back["dimension"] == "minecraft:overworld"
+            and abs(back["position"]["x"] - (x + 1.5)) < 6, (link, back))
+
+
 STAGES = {
     "first_tools": first_tools,
     "iron_tools": iron_tools,
+    "nether": nether,
 }

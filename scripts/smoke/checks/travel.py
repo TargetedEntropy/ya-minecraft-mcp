@@ -148,4 +148,8 @@ def far_and_portals(h):
     h.check("travel walks into a Nether portal and waits for the other side",
             through["confirmed"] and through["changed_dimension"] and through["dimension"] == "minecraft:the_nether"
             and h.call("world_info")["dimension"] == "minecraft:the_nether", through)
+    portal = h.call("find_blocks", block="minecraft:nether_portal", radius_chunks=1, limit=1)["results"][0]
+    back = h.call("travel", x=portal["x"], y=portal["y"], z=portal["z"], into_portal=True, timeout_seconds=90)
+    h.check("travel steps out of the portal it arrived in, and goes back through it",
+            back["confirmed"] and back["dimension"] == "minecraft:overworld", back)
     h.do(f"execute in minecraft:overworld run fill {x + 1} {y} {z + 4} {x + 4} {y + 4} {z + 4} minecraft:air")

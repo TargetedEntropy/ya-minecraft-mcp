@@ -19,7 +19,7 @@ final class TravelTools {
                         + "chunks that are loaded, and the next goes on from there. It stops when two parts in a row get no nearer; "
                         + "position and left say where the player is then, and dig and place (as in go_to) may get it further. With "
                         + "into_portal=true, x, y, z is a block of a Nether or End portal: it walks into the portal and waits until "
-                        + "the player has arrived in the other dimension (dimension, position). Light a Nether portal first; check where "
+                        + "the player has arrived in the other dimension (dimension, position). If the player stands in the portal already, it steps out first. Light a Nether portal first; check where "
                         + "it leads with portal_link. After the End's exit portal the credits show: close_screen. With defend=true it fights "
                         + "each monster that comes within 8 blocks (or that hits the player from up to 16) as attack does, then goes on; "
                         + "damage then only stops it at min_health. Endermen, piglins and zombified piglins are left alone unless they "

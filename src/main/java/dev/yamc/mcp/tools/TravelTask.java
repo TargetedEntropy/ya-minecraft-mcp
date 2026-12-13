@@ -28,6 +28,8 @@ final class TravelTask extends PhasedTask {
     private static final int MAX_STALLS = 2;
     /** Ticks after fighting or eating before walking on: the player may be in the air. */
     private static final int AFTER_CARE_TICKS = 15;
+    /** Ticks to stay out of a portal before it takes the player again. */
+    private static final int OUT_OF_PORTAL_TICKS = 30;
     /** Ticks for chunks to load between parts. */
     private static final int LOAD_TICKS = 10;
     /** Ticks to stand in a portal before giving up: a Nether portal takes 4 seconds. */
@@ -84,6 +86,29 @@ final class TravelTask extends PhasedTask {
 
     @Override
     protected Phase begin() {
+        return options.portal() != null && WalkableTerrain.isPortal(level.getBlockState(player.blockPosition())) ? stepOut() : part();
+    }
+
+    /**
+     * The player stands in a portal already, as after arriving through it: the game only takes a player who has left
+     * it. Walks two blocks out of it, any way there is one, and waits a moment.
+     */
+    private Phase stepOut() {
+        // Only where there is a way all the way: not part of it, which may be no step at all.
+        WalkTask.Options plain = new WalkTask.Options(false, java.util.List.of(), 0, false, options.portal());
+        for (net.minecraft.core.Direction d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            BlockPos out = player.blockPosition().relative(d, 2);
+            if (WalkableTerrain.isPortal(level.getBlockState(out))) continue;
+            WalkTask walk;
+            try {
+                walk = new WalkTask(guard, out, 0, plain);
+            } catch (ToolException e) {
+                continue;
+            }
+            first = null;
+            parts++;
+            return run(walk, result -> WalkTask.playerTookOver(result) ? stop(result.get("stopped").getAsString()) : wait(OUT_OF_PORTAL_TICKS, this::part));
+        }
         return part();
     }
 

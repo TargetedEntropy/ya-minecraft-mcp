@@ -443,7 +443,7 @@ def end_portal(h):
     h.check("travel and tunnel get down into the portal room", arrived, trip)
 
     filled, problems = 0, []
-    for _ in range(3):
+    for _ in range(5):
         fight_off()
         frames = h.call("find_blocks", block="minecraft:end_portal_frame", radius_chunks=2, limit=12)["results"]
         empty = [f for f in frames if f.get("properties", {}).get("eye") == "false"]
@@ -454,9 +454,11 @@ def end_portal(h):
                 h.call("equip", item="minecraft:ender_eye", slot="main_hand")
             try:
                 put = h.call("interact", action="use_on_block", x=f["x"], y=f["y"], z=f["z"], face="up")
-                filled += bool(put.get("confirmed"))
-            except Exception as e:  # out of reach: nearer, and again in the next round
-                problems.append(str(e)[:120])
+            except Exception as e:
+                put = {"error": str(e)[:120]}
+            filled += bool(put.get("confirmed"))
+            if not put.get("confirmed"):  # out of reach, or something in the way: nearer, and again in the next round
+                problems.append(str(put)[:160])
                 try:
                     h.call("travel", x=f["x"], y=f["y"] + 1, z=f["z"], range=2, timeout_seconds=120, **WAY)
                 except Exception as e2:

@@ -7,16 +7,22 @@ def carried(h, item):
 
 
 def place_beside(h, item):
-    """Places a block in one of the four places around the player's feet, and returns where."""
+    """Places a block in one of the places around the player, and returns where."""
     feet = h.call("player_status")["block_position"]
     problems = []
-    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        pos = {"x": feet["x"] + dx, "y": feet["y"], "z": feet["z"] + dz}
+    # Beside the feet, or on top of what is there: up in a tree there is often nothing to place it against at the feet.
+    for dx, dz, dy in [(dx, dz, dy) for dy in (0, 1) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]:
+        pos = {"x": feet["x"] + dx, "y": feet["y"] + dy, "z": feet["z"] + dz}
         try:
             if h.call("place_block", item=item, **pos)["confirmed"]:
                 return pos
         except Exception as e:  # something is there, or there is nothing to place it against
             problems.append(str(e))
+    # Shut in, as after digging down: make room on one side, and place it there.
+    room = {"x": feet["x"] + 1, "y": feet["y"], "z": feet["z"]}
+    h.call("mine", collect=False, **room)
+    if h.call("place_block", item=item, **room)["confirmed"]:
+        return room
     raise AssertionError(f"no place for {item} beside the player: {problems}")
 
 
@@ -59,6 +65,45 @@ def first_tools(h):
     h.check("a stone pickaxe is crafted", better["confirmed"] and carried(h, "minecraft:stone_pickaxe") == 1, better)
 
 
+def use_placed(h, item, act):
+    """Places a furnace or the like beside the player, opens it, does something there, and takes it along again."""
+    pos = place_beside(h, item)
+    h.open_block(**pos)
+    try:
+        return act()
+    finally:
+        h.close()
+        h.call("mine", **pos)
+
+
+def iron_tools(h):
+    """From a stone pickaxe to an iron one: more stone, a furnace, iron ore, smelting."""
+    stone = h.call("find_blocks", block="minecraft:stone", radius_chunks=3, limit=1)["results"][0]
+    h.call("mine", x=stone["x"], y=stone["y"], z=stone["z"], vein=True, max_blocks=10, dig=True, timeout_seconds=300)
+    h.check("mine gets the cobblestone for a furnace", carried(h, "minecraft:cobblestone") >= 8, h.call("player_inventory"))
+    furnace = craft_at_table(h, "minecraft:furnace")
+    h.check("a furnace is crafted", furnace["confirmed"] and carried(h, "minecraft:furnace") == 1, furnace)
+
+    ore = h.call("find_blocks", block="#minecraft:iron_ores", radius_chunks=6, limit=1)["results"][0]
+    there = h.call("travel", x=ore["x"], y=ore["y"], z=ore["z"], range=3, dig=True, timeout_seconds=400)
+    h.check("travel gets to iron ore, digging where it has to", there["confirmed"], (ore, there))
+    iron = h.call("mine", x=ore["x"], y=ore["y"], z=ore["z"], vein=True, max_blocks=6, dig=True, timeout_seconds=300)
+    h.check("mine breaks the iron ore with the stone pickaxe and picks up the raw iron",
+            iron["mined"] >= 1 and iron.get("tool") == "minecraft:stone_pickaxe" and carried(h, "minecraft:raw_iron") >= 1, iron)
+    if carried(h, "minecraft:raw_iron") < 3:  # a small vein: the next one
+        more = h.call("find_blocks", block="#minecraft:iron_ores", radius_chunks=6, limit=1)["results"][0]
+        h.call("travel", x=more["x"], y=more["y"], z=more["z"], range=3, dig=True, timeout_seconds=400)
+        h.call("mine", x=more["x"], y=more["y"], z=more["z"], vein=True, max_blocks=6, dig=True, timeout_seconds=300)
+    h.check("there is raw iron for a pickaxe", carried(h, "minecraft:raw_iron") >= 3, h.call("player_inventory"))
+
+    smelted = use_placed(h, "minecraft:furnace", lambda: h.call("smelt", item="minecraft:raw_iron", count=3, timeout_seconds=120))
+    h.check("smelt makes iron ingots in a placed furnace, with fuel that is carried",
+            smelted["confirmed"] and carried(h, "minecraft:iron_ingot") >= 3, smelted)
+    pick = craft_at_table(h, "minecraft:iron_pickaxe")
+    h.check("an iron pickaxe is crafted", pick["confirmed"] and carried(h, "minecraft:iron_pickaxe") == 1, pick)
+
+
 STAGES = {
     "first_tools": first_tools,
+    "iron_tools": iron_tools,
 }

@@ -74,9 +74,21 @@ final class CollectDropsTask extends PhasedTask {
         ItemEntity drop = lying(radius).stream().filter(e -> !givenUp.contains(e)).min(Comparator.comparingDouble(e -> e.distanceToSqr(player))).orElse(null);
         if (drop == null) return done();
         if (drop.distanceTo(player) < 1.2) return waitFor(drop, PICK_UP_TICKS, done);
-        return walk(() -> new WalkTask(guard, drop.blockPosition(), 1, options),
+        return walk(() -> walkTo(drop),
                 result -> result.get("confirmed").getAsBoolean() ? waitFor(drop, PICK_UP_TICKS, done) : skip(drop, result.get("stopped").getAsString(), done),
                 why -> skip(drop, why, done));
+    }
+
+    /**
+     * A walk to where the item lies, or else next to it. Next to it can be a block above it, in a hole, from where it is
+     * not picked up: so that is only the second choice.
+     */
+    private WalkTask walkTo(ItemEntity drop) {
+        try {
+            return new WalkTask(guard, drop.blockPosition(), 0, options);
+        } catch (WalkTask.NoWay e) {
+            return new WalkTask(guard, drop.blockPosition(), 1, options);
+        }
     }
 
     private Phase wait(int ticks, Phase then) {

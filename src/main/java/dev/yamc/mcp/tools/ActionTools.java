@@ -123,7 +123,7 @@ final class ActionTools {
                 .handler(ActionTools::mine));
 
         r.add(Gates.action(Tool.destructive("move")).title("Move (hold keys)")
-                .desc("Hold movement/action keys for a number of ticks (20 ticks = 1 second), like a player holding them: forward, back, left, right, jump, sneak, sprint, attack, use (also if the player set them to toggle). Optionally face a yaw first. Waits for completion and returns the new position. In singleplayer the game must not be paused (F3+P disables pause on focus loss).")
+                .desc("Hold movement/action keys for a number of ticks (20 ticks = 1 second), like a player holding them: forward, back, left, right, jump, sneak, sprint, attack, use (also if the player set them to toggle). Optionally face a yaw first. Waits for completion and returns the new position. While riding (riding, vehicle_yaw): a boat is steered with left and right, not by yaw, which only turns the head; a horse or pig goes where the player faces. If the player goes through a portal, the keys are let go and changed_dimension says so. In singleplayer the game must not be paused (F3+P disables pause on focus loss).")
                 .schema(Schema.of().strArray("keys", "Keys to hold, e.g. [\"forward\",\"sprint\"].")
                         .integer("ticks", "Duration in ticks (default 20, max 600).")
                         .number("yaw", "Face this yaw before moving (optional).")
@@ -296,12 +296,25 @@ final class ActionTools {
                 p.yRotO = p.getYRot();
             }
             Vec3 start = p.position();
+            var level = p.level();
             return HeldKeys.forTicks(maps, ticks, () -> {
                 JsonObject o = new JsonObject();
-                if (mc.player != null) {
+                LocalPlayer now = mc.player;
+                if (now != null) {
                     o.add("start", Json.vec(start));
-                    o.add("position", Json.vec(mc.player.position()));
-                    o.addProperty("distance_moved", Json.round(mc.player.position().distanceTo(start)));
+                    o.add("position", Json.vec(now.position()));
+                    if (now.level() == level) {
+                        o.addProperty("distance_moved", Json.round(now.position().distanceTo(start)));
+                    } else { // through a portal: the two positions are in different dimensions
+                        o.addProperty("changed_dimension", true);
+                        o.addProperty("dimension", Regs.id(now.level().dimension()).toString());
+                        o.addProperty("note", "The player changed dimension, which let go of the keys.");
+                    }
+                    var vehicle = now.getVehicle();
+                    if (vehicle != null) {
+                        o.addProperty("riding", Regs.name(vehicle.getType()));
+                        o.addProperty("vehicle_yaw", Json.round(vehicle.getYRot()));
+                    }
                 }
                 o.addProperty("ticks", ticks);
                 return o;

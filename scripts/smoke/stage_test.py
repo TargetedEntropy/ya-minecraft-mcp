@@ -42,6 +42,7 @@ def run(game, names):
         # and the player has to have landed.
         h.ticks(80)
         h.until("the player stands", lambda: h.call("player_status")["flags"]["on_ground"], timeout=60)
+        h.spawn = h.call("player_status")["block_position"]  # dry land, for stages that start again from the surface
         for name in names:
             try:
                 stages.STAGES[name](h)

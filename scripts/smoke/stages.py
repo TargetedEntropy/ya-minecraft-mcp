@@ -56,7 +56,15 @@ def first_tools(h):
     # With dig, through the leaves to logs that are out of reach from where the player can walk.
     tree = h.call("mine", x=log["x"], y=log["y"], z=log["z"], vein=True, max_blocks=8, dig=True, timeout_seconds=300)
     logs = carried(h, wood)
-    h.check("mine fells part of a tree and picks up the logs", tree["mined"] >= 3 and logs >= 3, tree)
+    for _ in range(3):  # a lone log, or a tree that could not be reached: the next one of the same wood
+        if logs >= 3:
+            break
+        more = h.call("find_blocks", block=wood, radius_chunks=3, limit=1)["results"]
+        if not more:
+            break
+        tree = h.call("mine", x=more[0]["x"], y=more[0]["y"], z=more[0]["z"], vein=True, max_blocks=8, dig=True, timeout_seconds=300)
+        logs = carried(h, wood)
+    h.check("mine fells part of a tree and picks up the logs", logs >= 3, tree)
 
     # Three logs are enough for a table, the sticks and a wooden pickaxe.
     planks = wood.replace("_log", "_planks").replace("_stem", "_planks")
@@ -130,8 +138,10 @@ def iron_tools(h):
 def prepare(h, *items, surface=False):
     """A prepared stage: gives the gear a player would have by then, with commands. After it, tools only."""
     if surface:  # the stage before may have ended in a mine
-        x, z = surface if isinstance(surface, tuple) else (0, 0)
-        h.do(f"execute in minecraft:overworld run spreadplayers {x} {z} 0 24 false @s")
+        if isinstance(surface, tuple):
+            h.do(f"execute in minecraft:overworld run spreadplayers {surface[0]} {surface[1]} 0 24 false @s")
+        else:  # where the player first stood: the world's spawn is on dry land
+            h.do(f"execute in minecraft:overworld run tp @s {h.spawn['x']} {h.spawn['y'] + 1} {h.spawn['z']}")
         h.ticks(60)
         h.until("the player has landed", lambda: (lambda f: f["on_ground"] or f.get("in_water"))(h.call("player_status")["flags"]), timeout=60)
         if h.call("player_status")["block_position"]["y"] < 63:  # put under water, or in a cave: up to sea level

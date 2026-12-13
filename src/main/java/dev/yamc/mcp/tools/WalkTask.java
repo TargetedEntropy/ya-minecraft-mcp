@@ -350,6 +350,8 @@ final class WalkTask extends PhasedTask {
         private final int index;
         /** Whether this is a jump across a gap. */
         private final boolean gap;
+        /** How near the middle of the next position counts as there. */
+        private final double near;
         private double closest = Double.MAX_VALUE;
         private int ticksSinceCloser;
         private boolean openedDoor;
@@ -359,6 +361,12 @@ final class WalkTask extends PhasedTask {
             this.to = to;
             this.index = index;
             gap = Math.abs(to.x() - from.x()) + Math.abs(to.z() - from.z()) == 2;
+            // Before a turn, and at the end, the player has to be in the middle of the block: a third of a block off,
+            // it reaches into the block beside it, which may be a berry bush, fire or lava.
+            Pos next = index + 1 < path.size() ? path.get(index + 1) : null;
+            boolean turns = next == null || (Integer.signum(next.x() - to.x()) != Integer.signum(to.x() - from.x())
+                    || Integer.signum(next.z() - to.z()) != Integer.signum(to.z() - from.z()));
+            near = turns ? 0.15 : 0.35;
         }
 
         @Override
@@ -368,15 +376,15 @@ final class WalkTask extends PhasedTask {
             boolean swimming = player.isInWater(), climbing = player.onClimbable();
             boolean held = player.onGround() || swimming || climbing;
             // A swimmer floats lower than the block the feet are in.
-            if (flat < 0.35 && Math.abs(dy) < (swimming ? 1 : 0.6) && held) return leg(index + 1);
+            if (flat < near && Math.abs(dy) < (swimming ? 1 : 0.6) && held) return leg(index + 1);
             if (isStuck(flat + Math.abs(dy))) return stop("something is in the way at " + place(to));
             // The world may have changed since the way was found.
             if (!finder.canStand(to)) return stop("the way changed at " + place(to));
             boolean doorClosed = waitForDoor();
-            if (flat > 0.1) player.setYRot((float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90);
+            if (flat > 0.08) player.setYRot((float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90);
             view = View.of(player);
             // Right above the next position, the player only has to fall.
-            mc.options.keyUp.setDown(!doorClosed && flat > 0.1);
+            mc.options.keyUp.setDown(!doorClosed && flat > 0.08);
             mc.options.keyJump.setDown(!doorClosed && jumps(dy, flat, held, swimming, climbing));
             inputSent = true;
             return this;

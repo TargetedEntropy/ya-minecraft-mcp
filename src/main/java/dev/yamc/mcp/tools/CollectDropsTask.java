@@ -8,6 +8,7 @@ import dev.yamc.mcp.util.Inventories;
 import dev.yamc.mcp.util.McClient;
 import dev.yamc.mcp.util.Regs;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
@@ -84,6 +85,9 @@ final class CollectDropsTask extends PhasedTask {
      * not picked up: so that is only the second choice.
      */
     private WalkTask walkTo(ItemEntity drop) {
+        BlockPos at = drop.blockPosition();
+        // Not into a place beside something that hurts, if next to it will do.
+        if (new dev.yamc.mcp.tasks.WalkableTerrain(level).risk(at.getX(), at.getY(), at.getZ()) > 0) return new WalkTask(guard, at, 1, options);
         try {
             return new WalkTask(guard, drop.blockPosition(), 0, options);
         } catch (WalkTask.NoWay e) {

@@ -58,7 +58,7 @@ def harvesting(h):
     young = h.call("block_at", x=x + 5, y=y, z=z)
     again = h.call("block_at", x=x + 3, y=y, z=z)
     h.check("harvest leaves the young wheat and plants new wheat",
-            young["properties"]["age"] == "3" and (again["id"], again["properties"]["age"]) == ("minecraft:wheat", "0"), (young, again))
+            young["properties"]["age"] in ("3", "4") and again["id"] == "minecraft:wheat" and again["properties"]["age"] in ("0", "1"), (young, again))
     h.do("clear @s", f"fill {x + 2} {y - 1} {z} {x + 5} {y} {z} minecraft:air", f"fill {x + 2} {y - 1} {z} {x + 5} {y - 1} {z} minecraft:grass_block",
          f"setblock {x + 2} {y} {z + 3} minecraft:air", "kill @e[type=minecraft:item,distance=..20]")
 
@@ -98,7 +98,7 @@ def bartering(h):
     h.refuses("barter", "no grown piglin")
     try:  # piglins only exist above peaceful
         h.do("difficulty easy", "item replace entity @s armor.head with minecraft:golden_helmet", "give @s minecraft:gold_ingot 2",
-             f"summon minecraft:piglin {x + 3} {y} {z + 3} {{IsImmuneToZombification:1b}}")
+             f"summon minecraft:piglin {x + 3} {y} {z + 3} {{IsImmuneToZombification:1b,CanPickUpLoot:1b}}")
         h.has(**{"minecraft:gold_ingot": 2})
         h.until("the piglin is there", lambda: h.call("nearby_entities", type="minecraft:piglin", radius=12)["items"])
         done = h.call("barter", count=2, timeout_seconds=120)

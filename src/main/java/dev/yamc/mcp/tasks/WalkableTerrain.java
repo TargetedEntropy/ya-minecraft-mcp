@@ -71,6 +71,23 @@ public record WalkableTerrain(Level level, @Nullable BlockPos portal) implements
         return wide && box.maxY >= 0.8 && box.maxY <= 1 ? PathFinder.Cell.FLOOR : PathFinder.Cell.BLOCKED;
     }
 
+    /** As many steps as a player would go around to keep a block away from what hurts. */
+    private static final double BESIDE_HARM = 8;
+
+    /** Whether touching this hurts, though it is not in the way: its block reaches the player who stands beside it, off the middle. */
+    private static boolean hurtsBeside(BlockState s) {
+        return s.getFluidState().is(FluidTags.LAVA) || s.getBlock() instanceof BaseFireBlock || s.is(Blocks.SWEET_BERRY_BUSH)
+                || s.is(Blocks.CACTUS) || s.is(Blocks.WITHER_ROSE) || s.getBlock() instanceof CampfireBlock;
+    }
+
+    @Override
+    public double risk(int x, int y, int z) {
+        for (Direction d : Direction.Plane.HORIZONTAL)
+            for (int up = 0; up <= 1; up++)
+                if (hurtsBeside(level.getBlockState(new BlockPos(x, y + up, z).relative(d)))) return BESIDE_HARM;
+        return 0;
+    }
+
     /**
      * Whether a block may be dug away to get through: one that breaks, holds nothing, and has no water or lava beside
      * or above it, nor sand or gravel above that would fall.

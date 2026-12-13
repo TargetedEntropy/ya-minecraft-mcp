@@ -209,4 +209,23 @@ class PathFinderTest {
         set(2, -2, Cell.OPEN);
         assertEquals(List.of(new Pos(0, 0, 0), new Pos(1, 0, 0), new Pos(2, -1, 0)), walk(2, -1, 100).path());
     }
+
+    @Test
+    void goesAroundPlacesThatAreRiskyIfItIsNotFar() {
+        PathFinder.World w = new PathFinder.World() {
+            @Override
+            public Cell at(int x, int y, int z) {
+                return Math.abs(z) > 1 || x < 0 || x > 9 ? Cell.BLOCKED : y < 0 ? Cell.FLOOR : Cell.OPEN;
+            }
+
+            @Override
+            public double risk(int x, int y, int z) {
+                return x == 4 && z == 0 ? 8 : 0; // such as beside a berry bush
+            }
+        };
+        List<Pos> path = new PathFinder(w).find(new Pos(0, 0, 0), new Pos(8, 0, 0), 0, 1000).path();
+        assertFalse(path.contains(new Pos(4, 0, 0)), path.toString());
+        // The goal itself may be risky: it is still gone to.
+        assertNotNull(new PathFinder(w).find(new Pos(0, 0, 0), new Pos(4, 0, 0), 0, 1000).path());
+    }
 }

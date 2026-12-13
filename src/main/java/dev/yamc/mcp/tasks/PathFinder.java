@@ -59,6 +59,14 @@ public final class PathFinder {
             return false;
         }
 
+        /**
+         * How much worse it is to stand here than elsewhere, as a number of steps: beside something that hurts when
+         * touched, which a player a little off the middle of the block reaches into.
+         */
+        default double risk(int x, int y, int z) {
+            return 0;
+        }
+
         /** Whether a block may be placed here to stand on. */
         default boolean canPlace(int x, int y, int z) {
             return false;
@@ -131,7 +139,7 @@ public final class PathFinder {
                 break;
             }
             for (Move next : moves(s.pos)) {
-                double c = s.cost + next.cost;
+                double c = s.cost + next.cost + world.risk(next.to.x, next.to.y, next.to.z);
                 if (c >= cost.getOrDefault(next.to, Double.MAX_VALUE)) continue;
                 cost.put(next.to, c);
                 from.put(next.to, s.pos);

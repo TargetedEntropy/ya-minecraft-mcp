@@ -40,15 +40,18 @@ def first_tools(h):
     """From empty hands to a stone pickaxe: a tree, planks, a crafting table, a wooden pickaxe, stone."""
     log = h.call("find_blocks", block="#minecraft:logs", radius_chunks=3, limit=1)["results"][0]
     wood = log["id"]
-    tree = h.call("mine", x=log["x"], y=log["y"], z=log["z"], vein=True, max_blocks=6, timeout_seconds=300)
-    h.check("mine fells part of a tree and picks up the logs", tree["mined"] >= 4 and carried(h, wood) >= 4, tree)
+    # With dig, through the leaves to logs that are out of reach from where the player can walk.
+    tree = h.call("mine", x=log["x"], y=log["y"], z=log["z"], vein=True, max_blocks=8, dig=True, timeout_seconds=300)
+    logs = carried(h, wood)
+    h.check("mine fells part of a tree and picks up the logs", tree["mined"] >= 3 and logs >= 3, tree)
 
+    # Three logs are enough for a table, the sticks and a wooden pickaxe.
     planks = wood.replace("_log", "_planks").replace("_stem", "_planks")
-    h.call("craft", recipe=planks, crafts=4)
+    h.call("craft", recipe=planks, crafts=min(logs, 5))
     h.call("craft", recipe="minecraft:crafting_table")
     h.call("craft", recipe="minecraft:stick", crafts=2)
     h.check("craft makes planks, a crafting table and sticks in the inventory",
-            carried(h, planks) >= 8 and carried(h, "minecraft:crafting_table") == 1 and carried(h, "minecraft:stick") >= 8, h.call("player_inventory"))
+            carried(h, planks) >= 3 and carried(h, "minecraft:crafting_table") == 1 and carried(h, "minecraft:stick") >= 8, h.call("player_inventory"))
 
     pick = craft_at_table(h, "minecraft:wooden_pickaxe")
     h.check("a wooden pickaxe is crafted at a placed table, and the table is taken along",

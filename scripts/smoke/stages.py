@@ -240,7 +240,7 @@ def recover(h, stopped):
                 print(f"  attack: {e}", flush=True)
     for _ in range(12):
         status = h.call("player_status")
-        if status["health"] >= 16:
+        if status["health"] >= 16 or status["health"] <= 0:
             break
         if status["food"] < 18:
             try:
@@ -298,8 +298,9 @@ def fortress(h):
     spawners = h.call("find_blocks", block="minecraft:spawner", radius_chunks=8, limit=4)["results"]
     h.check("find_blocks finds a blaze spawner in the fortress", bool(spawners), pos)
     spawner = spawners[0]
-    near = journey(h, spawner["x"], spawner["y"], spawner["z"], 8)
-    h.check("travel gets to the spawner", near[-1]["confirmed"], near[-1])
+    # Up on the spawner's platform, beside it: from below, its fences are in the way of every arrow.
+    near = journey(h, spawner["x"], spawner["y"], spawner["z"], 3)
+    h.check("travel gets onto the platform of the spawner", near[-1]["confirmed"], near[-1])
 
     fights = []
     for _ in range(16):
@@ -372,7 +373,8 @@ def toward(here, there):
 def end_portal(h):
     """Prepared over a stronghold with eyes of ender: an eye says it is here; then down to the portal room, the eyes into
     the frame, and through to the End."""
-    h.do("execute in minecraft:overworld run tp @s 0 200 0")  # locate works from where the player is
+    # Locate works from where the player is; nothing hurts on the way down.
+    h.do("effect give @s minecraft:resistance 30 4 true", "execute in minecraft:overworld run tp @s 0 200 0")
     real = h.call("locate_structure", structure="minecraft:stronghold")["pos"]
     prepare(h, *STRONGHOLD_GEAR, surface=(real["x"], real["z"]))
     eye = h.call("eye_throw")

@@ -82,9 +82,11 @@ public record WalkableTerrain(Level level, @Nullable BlockPos portal) implements
 
     @Override
     public double risk(int x, int y, int z) {
-        for (Direction d : Direction.Plane.HORIZONTAL)
-            for (int up = 0; up <= 1; up++)
-                if (hurtsBeside(level.getBlockState(new BlockPos(x, y + up, z).relative(d)))) return BESIDE_HARM;
+        // Also at the corners: off the middle both ways, the player's corner is in that block.
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+                for (int up = 0; up <= 1; up++)
+                    if ((dx != 0 || dz != 0) && hurtsBeside(level.getBlockState(new BlockPos(x + dx, y + up, z + dz)))) return BESIDE_HARM;
         return 0;
     }
 

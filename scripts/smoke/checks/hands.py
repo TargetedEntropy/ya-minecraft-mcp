@@ -222,7 +222,7 @@ def fighting(h):
         h.until("the husk is there", lambda: h.call("nearby_entities", type="minecraft:husk", radius=12)["items"])
         husk = h.call("attack", type="minecraft:husk", min_health=2)
         h.check("attack fights a husk that fights back, and wins", husk["killed"] and husk["hits"] >= 3 and "stopped" not in husk, husk)
-        h.do(f"summon minecraft:pig {x + 3} {y} {z + 3}")
+        h.do("execute at @s run summon minecraft:pig ~3 ~ ~3")  # the fight may have moved the player
         h.until("another pig is there", lambda: h.call("nearby_entities", type="minecraft:pig", radius=10)["items"])
         h.do("damage @s 14")
         h.refuses("attack", "already at or below min_health", type="minecraft:pig", min_health=10)

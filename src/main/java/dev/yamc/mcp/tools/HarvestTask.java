@@ -206,8 +206,13 @@ final class HarvestTask extends PhasedTask {
         Item seed = crop.seed();
         if (!level.getBlockState(crop.pos).canBeReplaced()) return notPlanted("something else is there now");
         if (!Hands.carries(player, s -> s.is(seed))) return notPlanted("no " + Regs.name(seed) + " is carried");
-        if (!MineJob.inReach(player, crop.pos)) return reach(crop.pos, () -> place(crop, seed), () -> notPlanted("there is no way to walk to " + crop.pos.toShortString()));
+        if (!canPlantFromHere(crop.pos)) return reach(crop.pos, () -> place(crop, seed), () -> notPlanted("there is no way to walk to " + crop.pos.toShortString()));
         return place(crop, seed);
+    }
+
+    /** Whether the ground under a crop is within reach: a seed is placed against it, which is farther than the crop was. */
+    private boolean canPlantFromHere(BlockPos pos) {
+        return player.getEyePosition().distanceTo(Vec3.atBottomCenterOf(pos)) <= player.blockInteractionRange() - 0.1;
     }
 
     private Phase place(Crop crop, Item seed) {

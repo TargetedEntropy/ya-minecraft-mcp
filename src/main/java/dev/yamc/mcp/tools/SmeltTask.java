@@ -101,8 +101,10 @@ final class SmeltTask extends MovingTask {
     }
 
     /**
-     * The carried fuel that burns longest, up to coal; of those, what there is most of. Not what is being smelted, nor
-     * tools, buckets and the like. Null if the furnace has fuel of another kind already, which is then used.
+     * The carried fuel that is enough for the whole input, or else the one that cooks most of it: three sticks do not
+     * cook three items. Of those, the one that burns longest, up to coal, and then what there is most of. A fuel whose
+     * burn time only the server knows comes after one that is known to be enough. Not what is being smelted, nor tools,
+     * buckets and the like. Null if the furnace has fuel of another kind already, which is then used.
      */
     @Nullable
     private Item bestFuel() {
@@ -111,19 +113,29 @@ final class SmeltTask extends MovingTask {
                 .filter(s -> !s.isEmpty() && !s.is(item) && s.getMaxStackSize() > 1 && fuelSlot.mayPlace(s))
                 .map(ItemStack::getItem).distinct()
                 .filter(i -> burnTicks(i) <= COAL_TICKS)
-                .max(Comparator.<Item>comparingInt(this::burnTicks).thenComparingInt(i -> SlotTask.count(inventory(), i)))
+                .max(Comparator.<Item>comparingInt(this::cooks).thenComparingInt(this::burnTicks).thenComparingInt(i -> SlotTask.count(inventory(), i)))
                 .orElseGet(() -> {
                     if (furnace.isLit()) return null;
                     throw new ToolException("The player carries no fuel (coal, charcoal, wood, ...), and the furnace has none. Give fuel to name one.");
                 });
     }
 
+    /** How many ticks the input needs to cook. */
+    private int cookTicks() {
+        return (inputBefore + count) * (furnace instanceof FurnaceMenu ? 200 : 100); // smokers and blast furnaces are twice as fast
+    }
+
+    /** How much of the cooking the carried amount of a fuel does, in ticks; a little less than all of it if that is not known. */
+    private int cooks(Item fuel) {
+        int burn = burnTicks(fuel), needed = cookTicks();
+        return burn <= 0 ? needed - 1 : Math.min(needed, burn * SlotTask.count(inventory(), fuel));
+    }
+
     /** How many of a fuel the input needs, less what is in the fuel slot already. All that is carried if its burn time is not known. */
     private int fuelNeeded(Item fuel) {
         int carried = SlotTask.count(inventory(), fuel), burn = burnTicks(fuel);
         if (burn <= 0) return Math.min(carried, count);
-        int cookTicks = furnace instanceof FurnaceMenu ? 200 : 100; // smokers and blast furnaces are twice as fast
-        int needed = (int) Math.ceil((double) (inputBefore + count) * cookTicks / burn) - (fuelSlot.getItem().is(fuel) ? fuelSlot.getItem().getCount() : 0);
+        int needed = (int) Math.ceil((double) cookTicks() / burn) - (fuelSlot.getItem().is(fuel) ? fuelSlot.getItem().getCount() : 0);
         int room = fuelSlot.hasItem() ? fuelSlot.getItem().getMaxStackSize() - fuelSlot.getItem().getCount() : new ItemStack(fuel).getMaxStackSize();
         return Math.max(0, Math.min(needed, Math.min(carried, room)));
     }

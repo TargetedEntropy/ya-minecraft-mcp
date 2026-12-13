@@ -118,6 +118,8 @@ final class WalkTask extends PhasedTask {
     private int dug, placed;
     /** The sneak key, while a pillar holds it. */
     private @Nullable HeldKeys sneak;
+    /** Whether a leg holds the sneak key, to come to rest beside what hurts without sliding into it. */
+    private @Nullable HeldKeys slow;
 
     WalkTask(Guard guard, BlockPos goal, double range) {
         this(guard, goal, range, Options.NONE);
@@ -181,13 +183,24 @@ final class WalkTask extends PhasedTask {
         if (why != null || working) return why;
         if (view != null && View.of(player).turnedFrom(view)) return LOOKED_AROUND;
         for (KeyMapping k : new KeyMapping[]{mc.options.keyDown, mc.options.keyLeft, mc.options.keyRight, mc.options.keyShift, mc.options.keyAttack, mc.options.keyUse})
-            if (k.isDown()) return PRESSED_A_KEY;
+            if (k.isDown() && !(slow != null && k == mc.options.keyShift)) return PRESSED_A_KEY;
         return null;
     }
 
     private void releaseKeys() {
         mc.options.keyUp.setDown(false);
         mc.options.keyJump.setDown(false);
+        slow(false);
+    }
+
+    /** Holds the sneak key, or lets it go: as a held key, since the game may have it as one that toggles. */
+    private void slow(boolean on) {
+        if (on && slow == null) slow = HeldKeys.hold(List.of(mc.options.keyShift));
+        else if (on) slow.press();
+        else if (slow != null) {
+            slow.close();
+            slow = null;
+        }
     }
 
     @Override
@@ -352,6 +365,8 @@ final class WalkTask extends PhasedTask {
         private final boolean gap;
         /** How near the middle of the next position counts as there. */
         private final double near;
+        /** Whether the next position is beside something that hurts: the last of the way there is walked slowly. */
+        private final boolean careful;
         private double closest = Double.MAX_VALUE;
         private int ticksSinceCloser;
         private boolean openedDoor;
@@ -367,6 +382,7 @@ final class WalkTask extends PhasedTask {
             boolean turns = next == null || (Integer.signum(next.x() - to.x()) != Integer.signum(to.x() - from.x())
                     || Integer.signum(next.z() - to.z()) != Integer.signum(to.z() - from.z()));
             near = turns ? 0.15 : 0.35;
+            careful = terrain.risk(to.x(), to.y(), to.z()) > 0;
         }
 
         @Override
@@ -376,7 +392,10 @@ final class WalkTask extends PhasedTask {
             boolean swimming = player.isInWater(), climbing = player.onClimbable();
             boolean held = player.onGround() || swimming || climbing;
             // A swimmer floats lower than the block the feet are in.
-            if (flat < near && Math.abs(dy) < (swimming ? 1 : 0.6) && held) return leg(index + 1);
+            if (flat < near && Math.abs(dy) < (swimming ? 1 : 0.6) && held) {
+                slow(false);
+                return leg(index + 1);
+            }
             if (isStuck(flat + Math.abs(dy))) return stop("something is in the way at " + place(to));
             // The world may have changed since the way was found.
             if (!finder.canStand(to)) return stop("the way changed at " + place(to));
@@ -385,6 +404,8 @@ final class WalkTask extends PhasedTask {
             view = View.of(player);
             // Right above the next position, the player only has to fall.
             mc.options.keyUp.setDown(!doorClosed && flat > 0.08);
+            // At walking speed the player slides a quarter of a block after the key is let go.
+            slow(careful && player.onGround() && flat < 0.9 && Math.abs(dy) < 0.1);
             mc.options.keyJump.setDown(!doorClosed && jumps(dy, flat, held, swimming, climbing));
             inputSent = true;
             return this;

@@ -61,7 +61,7 @@ final class MineTask extends PhasedTask {
     /** @param dig whether to dig a way to blocks that are out of reach */
     MineTask(Guard guard, BlockPos start, boolean vein, int maxBlocks, int minDurability, boolean collect, boolean dig) {
         super(guard);
-        walking = dig ? new WalkTask.Options(true, List.of(), minDurability, false, null) : WalkTask.Options.NONE;
+        walking = dig ? new WalkTask.Options(true, List.of(), minDurability, false, null, false) : WalkTask.Options.NONE;
         this.minDurability = minDurability;
         this.collect = collect;
         if (McClient.screen(mc) != null) throw new ToolException("A screen is open. Close it first (close_screen).");

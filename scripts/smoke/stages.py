@@ -130,6 +130,8 @@ def prepare(h, *items, surface=False):
         h.do("execute at @s run fill ~-4 ~-1 ~-4 ~4 ~-1 ~4 minecraft:cobblestone", "execute at @s run fill ~-4 ~ ~-4 ~4 ~6 ~4 minecraft:air")
     h.do("clear @s", *[f"give @s {item}" for item in items])
     h.call("equip")  # the best armour that was given
+    if any(item == "minecraft:shield" for item in items):
+        h.call("equip", item="minecraft:shield")
 
 
 IRON_GEAR = ("minecraft:iron_sword", "minecraft:iron_pickaxe", "minecraft:iron_helmet", "minecraft:iron_chestplate", "minecraft:iron_leggings",
@@ -219,9 +221,11 @@ def nether(h):
 
 
 # In the Nether a player wears a piece of gold, so that piglins leave them alone.
-NETHER_GEAR = tuple(i for i in IRON_GEAR if i != "minecraft:iron_boots") + (
+NETHER_GEAR = tuple(i for i in IRON_GEAR if i not in ("minecraft:iron_boots", "minecraft:iron_sword")) + ("minecraft:diamond_sword",
     "minecraft:golden_boots", "minecraft:bow", "minecraft:arrow 64", "minecraft:diamond_pickaxe 2", "minecraft:iron_pickaxe 2", "minecraft:cobblestone 64", "minecraft:cobblestone 64")
-WAY = dict(dig=True, place=["minecraft:cobblestone", "minecraft:netherrack"], defend=True, eat=True)
+# What is dug on the way is picked up when walked over, and can be placed again.
+WAY = dict(dig=True, defend=True, eat=True, place=["minecraft:cobblestone", "minecraft:netherrack", "minecraft:dirt", "minecraft:stone",
+                                                   "minecraft:cobbled_deepslate", "minecraft:end_stone"])
 
 
 def recover(h, stopped):
@@ -249,7 +253,8 @@ def journey(h, x, y, z, reach, calls=12):
     """Travels to a far place in as many calls as it takes, as long as each gets nearer. Returns the results."""
     trips, left = [], None
     for _ in range(calls):
-        trip = h.call("travel", x=x, y=y, z=z, range=reach, timeout_seconds=480, **WAY)
+        where = dict(x=x, z=z) if y is None else dict(x=x, y=y, z=z)
+        trip = h.call("travel", range=reach, timeout_seconds=480, **where, **WAY)
         trips.append(trip)
         print(f"  travel: {str(trip)[:700]}", flush=True)
         if trip["confirmed"]:
@@ -271,9 +276,8 @@ def blaze_rods(h):
     fortress = h.call("locate_structure", structure="minecraft:fortress", radius_chunks=100)
     pos = fortress["pos"]
     print(f"  fortress: {fortress}", flush=True)
-    # The fortress's own height is not known from afar: go by x and z, as high as the player is, and look there.
-    y = h.call("player_status")["block_position"]["y"]
-    trips = journey(h, pos["x"], y, pos["z"], 24, calls=20)
+    # The fortress's own height is not known from afar: go by x and z, and look there.
+    trips = journey(h, pos["x"], None, pos["z"], 16, calls=20)
     h.check("travel reaches the fortress, with digging, bridging, fighting and eating on the way", trips[-1]["confirmed"], trips[-1])
 
     spawners = h.call("find_blocks", block="minecraft:spawner", radius_chunks=6, limit=4)["results"]
@@ -303,9 +307,84 @@ def blaze_rods(h):
     h.check("attack and shoot kill a blaze, and collect_drops picks up a blaze rod", carried(h, "minecraft:blaze_rod") >= 1, fights[-3:])
 
 
+def flat_distance(a, b):
+    return ((a["x"] - b["x"]) ** 2 + (a["z"] - b["z"]) ** 2) ** 0.5
+
+
+def stronghold(h):
+    """Prepared with eyes of ender: finds the stronghold with two throws, goes there, digs down to the portal room, fills
+    the frame and goes to the End."""
+    prepare(h, *IRON_GEAR, "minecraft:diamond_pickaxe 2", "minecraft:iron_shovel 2", "minecraft:ender_eye 24", "minecraft:torch 32",
+            "minecraft:cobblestone 64", surface=True)
+    first = h.call("eye_throw")
+    print(f"  eye: {str(first)[:500]}", flush=True)
+    h.check("eye_throw gives a direction", first["thrown"] and "direction" in first, first)
+    # 250 blocks on, and as far to the side: the second direction then crosses the first at a good angle.
+    d, at = first["direction"], first["from"]
+    aside = {"x": round(at["x"] + 150 * d["x"] - 200 * d["z"]), "z": round(at["z"] + 150 * d["z"] + 200 * d["x"])}
+    trips = journey(h, aside["x"], None, aside["z"], 12)
+    h.check("travel goes a few hundred blocks to the side for the second throw", trips[-1]["confirmed"], trips[-1])
+    estimate = None
+    for _ in range(4):  # an eye that breaks still gives its direction; one that the game does not throw gives nothing
+        second = h.call("eye_throw")
+        print(f"  eye: {str(second)[:600]}", flush=True)
+        estimate = second.get("stronghold_estimate")
+        if estimate:
+            break
+    h.check("eye_throw works out where the stronghold is from two throws", bool(estimate), second)
+
+    trips = journey(h, round(estimate["x"]), None, round(estimate["z"]), 16, calls=20)
+    h.check("travel reaches the place the eyes gave", trips[-1]["confirmed"], trips[-1])
+    # Close by, the eyes say where exactly: they fly to it, and go down when it is below.
+    for _ in range(6):
+        eye = h.call("eye_throw")
+        print(f"  eye: {str(eye)[:600]}", flush=True)
+        if eye.get("stronghold_here") or eye.get("stronghold_near"):
+            break
+        if "direction" in eye:
+            here = h.call("player_status")["position"]
+            journey(h, round(here["x"] + 40 * eye["direction"]["x"]), None, round(here["z"] + 40 * eye["direction"]["z"]), 4, calls=3)
+    h.check("an eye stops over the stronghold", eye.get("stronghold_here") or eye.get("stronghold_near"), eye)
+
+    # The frames of the portal are found once their chunks are loaded: go down, and look.
+    frames = []
+    for depth in (50, 40, 30, 20, 10):
+        frames = h.call("find_blocks", block="minecraft:end_portal_frame", radius_chunks=6, limit=12)["results"]
+        if frames:
+            break
+        here = h.call("player_status")["block_position"]
+        if here["y"] > depth:
+            down = h.call("tunnel", slope="down", to_y=depth, length=96, timeout_seconds=400)
+            print(f"  tunnel: {str(down)[:400]}", flush=True)
+    h.check("find_blocks finds the portal frames", len(frames) == 12, frames)
+    room = frames[0]
+    trips = journey(h, room["x"], room["y"] + 1, room["z"], 3, calls=8)
+    h.check("travel gets into the portal room", trips[-1]["confirmed"], trips[-1])
+
+    h.call("equip", item="minecraft:ender_eye", slot="main_hand")
+    filled = 0
+    for _ in range(3):
+        frames = h.call("find_blocks", block="minecraft:end_portal_frame", radius_chunks=2, limit=12)["results"]
+        empty = [f for f in frames if f.get("properties", {}).get("eye") == "false"]
+        if not empty:
+            break
+        for f in empty:
+            try:
+                h.call("go_to", x=f["x"], y=f["y"] + 1, z=f["z"], range=3, dig=True)
+            except Exception as e:
+                print(f"  go_to: {e}", flush=True)
+            put = h.call("interact", action="use_on_block", x=f["x"], y=f["y"], z=f["z"], face="up")
+            filled += bool(put.get("confirmed"))
+    portal = h.call("find_blocks", block="minecraft:end_portal", radius_chunks=2, limit=1)["results"]
+    h.check("eyes are put in the frames, and the portal opens", bool(portal), (filled, frames))
+    through = h.call("travel", x=portal[0]["x"], y=portal[0]["y"], z=portal[0]["z"], into_portal=True, timeout_seconds=180, dig=True)
+    h.check("travel goes through the End portal", through["confirmed"] and through["dimension"] == "minecraft:the_end", through)
+
+
 STAGES = {
     "first_tools": first_tools,
     "iron_tools": iron_tools,
     "nether": nether,
     "blaze_rods": blaze_rods,
+    "stronghold": stronghold,
 }

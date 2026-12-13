@@ -153,7 +153,7 @@ final class TaskTools {
             if (!(item instanceof BlockItem)) throw new ToolException(id + " is not a block that can be placed.");
             place.add(item);
         }
-        return new WalkTask.Options(a.bool("dig", false), List.copyOf(place), a.integer("min_durability", 2, 0, 100000), partWay, portal);
+        return new WalkTask.Options(a.bool("dig", false), List.copyOf(place), a.integer("min_durability", 2, 0, 100000), partWay, portal, false);
     }
 
     /** Reads "spec=count" entries; refuses items that two of them stand for. */

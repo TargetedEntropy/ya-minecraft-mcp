@@ -40,8 +40,13 @@ final class WalkTask extends PhasedTask {
      * @param partWay       whether to go as near as there is a way, if there is none all the way
      * @param portal        a portal block that the way may end in, or null
      */
-    record Options(boolean dig, List<Item> place, int minDurability, boolean partWay, @Nullable BlockPos portal) {
-        static final Options NONE = new Options(false, List.of(), 2, false, null);
+    /** @param anyHeight whether only x and z of the goal count */
+    record Options(boolean dig, List<Item> place, int minDurability, boolean partWay, @Nullable BlockPos portal, boolean anyHeight) {
+        static final Options NONE = new Options(false, List.of(), 2, false, null, false);
+
+        Options atAnyHeight() {
+            return new Options(dig, place, minDurability, partWay, portal, true);
+        }
     }
 
     /** The most places a search for a way looks at: more for a goal that is farther away. */
@@ -131,7 +136,8 @@ final class WalkTask extends PhasedTask {
         this.range = range;
         this.options = options;
         terrain = new WalkableTerrain(level, options.portal);
-        finder = new PathFinder(terrain, options.dig, !options.place.isEmpty());
+        // Without any of the blocks left, the way is one that needs none.
+        finder = new PathFinder(terrain, options.dig, options.place.stream().anyMatch(i -> Hands.carries(player, s -> s.is(i))));
         if (McClient.screen(mc) != null) throw new ToolException("A screen is open. Close it first (close_screen).");
         if (player.isPassenger()) throw new ToolException("The player is riding something. Get off first.");
         if (player.getAbilities().flying || player.isFallFlying() || !(player.onGround() || player.isInWater() || player.onClimbable()))
@@ -139,8 +145,9 @@ final class WalkTask extends PhasedTask {
         if (player.isUnderWater()) throw new ToolException("The player's head is under water. Come up first.");
         BlockPos feet = feet();
         // A goal that is near and cannot be reached should not cost as much as one that is far.
-        int steps = (int) Math.min(MAX_STEPS, MIN_STEPS + 40 * feet.distSqr(goal));
-        PathFinder.Result found = finder.find(new Pos(feet.getX(), feet.getY(), feet.getZ()), new Pos(goal.getX(), goal.getY(), goal.getZ()), range, steps);
+        double far = far(feet, goal, options.anyHeight);
+        int steps = (int) Math.min(MAX_STEPS, MIN_STEPS + 40 * far * far);
+        PathFinder.Result found = finder.find(new Pos(feet.getX(), feet.getY(), feet.getZ()), new Pos(goal.getX(), goal.getY(), goal.getZ()), range, steps, options.anyHeight);
         partWay = found.path() == null && options.partWay && found.nearer() != null;
         if (found.path() == null && !partWay) throw new NoWay(found.cutOff()
                 ? "It is too far or too complicated to find a way. Go there in shorter parts."
@@ -149,6 +156,11 @@ final class WalkTask extends PhasedTask {
                 + (options.dig ? ", digging" : "") + (options.place.isEmpty() ? "" : ", placing blocks")
                 + ". Only loaded chunks are searched. The target must be where the feet would be.");
         path = partWay ? found.nearer() : found.path();
+    }
+
+    /** How far a place is from a goal: in x and z only, if the goal's height does not count. */
+    static double far(BlockPos from, BlockPos goal, boolean anyHeight) {
+        return anyHeight ? Math.hypot(from.getX() - goal.getX(), from.getZ() - goal.getZ()) : Math.sqrt(from.distSqr(goal));
     }
 
     /** The block the player's feet are in. A little up, because the top of some blocks (farmland, paths) is below the next one. */
@@ -213,7 +225,7 @@ final class WalkTask extends PhasedTask {
     @Override
     protected JsonObject report(@Nullable String stopped) {
         boolean here = mc.player == player && mc.level == level;
-        boolean arrived = here && Math.sqrt(feet().distSqr(goal)) <= range + 0.01;
+        boolean arrived = here && far(feet(), goal, options.anyHeight) <= range + 0.01;
         Pos end = path.get(path.size() - 1);
         JsonObject o = new JsonObject();
         o.addProperty("input_sent", inputSent);

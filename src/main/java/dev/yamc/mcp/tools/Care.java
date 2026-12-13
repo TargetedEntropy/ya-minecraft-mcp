@@ -28,6 +28,13 @@ record Care(boolean defend, boolean eat, float minHealth) {
     private static final double MAX_HEIGHT = 5;
     /** Food at or below which the player eats: below 18, health does not come back. */
     static final int HUNGRY = 14;
+    /** Food below which health does not come back: a hurt player eats then already. */
+    private static final int HEALS_FROM = 18;
+
+    static boolean hungry(LocalPlayer player) {
+        int food = player.getFoodData().getFoodLevel();
+        return food <= HUNGRY || food < HEALS_FROM && player.getHealth() < player.getMaxHealth() - 2;
+    }
     /** Fight only when they attack: hitting one makes all of them angry. */
     private static final Set<String> ONLY_IF_ANGRY = Set.of("minecraft:enderman", "minecraft:zombified_piglin", "minecraft:piglin");
     /** Not fought with a sword on the way. */

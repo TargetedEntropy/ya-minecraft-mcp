@@ -104,6 +104,8 @@ public final class PathFinder {
 
     private final World world;
     private final boolean dig, place;
+    /** Whether the goal's height does not count. */
+    private final boolean flat;
 
     public PathFinder(World world) {
         this(world, false, false);
@@ -114,17 +116,32 @@ public final class PathFinder {
      * @param place whether it may go where blocks have to be placed: over gaps, and straight up
      */
     public PathFinder(World world, boolean dig, boolean place) {
+        this(world, dig, place, false);
+    }
+
+    private PathFinder(World world, boolean dig, boolean place, boolean flat) {
         this.world = world;
         this.dig = dig;
         this.place = place;
+        this.flat = flat;
+    }
+
+    private double far(Pos p, Pos goal) {
+        return flat ? Math.hypot(p.x - goal.x, p.z - goal.z) : p.distance(goal);
     }
 
     /** Finds a path to within {@code range} blocks of the goal, looking at no more than {@code maxSteps} places. */
     public Result find(Pos start, Pos goal, double range, int maxSteps) {
+        return find(start, goal, range, maxSteps, false);
+    }
+
+    /** @param anyHeight whether only x and z of the goal count: any place above or below it is as good */
+    public Result find(Pos start, Pos goal, double range, int maxSteps, boolean anyHeight) {
+        if (anyHeight) return new PathFinder(world, dig, place, true).find(start, goal, range, maxSteps);
         PriorityQueue<Step> open = new PriorityQueue<>(Comparator.comparingDouble(Step::estimate));
         Map<Pos, Double> cost = new HashMap<>();
         Map<Pos, Pos> from = new HashMap<>();
-        open.add(new Step(start, 0, start.distance(goal)));
+        open.add(new Step(start, 0, far(start, goal)));
         cost.put(start, 0.0);
         Pos nearest = start;
         int steps = 0;
@@ -132,8 +149,8 @@ public final class PathFinder {
         while (!open.isEmpty()) {
             Step s = open.poll();
             if (s.cost > cost.get(s.pos)) continue; // a cheaper way here was found since
-            if (s.pos.distance(goal) <= range) return new Result(path(from, s.pos), false, null);
-            if (s.pos.distance(goal) < nearest.distance(goal)) nearest = s.pos;
+            if (far(s.pos, goal) <= range) return new Result(path(from, s.pos), false, null);
+            if (far(s.pos, goal) < far(nearest, goal)) nearest = s.pos;
             if (++steps > maxSteps) {
                 cutOff = true;
                 break;
@@ -143,7 +160,7 @@ public final class PathFinder {
                 if (c >= cost.getOrDefault(next.to, Double.MAX_VALUE)) continue;
                 cost.put(next.to, c);
                 from.put(next.to, s.pos);
-                open.add(new Step(next.to, c, c + next.to.distance(goal)));
+                open.add(new Step(next.to, c, c + far(next.to, goal)));
             }
         }
         return new Result(null, cutOff, nearest.equals(start) ? null : path(from, nearest));

@@ -52,7 +52,7 @@ final class CollectDropsTask extends PhasedTask {
         super(guard);
         this.radius = radius;
         this.item = item;
-        this.options = dig ? new WalkTask.Options(true, List.of(), 2, false, null) : WalkTask.Options.NONE;
+        this.options = dig ? new WalkTask.Options(true, List.of(), 2, false, null, false) : WalkTask.Options.NONE;
         if (McClient.screen(mc) != null) throw new ToolException("A screen is open. Close it first (close_screen).");
     }
 

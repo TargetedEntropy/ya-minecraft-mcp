@@ -73,7 +73,7 @@ final class TravelTask extends PhasedTask {
     }
 
     private double left() {
-        return Math.sqrt(BlockPos.containing(player.getX(), player.getY() + 0.2, player.getZ()).distSqr(goal));
+        return WalkTask.far(BlockPos.containing(player.getX(), player.getY() + 0.2, player.getZ()), goal, options.anyHeight());
     }
 
     private boolean gone() {
@@ -98,7 +98,7 @@ final class TravelTask extends PhasedTask {
      */
     private Phase stepOut() {
         // Only where there is a way all the way: not part of it, which may be no step at all.
-        WalkTask.Options plain = new WalkTask.Options(false, java.util.List.of(), 0, false, options.portal());
+        WalkTask.Options plain = new WalkTask.Options(false, java.util.List.of(), 0, false, options.portal(), false);
         BlockPos here = player.blockPosition();
         java.util.List<BlockPos> places = new java.util.ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(here.offset(-3, -1, -3), here.offset(3, 1, 3)))
@@ -162,6 +162,9 @@ final class TravelTask extends PhasedTask {
         return new Phase() {
             @Override
             public Phase tick() {
+                // With defend, damage does not stop the task at once: but fire and lava are not something to fight.
+                if (!gone() && care.defend() && (player.isOnFire() || player.isInLava()))
+                    return stop(player.isInLava() ? "the player is in lava" : "the player is on fire");
                 Phase first = gone() ? null : lookAfter();
                 if (first != null) {
                     endPart();
@@ -178,7 +181,7 @@ final class TravelTask extends PhasedTask {
     private Phase lookAfter() {
         net.minecraft.world.entity.Entity monster = care.defend() ? Care.threat(player, e -> leftAlone.contains(e.getId())) : null;
         if (monster != null) return fight(monster);
-        if (care.eat() && !noFood && !player.isUsingItem() && player.getFoodData().getFoodLevel() <= Care.HUNGRY) return eat();
+        if (care.eat() && !noFood && !player.isUsingItem() && Care.hungry(player)) return eat();
         return null;
     }
 
@@ -207,7 +210,7 @@ final class TravelTask extends PhasedTask {
         }
         return run(meal, result -> {
             for (com.google.gson.JsonElement e : result.getAsJsonArray("eaten")) ate += e.getAsJsonObject().get("count").getAsInt();
-            if (!result.get("confirmed").getAsBoolean() && player.getFoodData().getFoodLevel() <= Care.HUNGRY) noFood = true;
+            if (!result.get("confirmed").getAsBoolean() && Care.hungry(player)) noFood = true;
             return wait(AFTER_CARE_TICKS, this::part);
         });
     }

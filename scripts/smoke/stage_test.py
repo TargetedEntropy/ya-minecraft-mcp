@@ -55,6 +55,10 @@ def run(game, names):
     except PlayerDied as e:
         h.failed += 1
         print(f"FAIL the player died ({e}), so the rest was not run")
+        try:
+            print(f"  {h.call('chat_history', limit=3)}", flush=True)
+        except Exception as e2:
+            print(f"  (no chat: {e2})")
     except (StartError, TimeoutError) as e:
         print(e)
         return 1

@@ -24,10 +24,12 @@ final class TravelTools {
                         + "it leads with portal_link. After the End's exit portal the credits show: close_screen. With defend=true it fights "
                         + "each monster that comes within 8 blocks (or that hits the player from up to 16) as attack does, then goes on; "
                         + "damage then only stops it at min_health. Endermen, piglins and zombified piglins are left alone unless they "
-                        + "attack. With eat=true it eats as eat does when food is at " + Care.HUNGRY + " or less. killed, ate and "
+                        + "attack, and fire or lava stops it at once. With eat=true it eats as eat does when food is at " + Care.HUNGRY
+                        + " or less, or when hurt and too hungry to heal. killed, ate and "
                         + "monsters_not_reached say what happened; when it stops, monsters_near lists what is around. It does not sleep, "
                         + "and without defend any damage stops it." + TaskTools.STOPS)
-                .schema(TRAVEL.addTo(TaskTools.way(Schema.of().reqInt("x", "X.").reqInt("y", "Y of the feet.").reqInt("z", "Z.")
+                .schema(TRAVEL.addTo(TaskTools.way(Schema.of().reqInt("x", "X.").integer("y", "Y of the feet. Leave it out to go by x and z only, at whatever height the way "
+                                + "ends: for a place whose height is not known, such as a structure that was located.").reqInt("z", "Z.")
                         .integer("range", "How close is close enough, in blocks (default 2, max 16).")
                         .bool("into_portal", "Walk into the portal block at x, y, z and wait for the other dimension (default false).")
                         .bool("defend", "Fight monsters that come near, then go on (default false).")
@@ -37,10 +39,15 @@ final class TravelTools {
                 .handler(a -> TRAVEL.run(a, seconds -> a.bool("defend", false) ? Guard.downTo(seconds, (float) HandTools.minHealth(a)) : new Guard(seconds), () -> {
                     Care care = new Care(a.bool("defend", false), a.bool("eat", false), (float) HandTools.minHealth(a));
                     if (a.has("min_health") && !care.defend()) throw new dev.yamc.mcp.mcp.ToolException("min_health needs defend=true.");
-                    BlockPos to = Ctx.reqPos(a);
-                    int range = a.integer("range", 2, 0, 16);
-                    WalkTask.Options options = TaskTools.options(a, true, a.bool("into_portal", false) ? to : null);
-                    return guard -> new TravelTask(guard, to, range, options, care);
+                    boolean anyHeight = !a.has("y"), intoPortal = a.bool("into_portal", false);
+                    if (anyHeight && intoPortal) throw new dev.yamc.mcp.mcp.ToolException("into_portal needs y: the portal block's position.");
+                    int x = a.reqInt("x"), z = a.reqInt("z"), range = a.integer("range", 2, 0, 16);
+                    Integer y = anyHeight ? null : a.reqInt("y");
+                    return guard -> {
+                        BlockPos to = new BlockPos(x, y != null ? y : Ctx.player().blockPosition().getY(), z);
+                        WalkTask.Options options = TaskTools.options(a, true, intoPortal ? to : null);
+                        return new TravelTask(guard, to, range, anyHeight ? options.atAnyHeight() : options, care);
+                    };
                 })));
 
         r.add(Gates.action(Tool.destructive("sail")).title("Sail a boat")

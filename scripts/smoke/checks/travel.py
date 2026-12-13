@@ -158,6 +158,11 @@ def far_and_portals(h):
     far = h.call("travel", x=x, y=y, z=z + 40, range=1)
     h.check("travel walks to a place 40 blocks away", far["confirmed"] and far["parts"] >= 1 and abs(far["position"]["z"] - (z + 40.5)) <= 1.6, far)
     stand(h, x, y, z)
+    flat = h.call("travel", x=x + 3, z=z + 12, range=0)
+    h.refuses("travel", "into_portal needs y", x=x, z=z + 2, into_portal=True)
+    h.check("travel without y goes by x and z only", flat["confirmed"]
+            and h.call("player_status")["block_position"] == {"x": x + 3, "y": y, "z": z + 12}, flat)
+    stand(h, x, y, z)
     near = h.call("travel", x=x, y=y + 30, z=z + 12)
     h.check("travel goes as near as there is a way, and says how far is left",
             not near["confirmed"] and 28 <= near["left"] <= 32 and "no way on" in near.get("stopped", "") and near["position"]["z"] > z + 10, near)

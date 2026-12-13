@@ -29,6 +29,15 @@ class PathFinderTest {
     }
 
     @Test
+    void aGoalAtAnyHeightIsReachedBelowIt() {
+        // The goal is 20 above the ground: by height too there is no way, by x and z only it is where the ground is.
+        PathFinder.World w = (x, y, z) -> z != 0 || x < 0 || x > 50 ? Cell.BLOCKED : y < 0 ? Cell.FLOOR : Cell.OPEN;
+        assertNull(new PathFinder(w).find(new Pos(0, 0, 0), new Pos(5, 20, 0), 0, 200).path());
+        List<Pos> path = new PathFinder(w).find(new Pos(0, 0, 0), new Pos(5, 20, 0), 0, 200, true).path();
+        assertEquals(new Pos(5, 0, 0), path.get(path.size() - 1));
+    }
+
+    @Test
     void walksAndOpensDoors() {
         set(2, 0, Cell.DOOR);
         set(2, 1, Cell.DOOR);

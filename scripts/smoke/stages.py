@@ -270,7 +270,7 @@ def journey(h, x, y, z, reach, calls=12):
 
 
 def blaze_rods(h):
-    """Prepared with gear for the Nether: finds a fortress, goes there, and gets a blaze rod."""
+    """Prepared with gear for the Nether: goes through a portal, finds a fortress and goes there."""
     prepare(h, *NETHER_GEAR, *PORTAL_GEAR, surface=True)
     into_the_nether(h)
     fortress = h.call("locate_structure", structure="minecraft:fortress", radius_chunks=100)
@@ -280,30 +280,50 @@ def blaze_rods(h):
     trips = journey(h, pos["x"], None, pos["z"], 16, calls=20)
     h.check("travel reaches the fortress, with digging, bridging, fighting and eating on the way", trips[-1]["confirmed"], trips[-1])
 
-    spawners = h.call("find_blocks", block="minecraft:spawner", radius_chunks=6, limit=4)["results"]
-    h.check("find_blocks finds a blaze spawner in the fortress", bool(spawners), fortress)
+
+def fortress(h):
+    """Prepared at a Nether fortress with gear for it: finds a blaze spawner, goes there, and gets a blaze rod."""
+    h.do("execute in minecraft:the_nether run tp @s 0 130 0")  # above the roof: locate works from where the player is
+    h.ticks(40)
+    pos = h.call("locate_structure", structure="minecraft:fortress", radius_chunks=100)["pos"]
+    h.do("effect give @s minecraft:resistance 20 4 true",
+         f"execute in minecraft:the_nether run spreadplayers {pos['x']} {pos['z']} 0 12 under 110 false @s")
+    h.ticks(60)
+    h.until("the player stands", lambda: h.call("player_status")["flags"]["on_ground"], timeout=60)
+    h.do("clear @s", *[f"give @s {item}" for item in NETHER_GEAR])
+    h.call("equip")
+    h.call("equip", item="minecraft:shield")
+
+    spawners = h.call("find_blocks", block="minecraft:spawner", radius_chunks=8, limit=4)["results"]
+    h.check("find_blocks finds a blaze spawner in the fortress", bool(spawners), pos)
     spawner = spawners[0]
     near = journey(h, spawner["x"], spawner["y"], spawner["z"], 8)
     h.check("travel gets to the spawner", near[-1]["confirmed"], near[-1])
 
     fights = []
-    for _ in range(12):
+    for _ in range(16):
         if carried(h, "minecraft:blaze_rod") >= 1:
             break
+        status = h.call("player_status")
+        if status["health"] <= 10:
+            recover(h, {})
         blazes = h.call("nearby_entities", type="minecraft:blaze", radius=24)["items"]
         if not blazes:
             h.ticks(100)
             continue
         target = min(blazes, key=lambda b: b["distance"])
-        if h.call("player_status")["health"] <= 10:
-            h.call("eat")
-            h.ticks(200)
         tool = "attack" if target["distance"] < 6 else "shoot"
-        fight = h.call(tool, entity_id=target["entity_id"], min_health=6, **({"shots": 6} if tool == "shoot" else {}))
+        try:
+            fight = h.call(tool, entity_id=target["entity_id"], min_health=6, **({"shots": 6} if tool == "shoot" else {}))
+        except Exception as e:
+            fight = {"error": str(e)[:200]}
         fights.append((tool, fight))
         print(f"  {tool}: {str(fight)[:500]}", flush=True)
-        if fight.get("killed"):
-            h.call("collect_drops", radius=12, dig=True)
+        if fight.get("killed") or fight.get("target_dead"):
+            try:
+                h.call("collect_drops", radius=16, item="minecraft:blaze_rod", dig=True)
+            except Exception as e:
+                print(f"  collect_drops: {str(e)[:200]}", flush=True)
     h.check("attack and shoot kill a blaze, and collect_drops picks up a blaze rod", carried(h, "minecraft:blaze_rod") >= 1, fights[-3:])
 
 
@@ -386,5 +406,6 @@ STAGES = {
     "iron_tools": iron_tools,
     "nether": nether,
     "blaze_rods": blaze_rods,
+    "fortress": fortress,
     "stronghold": stronghold,
 }

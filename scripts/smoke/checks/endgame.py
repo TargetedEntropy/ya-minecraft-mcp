@@ -75,11 +75,20 @@ def throwing_eyes(h):
     h.check("eye_throw gives only the direction after one throw", "stronghold_estimate" not in first and first["compass"], first)
     # To the side of the line to the stronghold, so that the two directions cross at a good angle.
     side = (1, 0) if abs(first["direction"]["z"]) > abs(first["direction"]["x"]) else (0, 1)
-    x2, z2 = x + 200 * side[0], z + 200 * side[1]
-    h.do(f"tp @s {x2} {y} {z2} 0 0")
-    h.until("the player is there and the ground is loaded", lambda: h.call("player_status")["block_position"] == {"x": x2, "y": y, "z": z2}
-            and h.call("block_at", x=x2, y=y - 1, z=z2)["id"] == "minecraft:grass_block")
-    second = throw("second")
+    # To one side, and if the directions do not cross from there (the stronghold is near, on the other side), to the other.
+    for way in (1, -1):
+        if way == -1:  # from the first place again: a throw is worked out with the one before it
+            h.do(f"tp @s {x} {y} {z} 0 0")
+            h.until("the player is back", lambda: h.call("player_status")["block_position"] == {"x": x, "y": y, "z": z}
+                    and h.call("block_at", x=x, y=y - 1, z=z)["id"] == "minecraft:grass_block")
+            throw("first, again")
+        x2, z2 = x + 200 * way * side[0], z + 200 * way * side[1]
+        h.do(f"tp @s {x2} {y} {z2} 0 0")
+        h.until("the player is there and the ground is loaded", lambda: h.call("player_status")["block_position"] == {"x": x2, "y": y, "z": z2}
+                and h.call("block_at", x=x2, y=y - 1, z=z2)["id"] == "minecraft:grass_block")
+        second = throw("second" if way == 1 else "from the other side")
+        if "stronghold_estimate" in second:
+            break
     estimate = second.get("stronghold_estimate", {})
     far = ((real["x"] - x2) ** 2 + (real["z"] - z2) ** 2) ** 0.5
     off = ((estimate.get("x", 1e9) - real["x"]) ** 2 + (estimate.get("z", 1e9) - real["z"]) ** 2) ** 0.5

@@ -84,6 +84,9 @@ def commands(h):
 
 
 def portals(h, x, y, z):
+    # Far from where other groups make portals: one of theirs in the Nether would be found for this one.
+    z += 400
+    h.tp(x, y, z)
     px, pz = x + 4, z + 4  # the frame: 4 wide (x), 5 high, at z = pz
     nether = "execute in minecraft:the_nether run"
     h.do(f"fill {px} {y} {pz} {px + 3} {y + 4} {pz} minecraft:obsidian", f"fill {px + 1} {y + 1} {pz} {px + 2} {y + 3} {pz} minecraft:air",

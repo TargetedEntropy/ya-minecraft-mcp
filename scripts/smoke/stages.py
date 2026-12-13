@@ -126,6 +126,8 @@ def prepare(h, *items, surface=False):
         h.do("execute in minecraft:overworld run spreadplayers 0 0 0 24 false @s")
         h.ticks(60)
         h.until("the player stands", lambda: h.call("player_status")["flags"]["on_ground"], timeout=60)
+        # A clearing to start from: the place may be a treetop, where leaves give way.
+        h.do("execute at @s run fill ~-4 ~-1 ~-4 ~4 ~-1 ~4 minecraft:cobblestone", "execute at @s run fill ~-4 ~ ~-4 ~4 ~6 ~4 minecraft:air")
     h.do("clear @s", *[f"give @s {item}" for item in items])
     h.call("equip")  # the best armour that was given
 
@@ -162,9 +164,17 @@ def portal_site(h):
     for b in above:
         if solid(b):
             h.call("mine", collect=False, dig=True, **b["pos"])
-    for b in sorted(ground, key=lambda b: not solid(b)):  # those that have something beside them first
-        if not solid(b):
-            h.call("place_block", item="minecraft:cobblestone", **b["pos"])
+    missing = [b["pos"] for b in ground if not solid(b)]
+    while missing:  # one that has something beside it first, then the ones beside that
+        left = []
+        for pos in missing:
+            try:
+                h.call("place_block", item="minecraft:cobblestone", **pos)
+            except Exception:
+                left.append(pos)
+        if len(left) == len(missing):
+            raise AssertionError(f"no ground could be placed at {left}")
+        missing = left
     return x, y, z
 
 
@@ -210,7 +220,7 @@ def nether(h):
 
 # In the Nether a player wears a piece of gold, so that piglins leave them alone.
 NETHER_GEAR = tuple(i for i in IRON_GEAR if i != "minecraft:iron_boots") + (
-    "minecraft:golden_boots", "minecraft:bow", "minecraft:arrow 64", "minecraft:cobblestone 64", "minecraft:cobblestone 64")
+    "minecraft:golden_boots", "minecraft:bow", "minecraft:arrow 64", "minecraft:diamond_pickaxe 2", "minecraft:iron_pickaxe 2", "minecraft:cobblestone 64", "minecraft:cobblestone 64")
 WAY = dict(dig=True, place=["minecraft:cobblestone", "minecraft:netherrack"], defend=True, eat=True)
 
 

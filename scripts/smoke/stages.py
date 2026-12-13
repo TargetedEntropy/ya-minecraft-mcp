@@ -113,6 +113,13 @@ def iron_tools(h):
         h.call("mine", x=more["x"], y=more["y"], z=more["z"], vein=True, max_blocks=6, dig=True, timeout_seconds=300)
     h.check("there is raw iron for a pickaxe", carried(h, "minecraft:raw_iron") >= 3, h.call("player_inventory"))
 
+    # Fuel for three items: two logs or planks do it. What was left from the first tools may not be enough.
+    inventory = h.call("player_inventory")
+    wood = sum(s["count"] for s in inventory["hotbar"] + inventory["main"] if s.get("id", "").endswith(("_log", "_planks", "_stem")))
+    if wood < 2:
+        log = h.call("find_blocks", block="#minecraft:logs", radius_chunks=6, limit=1)["results"][0]
+        h.call("travel", x=log["x"], y=log["y"], z=log["z"], range=3, dig=True, timeout_seconds=400)
+        h.call("mine", x=log["x"], y=log["y"], z=log["z"], vein=True, max_blocks=3, dig=True, timeout_seconds=300)
     smelted = use_placed(h, "minecraft:furnace", lambda: h.call("smelt", item="minecraft:raw_iron", count=3, timeout_seconds=120))
     h.check("smelt makes iron ingots in a placed furnace, with fuel that is carried",
             smelted["confirmed"] and carried(h, "minecraft:iron_ingot") >= 3, smelted)
@@ -126,8 +133,10 @@ def prepare(h, *items, surface=False):
         x, z = surface if isinstance(surface, tuple) else (0, 0)
         h.do(f"execute in minecraft:overworld run spreadplayers {x} {z} 0 24 false @s")
         h.ticks(60)
-        h.until("the player stands", lambda: h.call("player_status")["flags"]["on_ground"], timeout=60)
-        # A clearing to start from: the place may be a treetop, where leaves give way.
+        h.until("the player has landed", lambda: (lambda f: f["on_ground"] or f.get("in_water"))(h.call("player_status")["flags"]), timeout=60)
+        if h.call("player_status")["block_position"]["y"] < 63:  # put under water, or in a cave: up to sea level
+            h.do("execute at @s run tp @s ~ 64 ~")
+        # A clearing to start from: the place may be a treetop, where leaves give way, or water.
         h.do("execute at @s run fill ~-4 ~-1 ~-4 ~4 ~-1 ~4 minecraft:cobblestone", "execute at @s run fill ~-4 ~ ~-4 ~4 ~6 ~4 minecraft:air")
     h.do("clear @s", *[f"give @s {item}" for item in items])
     h.call("equip")  # the best armour that was given

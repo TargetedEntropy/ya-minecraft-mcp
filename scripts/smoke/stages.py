@@ -168,9 +168,11 @@ def portal_site(h):
     return x, y, z
 
 
-def nether(h):
-    """Prepared with obsidian and a flint and steel: builds a portal, lights it, goes to the Nether and comes back."""
-    prepare(h, *IRON_GEAR, "minecraft:obsidian 10", "minecraft:flint_and_steel", surface=True)
+PORTAL_GEAR = ("minecraft:obsidian 10", "minecraft:flint_and_steel")
+
+
+def into_the_nether(h):
+    """Builds a portal from carried obsidian, lights it and goes through. Returns where the portal's inside is."""
     x, y, z = portal_site(h)
     near = h.call("go_to", x=x + 1, y=y, z=z + (1 if z < h.call("player_status")["block_position"]["z"] else -1), range=1, dig=True)
     # The frame without its corners is ten blocks of obsidian; the corners are cobblestone, to place the rest against.
@@ -188,6 +190,14 @@ def nether(h):
 
     there = h.call("travel", x=x + 1, y=y + 1, z=z, into_portal=True, timeout_seconds=120)
     h.check("travel goes through the portal to the Nether", there["confirmed"] and there["dimension"] == "minecraft:the_nether", there)
+    return x + 1, y + 1, z
+
+
+def nether(h):
+    """Prepared with obsidian and a flint and steel: builds a portal, lights it, goes to the Nether and comes back."""
+    prepare(h, *IRON_GEAR, *PORTAL_GEAR, surface=True)
+    x, y, z = into_the_nether(h)
+    x, y = x - 1, y - 1
     done = h.call("advancements", query="enter_the_nether")
     h.check("the game counts it: the advancement for entering the Nether is done", "true" in str(done).lower(), done)
 
@@ -198,8 +208,94 @@ def nether(h):
             and abs(back["position"]["x"] - (x + 1.5)) < 6, (link, back))
 
 
+# In the Nether a player wears a piece of gold, so that piglins leave them alone.
+NETHER_GEAR = tuple(i for i in IRON_GEAR if i != "minecraft:iron_boots") + (
+    "minecraft:golden_boots", "minecraft:bow", "minecraft:arrow 64", "minecraft:cobblestone 64", "minecraft:cobblestone 64")
+WAY = dict(dig=True, place=["minecraft:cobblestone", "minecraft:netherrack"], defend=True, eat=True)
+
+
+def recover(h, stopped):
+    """What a player does when hurt on the way: fights what is still near, eats, and waits until health is back."""
+    for monster in stopped.get("monsters_near", [])[:2]:
+        if monster["nearest"] <= 12 and h.call("player_status")["health"] > 5:
+            try:
+                fight = h.call("attack", type=monster["type"], min_health=4, collect=False)
+                print(f"  attack: {str(fight)[:300]}", flush=True)
+            except Exception as e:  # it went away
+                print(f"  attack: {e}", flush=True)
+    for _ in range(12):
+        status = h.call("player_status")
+        if status["health"] >= 16:
+            break
+        if status["food"] < 18:
+            try:
+                h.call("eat")
+            except Exception:
+                pass
+        h.ticks(100)
+
+
+def journey(h, x, y, z, reach, calls=12):
+    """Travels to a far place in as many calls as it takes, as long as each gets nearer. Returns the results."""
+    trips, left = [], None
+    for _ in range(calls):
+        trip = h.call("travel", x=x, y=y, z=z, range=reach, timeout_seconds=480, **WAY)
+        trips.append(trip)
+        print(f"  travel: {str(trip)[:700]}", flush=True)
+        if trip["confirmed"]:
+            break
+        if "health" in trip.get("stopped", "") or "damage" in trip.get("stopped", ""):
+            recover(h, trip)
+            continue
+        now = trip.get("left")
+        if now is None or (left is not None and now > left - 4):
+            break
+        left = now
+    return trips
+
+
+def blaze_rods(h):
+    """Prepared with gear for the Nether: finds a fortress, goes there, and gets a blaze rod."""
+    prepare(h, *NETHER_GEAR, *PORTAL_GEAR, surface=True)
+    into_the_nether(h)
+    fortress = h.call("locate_structure", structure="minecraft:fortress", radius_chunks=100)
+    pos = fortress["pos"]
+    print(f"  fortress: {fortress}", flush=True)
+    # The fortress's own height is not known from afar: go by x and z, as high as the player is, and look there.
+    y = h.call("player_status")["block_position"]["y"]
+    trips = journey(h, pos["x"], y, pos["z"], 24, calls=20)
+    h.check("travel reaches the fortress, with digging, bridging, fighting and eating on the way", trips[-1]["confirmed"], trips[-1])
+
+    spawners = h.call("find_blocks", block="minecraft:spawner", radius_chunks=6, limit=4)["results"]
+    h.check("find_blocks finds a blaze spawner in the fortress", bool(spawners), fortress)
+    spawner = spawners[0]
+    near = journey(h, spawner["x"], spawner["y"], spawner["z"], 8)
+    h.check("travel gets to the spawner", near[-1]["confirmed"], near[-1])
+
+    fights = []
+    for _ in range(12):
+        if carried(h, "minecraft:blaze_rod") >= 1:
+            break
+        blazes = h.call("nearby_entities", type="minecraft:blaze", radius=24)["items"]
+        if not blazes:
+            h.ticks(100)
+            continue
+        target = min(blazes, key=lambda b: b["distance"])
+        if h.call("player_status")["health"] <= 10:
+            h.call("eat")
+            h.ticks(200)
+        tool = "attack" if target["distance"] < 6 else "shoot"
+        fight = h.call(tool, entity_id=target["id"], min_health=6, **({"shots": 6} if tool == "shoot" else {}))
+        fights.append((tool, fight))
+        print(f"  {tool}: {str(fight)[:500]}", flush=True)
+        if fight.get("killed"):
+            h.call("collect_drops", radius=12, dig=True)
+    h.check("attack and shoot kill a blaze, and collect_drops picks up a blaze rod", carried(h, "minecraft:blaze_rod") >= 1, fights[-3:])
+
+
 STAGES = {
     "first_tools": first_tools,
     "iron_tools": iron_tools,
     "nether": nether,
+    "blaze_rods": blaze_rods,
 }

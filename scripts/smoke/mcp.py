@@ -29,13 +29,14 @@ class Client:
         except urllib.error.HTTPError as e:
             return e.code, None
 
-    def rpc(self, method, params=None):
-        _, reply = self.request({"jsonrpc": "2.0", "id": next(self._ids), "method": method, "params": params or {}})
+    def rpc(self, method, params=None, timeout=90):
+        _, reply = self.request({"jsonrpc": "2.0", "id": next(self._ids), "method": method, "params": params or {}}, timeout=timeout)
         return reply["result"]
 
     def call(self, tool, **arguments):
         """Calls a tool. Returns its JSON (or text, or a note that it is an image); raises ToolError if it returned an error."""
-        result = self.rpc("tools/call", {"name": tool, "arguments": arguments})
+        # A task may take as long as it was given, and then some to clean up.
+        result = self.rpc("tools/call", {"name": tool, "arguments": arguments}, timeout=max(90, arguments.get("timeout_seconds", 0) + 30))
         texts = [c["text"] for c in result["content"] if c["type"] == "text"]
         if result["isError"]:
             raise ToolError(" ".join(texts))

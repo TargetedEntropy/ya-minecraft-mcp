@@ -11,7 +11,8 @@ def place_beside(h, item):
     feet = h.call("player_status")["block_position"]
     problems = []
     # Beside the feet, or on top of what is there: up in a tree there is often nothing to place it against at the feet.
-    for dx, dz, dy in [(dx, dz, dy) for dy in (0, 1) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]:
+    # Or a block lower, against what the player stands on: on a ledge there is nothing else.
+    for dx, dz, dy in [(dx, dz, dy) for dy in (0, 1, -1) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]:
         pos = {"x": feet["x"] + dx, "y": feet["y"] + dy, "z": feet["z"] + dz}
         try:
             if h.call("place_block", item=item, **pos)["confirmed"]:
@@ -20,9 +21,12 @@ def place_beside(h, item):
             problems.append(str(e))
     # Shut in, as after digging down: make room on one side, and place it there.
     room = {"x": feet["x"] + 1, "y": feet["y"], "z": feet["z"]}
-    h.call("mine", collect=False, **room)
-    if h.call("place_block", item=item, **room)["confirmed"]:
-        return room
+    try:
+        h.call("mine", collect=False, **room)
+        if h.call("place_block", item=item, **room)["confirmed"]:
+            return room
+    except Exception as e:
+        problems.append(str(e))
     raise AssertionError(f"no place for {item} beside the player: {problems}")
 
 

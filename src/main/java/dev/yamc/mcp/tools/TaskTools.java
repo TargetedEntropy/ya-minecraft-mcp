@@ -14,7 +14,9 @@ import dev.yamc.mcp.util.ClientThread;
 import dev.yamc.mcp.util.Regs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -62,7 +64,7 @@ final class TaskTools {
         Ticker.Job<JsonObject> start(Guard guard);
     }
 
-    private static final int MAX_KEEP = 20;
+    private static final int MAX_KEEP = 20, MAX_PLACE = 8;
 
     private static final Timeout TRANSFER = new Timeout(30, 120), RESTOCK = new Timeout(60, 300), CRAFT = new Timeout(60, 300), WALK = new Timeout(60, 300);
 
@@ -116,18 +118,42 @@ final class TaskTools {
                 })));
 
         r.add(Gates.action(Tool.destructive("go_to")).title("Go to")
-                .desc("Walks to a position and checks that the player got there. Only walks, jumps up one block, drops up to 3 and opens doors and gates "
-                        + "by hand: no digging, placing, swimming, climbing or jumping across gaps. Avoids water, lava, fire and other dangerous blocks, pressure plates, "
-                        + "tripwires and portals, but not mobs. Needs loaded chunks and a place to stand; for far places, go in parts. Doors stay open. Also "
-                        + "stops when the player looks around or presses a movement, attack or use key." + STOPS)
-                .schema(WALK.addTo(Schema.of().reqInt("x", "X.").reqInt("y", "Y of the feet.").reqInt("z", "Z.")
-                        .integer("range", "How close is close enough, in blocks (default 0, max 10), e.g. 2 to reach a chest.")))
+                .desc("Goes to a position on foot and checks that the player got there: walks, jumps up one block and across gaps of "
+                        + "one, drops up to 3, opens doors and gates by hand, climbs ladders and vines, and swims at the surface (never "
+                        + "under water). With dig=true it also digs through blocks (not next to water or lava, under sand or gravel, or "
+                        + "through chests and the like), and with place it bridges gaps and builds up with the listed blocks. Avoids lava, "
+                        + "fire and other dangerous blocks, pressure plates, tripwires and portals, but not mobs. Needs loaded chunks; for "
+                        + "far places use travel. Doors stay open. Also stops when the player looks around or presses a movement, attack "
+                        + "or use key." + STOPS)
+                .schema(WALK.addTo(way(Schema.of().reqInt("x", "X.").reqInt("y", "Y of the feet.").reqInt("z", "Z.")
+                        .integer("range", "How close is close enough, in blocks (default 0, max 10), e.g. 2 to reach a chest."))))
                 .anyThread()
                 .handler(a -> WALK.run(a, () -> {
                     BlockPos to = Ctx.reqPos(a);
                     int range = a.integer("range", 0, 0, 10);
-                    return guard -> new WalkTask(guard, to, range);
+                    WalkTask.Options options = options(a, false, null);
+                    return guard -> new WalkTask(guard, to, range, options);
                 })));
+    }
+
+    /** The arguments for what a walk may do besides walking. */
+    static Schema way(Schema s) {
+        return s.bool("dig", "Dig through blocks that are in the way, with the best carried tools (default false).")
+                .strArray("place", "Item ids of blocks that may be placed to cross gaps and to get up, e.g. [\"minecraft:cobblestone\", "
+                        + "\"minecraft:dirt\"] (default none; at most " + MAX_PLACE + "). They stay where they are placed.")
+                .integer("min_durability", "With dig: do not use a tool with this many uses left or fewer (default 2; 0 = use it until it breaks).");
+    }
+
+    static WalkTask.Options options(Args a, boolean partWay, @Nullable BlockPos portal) {
+        List<String> ids = a.strList("place");
+        if (ids.size() > MAX_PLACE) throw new ToolException("At most " + MAX_PLACE + " items in place.");
+        List<Item> place = new ArrayList<>();
+        for (String id : ids) {
+            Item item = Ctx.item(id);
+            if (!(item instanceof BlockItem)) throw new ToolException(id + " is not a block that can be placed.");
+            place.add(item);
+        }
+        return new WalkTask.Options(a.bool("dig", false), List.copyOf(place), a.integer("min_durability", 2, 0, 100000), partWay, portal);
     }
 
     /** Reads "spec=count" entries; refuses items that two of them stand for. */

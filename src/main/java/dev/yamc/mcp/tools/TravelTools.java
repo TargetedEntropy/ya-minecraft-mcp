@@ -3,15 +3,35 @@ package dev.yamc.mcp.tools;
 import dev.yamc.mcp.mcp.Schema;
 import dev.yamc.mcp.mcp.Tool;
 import dev.yamc.mcp.mcp.ToolRegistry;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
-/** Tasks that get the player somewhere: digging tunnels and stairs. */
+/** Tasks that get the player somewhere: travelling far and through portals, and digging tunnels and stairs. */
 final class TravelTools {
     private TravelTools() {}
 
-    private static final TaskTools.Timeout TUNNEL = new TaskTools.Timeout(180, 600);
+    private static final TaskTools.Timeout TUNNEL = new TaskTools.Timeout(180, 600), TRAVEL = new TaskTools.Timeout(180, 600);
 
     static void register(ToolRegistry r) {
+        r.add(Gates.action(Tool.destructive("travel")).title("Travel")
+                .desc("Goes to a place that may be far away, like go_to but in parts: each part goes as near as there is a way in the "
+                        + "chunks that are loaded, and the next goes on from there. It stops when two parts in a row get no nearer; "
+                        + "position and left say where the player is then, and dig and place (as in go_to) may get it further. With "
+                        + "into_portal=true, x, y, z is a block of a Nether or End portal: it walks into the portal and waits until "
+                        + "the player has arrived in the other dimension (dimension, position). Light a Nether portal first; check where "
+                        + "it leads with portal_link. After the End's exit portal the credits show: close_screen. It does not fight, eat "
+                        + "or sleep on the way: for long trips, travel in stages and look after the player in between." + TaskTools.STOPS)
+                .schema(TRAVEL.addTo(TaskTools.way(Schema.of().reqInt("x", "X.").reqInt("y", "Y of the feet.").reqInt("z", "Z.")
+                        .integer("range", "How close is close enough, in blocks (default 2, max 16).")
+                        .bool("into_portal", "Walk into the portal block at x, y, z and wait for the other dimension (default false)."))))
+                .anyThread()
+                .handler(a -> TRAVEL.run(a, () -> {
+                    BlockPos to = Ctx.reqPos(a);
+                    int range = a.integer("range", 2, 0, 16);
+                    WalkTask.Options options = TaskTools.options(a, true, a.bool("into_portal", false) ? to : null);
+                    return guard -> new TravelTask(guard, to, range, options);
+                })));
+
         r.add(Gates.action(Tool.destructive("tunnel")).title("Dig a tunnel")
                 .desc("Digs a tunnel one block wide and two high, straight ahead from where the player stands, and walks along it: level, "
                         + "or as stairs down or up (one block per step), with the best carried tool for each block. For a branch mine, dig "

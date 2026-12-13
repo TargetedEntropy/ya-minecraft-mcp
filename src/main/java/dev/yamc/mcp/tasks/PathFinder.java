@@ -11,30 +11,58 @@ import java.util.Map;
 import java.util.PriorityQueue;
 
 /**
- * Finds a way to walk: level, one block up by jumping, or at most {@link #MAX_DROP} down, never diagonally. Uses no
- * Minecraft classes.
+ * Finds a way on foot: level, one block up by jumping, at most {@link #MAX_DROP} down, across a gap of one block, up
+ * and down ladders and vines, and through water at the surface; never diagonally. If allowed, also through blocks that
+ * can be dug, and over gaps and up walls by placing blocks. Uses no Minecraft classes.
  */
 public final class PathFinder {
     public static final int MAX_DROP = 3;
+    /** How high a pillar of placed blocks may be in one go. */
+    public static final int MAX_PILLAR = 8;
+    /** How far the player may fall if a jump across a gap fails. */
+    private static final int MAX_MISSED_JUMP = 6;
+    private static final double WATER_COST = 2.5, CLIMB_COST = 1.5, GAP_COST = 2.5, DIG_COST = 4, PLACE_COST = 5;
 
     public enum Cell {
         /** Can be walked through. */
         OPEN,
         /** Can be walked through once opened by hand. */
         DOOR,
+        /** A ladder or vine: can be walked through, and held on to. */
+        CLIMB,
+        /** Water: the feet can be in it, swimming, but not the head. */
+        WATER,
+        /** A portal that the way may end in: can be walked into, and needs no floor. */
+        PORTAL,
         /** In the way, and can be stood on. */
         FLOOR,
         /** In the way, and cannot be stood on: dangerous, not loaded, or a shape that is hard to walk on. */
         BLOCKED;
 
-        boolean passable() {
-            return this == OPEN || this == DOOR;
+        /** Whether the whole player fits through. */
+        public boolean passable() {
+            return this == OPEN || this == DOOR || this == CLIMB || this == PORTAL;
+        }
+
+        /** Whether the player stays here without a floor below. */
+        public boolean holds() {
+            return this == CLIMB || this == WATER || this == PORTAL;
         }
     }
 
     @FunctionalInterface
     public interface World {
         Cell at(int x, int y, int z);
+
+        /** Whether the block here may be dug away to get through. */
+        default boolean canDig(int x, int y, int z) {
+            return false;
+        }
+
+        /** Whether a block may be placed here to stand on. */
+        default boolean canPlace(int x, int y, int z) {
+            return false;
+        }
     }
 
     /** Where the player's feet are. */
@@ -43,17 +71,44 @@ public final class PathFinder {
             int dx = x - o.x, dy = y - o.y, dz = z - o.z;
             return Math.sqrt(dx * dx + dy * dy + dz * dz);
         }
+
+        public Pos up(int n) {
+            return new Pos(x, y + n, z);
+        }
+
+        Pos toward(int[] d, int n) {
+            return new Pos(x + d[0] * n, y, z + d[1] * n);
+        }
     }
 
-    /** @param path from the start to the end, or null if there is no way or the search was cut off */
-    public record Result(@Nullable List<Pos> path, boolean cutOff) {}
+    /**
+     * @param path   from the start to the end, or null if there is no way or the search was cut off
+     * @param nearer the way to the place nearest the goal that can be reached, if there is no path and that is nearer
+     *               than the start; else null
+     */
+    public record Result(@Nullable List<Pos> path, boolean cutOff, @Nullable List<Pos> nearer) {}
 
     private record Step(Pos pos, double cost, double estimate) {}
 
+    private record Move(Pos to, double cost) {}
+
+    private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
     private final World world;
+    private final boolean dig, place;
 
     public PathFinder(World world) {
+        this(world, false, false);
+    }
+
+    /**
+     * @param dig   whether the way may go through blocks that can be dug
+     * @param place whether it may go where blocks have to be placed: over gaps, and straight up
+     */
+    public PathFinder(World world, boolean dig, boolean place) {
         this.world = world;
+        this.dig = dig;
+        this.place = place;
     }
 
     /** Finds a path to within {@code range} blocks of the goal, looking at no more than {@code maxSteps} places. */
@@ -63,21 +118,27 @@ public final class PathFinder {
         Map<Pos, Pos> from = new HashMap<>();
         open.add(new Step(start, 0, start.distance(goal)));
         cost.put(start, 0.0);
+        Pos nearest = start;
         int steps = 0;
+        boolean cutOff = false;
         while (!open.isEmpty()) {
             Step s = open.poll();
             if (s.cost > cost.get(s.pos)) continue; // a cheaper way here was found since
-            if (s.pos.distance(goal) <= range) return new Result(path(from, s.pos), false);
-            if (++steps > maxSteps) return new Result(null, true);
-            for (Pos next : neighbors(s.pos)) {
-                double c = s.cost + 1 + 0.5 * Math.abs(next.y - s.pos.y);
-                if (c >= cost.getOrDefault(next, Double.MAX_VALUE)) continue;
-                cost.put(next, c);
-                from.put(next, s.pos);
-                open.add(new Step(next, c, c + next.distance(goal)));
+            if (s.pos.distance(goal) <= range) return new Result(path(from, s.pos), false, null);
+            if (s.pos.distance(goal) < nearest.distance(goal)) nearest = s.pos;
+            if (++steps > maxSteps) {
+                cutOff = true;
+                break;
+            }
+            for (Move next : moves(s.pos)) {
+                double c = s.cost + next.cost;
+                if (c >= cost.getOrDefault(next.to, Double.MAX_VALUE)) continue;
+                cost.put(next.to, c);
+                from.put(next.to, s.pos);
+                open.add(new Step(next.to, c, c + next.to.distance(goal)));
             }
         }
-        return new Result(null, false);
+        return new Result(null, cutOff, nearest.equals(start) ? null : path(from, nearest));
     }
 
     private static List<Pos> path(Map<Pos, Pos> from, Pos end) {
@@ -86,32 +147,97 @@ public final class PathFinder {
         return new ArrayList<>(path);
     }
 
-    private List<Pos> neighbors(Pos p) {
-        List<Pos> out = new ArrayList<>(4);
-        for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-            int x = p.x + d[0], z = p.z + d[1];
-            if (fits(x, p.y, z)) {
-                // Walk over, and fall if there is no floor.
-                for (int drop = 0; drop <= MAX_DROP; drop++) {
-                    if (drop > 0 && world.at(x, p.y - drop, z) != Cell.OPEN) break;
-                    if (world.at(x, p.y - drop - 1, z) != Cell.FLOOR) continue;
-                    out.add(new Pos(x, p.y - drop, z));
-                    break;
+    private Cell at(Pos p) {
+        return world.at(p.x, p.y, p.z);
+    }
+
+    private List<Move> moves(Pos p) {
+        List<Move> out = new ArrayList<>(6);
+        Cell here = at(p);
+        boolean onFloor = at(p.up(-1)) == Cell.FLOOR;
+        // Where blocks were placed to get here, there is no floor in the world yet, nor anything else to hold on to.
+        boolean onPlaced = !onFloor && !here.holds();
+        boolean roomToJump = at(p.up(2)).passable();
+        for (int[] d : SIDES) {
+            Pos n = p.toward(d, 1);
+            if (fits(n)) {
+                Pos landing = landing(n);
+                if (landing != null) {
+                    out.add(new Move(landing, (at(landing) == Cell.WATER ? WATER_COST : 1) + 0.5 * (p.y - landing.y)));
+                    if (landing.y == p.y) {
+                        if (dig) digs(p, n, out); // a step down from open ground
+                        continue;
+                    }
                 }
-            } else if (canStand(new Pos(x, p.y + 1, z)) && world.at(p.x, p.y + 2, p.z) == Cell.OPEN) {
-                out.add(new Pos(x, p.y + 1, z));
+                // Nothing to stand on ahead: jump across, or build a floor.
+                Pos across = p.toward(d, 2);
+                if (onFloor && roomToJump && at(n.up(2)).passable() && softBelow(n) && canStand(across)) out.add(new Move(across, GAP_COST));
+                if (place && (onFloor || onPlaced) && world.canPlace(n.x, n.y - 1, n.z)) out.add(new Move(n, 1 + PLACE_COST));
+            } else {
+                Pos up = n.up(1);
+                if (roomToJump && canStand(up)) out.add(new Move(up, 1.5));
+                if (dig) digs(p, n, out);
             }
+        }
+        if (here == Cell.CLIMB && at(p.up(1)) == Cell.CLIMB && fits(p.up(1))) out.add(new Move(p.up(1), CLIMB_COST));
+        if (at(p.up(-1)) == Cell.CLIMB && fits(p.up(-1))) out.add(new Move(p.up(-1), 1));
+        if (place && (onFloor || onPlaced) && here == Cell.OPEN) {
+            // Straight up, on a pillar of placed blocks.
+            for (int n = 1; n <= MAX_PILLAR && at(p.up(n + 1)).passable() && at(p.up(n)) == Cell.OPEN; n++)
+                out.add(new Move(p.up(n), n * (1 + PLACE_COST)));
         }
         return out;
     }
 
-    /** Whether the player can stand with its feet here: there is room for it, and a floor. */
-    public boolean canStand(Pos p) {
-        return fits(p.x, p.y, p.z) && world.at(p.x, p.y - 1, p.z) == Cell.FLOOR;
+    /** Where the player comes to rest after stepping into a column: there, or at most {@link #MAX_DROP} below. Null if nowhere. */
+    @Nullable
+    private Pos landing(Pos n) {
+        for (int drop = 0; drop <= MAX_DROP; drop++) {
+            Pos q = n.up(-drop);
+            Cell cell = at(q);
+            if (drop > 0 && cell != Cell.OPEN && !cell.holds()) return null;
+            if (cell.holds() || at(q.up(-1)) == Cell.FLOOR) return q;
+        }
+        return null;
     }
 
-    /** Whether there is room for the player's feet and head. */
-    private boolean fits(int x, int y, int z) {
-        return world.at(x, y, z).passable() && world.at(x, y + 1, z).passable();
+    /** Whether a jump across this column that fails ends well: on a floor or in water not far below, past nothing else. */
+    private boolean softBelow(Pos n) {
+        for (int drop = 1; drop <= MAX_MISSED_JUMP; drop++) {
+            Cell cell = at(n.up(-drop));
+            if (cell == Cell.FLOOR || cell.holds()) return true;
+            if (cell != Cell.OPEN) return false;
+        }
+        return false;
+    }
+
+    /** The ways on through blocks that can be dug: level, a step down, and a step up. */
+    private void digs(Pos p, Pos n, List<Move> out) {
+        int level = digCost(n) + digCost(n.up(1));
+        if (level >= 0 && at(n.up(-1)) == Cell.FLOOR) {
+            if (level > 0) out.add(new Move(n, 1 + level * DIG_COST));
+            int below = digCost(n.up(-1));
+            if (below > 0 && at(n.up(-2)) == Cell.FLOOR) out.add(new Move(n.up(-1), 1.5 + (level + below) * DIG_COST));
+        }
+        if (at(n) == Cell.FLOOR) {
+            int up = digCost(p.up(2)) + digCost(n.up(1)) + digCost(n.up(2));
+            if (up > 0) out.add(new Move(n.up(1), 1.5 + up * DIG_COST));
+        }
+    }
+
+    /** 0 if the cell is open, 1 if it can be dug open, and a number so low that sums stay negative if neither. */
+    private int digCost(Pos p) {
+        return at(p).passable() ? 0 : world.canDig(p.x, p.y, p.z) ? 1 : -100;
+    }
+
+    /** Whether the player can stay with its feet here: there is room for it, and a floor or something else to hold it. */
+    public boolean canStand(Pos p) {
+        return fits(p) && (at(p).holds() || at(p.up(-1)) == Cell.FLOOR);
+    }
+
+    /** Whether there is room for the player's feet and head: the feet may be in water, the head not. */
+    public boolean fits(Pos p) {
+        Cell feet = at(p);
+        return (feet.passable() || feet == Cell.WATER) && at(p.up(1)).passable();
     }
 }

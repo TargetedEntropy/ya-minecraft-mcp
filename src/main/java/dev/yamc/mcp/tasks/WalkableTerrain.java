@@ -1,6 +1,9 @@
 package dev.yamc.mcp.tasks;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
@@ -8,27 +11,47 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
 
-/** Which blocks of a level can be walked through and stood on, as it is now. On the thread of the level. */
-public record WalkableTerrain(Level level) implements PathFinder.World {
+/**
+ * Which blocks of a level can be walked through and stood on, as it is now. On the thread of the level.
+ *
+ * @param portal a portal block that the way may end in, or null: other portals are never walked into
+ */
+public record WalkableTerrain(Level level, @Nullable BlockPos portal) implements PathFinder.World {
     /** Harmful, slowing, a likely trap, or leading to another dimension. Nothing to walk through or on. */
     private static final Set<Block> AVOIDED = Set.of(Blocks.MAGMA_BLOCK, Blocks.CACTUS, Blocks.SWEET_BERRY_BUSH, Blocks.WITHER_ROSE,
             Blocks.POWDER_SNOW, Blocks.COBWEB, Blocks.POINTED_DRIPSTONE, Blocks.TRIPWIRE, Blocks.NETHER_PORTAL, Blocks.END_PORTAL, Blocks.END_GATEWAY);
+
+    public WalkableTerrain(Level level) {
+        this(level, null);
+    }
+
+    /** Whether this is a portal that takes the player to another dimension by walking into it. */
+    public static boolean isPortal(BlockState s) {
+        return s.is(Blocks.NETHER_PORTAL) || s.is(Blocks.END_PORTAL);
+    }
 
     @Override
     public PathFinder.Cell at(int x, int y, int z) {
         BlockPos pos = new BlockPos(x, y, z);
         if (!level.isLoaded(pos)) return PathFinder.Cell.BLOCKED;
         BlockState s = level.getBlockState(pos);
+        // The portal that was asked for, and the rest of it: the blocks beside and above it.
+        if (portal != null && isPortal(s) && s.is(level.getBlockState(portal).getBlock()) && pos.distManhattan(portal) <= 4) return PathFinder.Cell.PORTAL;
+        if (s.is(Blocks.WATER)) return PathFinder.Cell.WATER; // not a bubble column, nor a block that only holds water
         if (avoided(s)) return PathFinder.Cell.BLOCKED;
         if (s.getBlock() instanceof DoorBlock d) return d.type().canOpenByHand() || !isClosedDoor(s) ? PathFinder.Cell.DOOR : PathFinder.Cell.BLOCKED;
         if (s.getBlock() instanceof FenceGateBlock) return PathFinder.Cell.DOOR;
+        if (s.is(BlockTags.CLIMBABLE) && !s.is(Blocks.SCAFFOLDING)) return PathFinder.Cell.CLIMB;
         return shape(s.getCollisionShape(level, pos));
     }
 
@@ -44,7 +67,34 @@ public record WalkableTerrain(Level level) implements PathFinder.World {
         if (box.maxY <= 0.2) return PathFinder.Cell.OPEN; // a carpet: the floor is below it
         boolean wide = box.getXsize() >= 0.87 && box.getZsize() >= 0.87;
         // Not lower ones such as slabs, where the feet would be at half a block; nor fences, which are too high to jump on.
-        return wide && box.maxY >= 0.87 && box.maxY <= 1 ? PathFinder.Cell.FLOOR : PathFinder.Cell.BLOCKED;
+        // The frame of an end portal is the lowest that counts.
+        return wide && box.maxY >= 0.8 && box.maxY <= 1 ? PathFinder.Cell.FLOOR : PathFinder.Cell.BLOCKED;
+    }
+
+    /**
+     * Whether a block may be dug away to get through: one that breaks, holds nothing, and has no water or lava beside
+     * or above it, nor sand or gravel above that would fall.
+     */
+    @Override
+    public boolean canDig(int x, int y, int z) {
+        BlockPos pos = new BlockPos(x, y, z);
+        if (!level.isLoaded(pos)) return false;
+        BlockState s = level.getBlockState(pos);
+        if (s.isAir() || !s.getFluidState().isEmpty() || s.hasBlockEntity() || s.getDestroySpeed(level, pos) < 0 || isPortal(s)) return false;
+        if (level.getBlockState(pos.above()).getBlock() instanceof FallingBlock) return false;
+        for (Direction d : Direction.values())
+            if (d != Direction.DOWN && !level.getFluidState(pos.relative(d)).isEmpty()) return false;
+        return true;
+    }
+
+    /** Whether a block may be placed here to stand on: where there is nothing, or water. */
+    @Override
+    public boolean canPlace(int x, int y, int z) {
+        BlockPos pos = new BlockPos(x, y, z);
+        if (!level.isLoaded(pos)) return false;
+        BlockState s = level.getBlockState(pos);
+        FluidState fluid = s.getFluidState();
+        return s.canBeReplaced() && (fluid.isEmpty() || fluid.is(FluidTags.WATER)) && !(s.getBlock() instanceof BaseFireBlock);
     }
 
     /** Whether this is a door or gate that is closed. */

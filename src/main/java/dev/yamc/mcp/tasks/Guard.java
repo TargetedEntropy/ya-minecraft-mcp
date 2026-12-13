@@ -86,6 +86,16 @@ public final class Guard {
         return null;
     }
 
+    /**
+     * For a task that takes the player through a portal: why it must stop while the player is between dimensions or has
+     * just arrived, when the player, the level and the screen are not those it started with. Only time and death.
+     */
+    @Nullable
+    public String stopBetweenDimensions() {
+        if (mc.player != null && mc.player.isDeadOrDying()) return "the player died";
+        return System.currentTimeMillis() > deadline ? "it ran out of time" : null;
+    }
+
     /** Whether the player is still in the menu the task started with, so its slots can be used. */
     public boolean sameMenu() {
         return mc.player == player && player.containerMenu == menu;

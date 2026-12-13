@@ -73,7 +73,7 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
-## Tools (123)
+## Tools (130)
 
 **Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`, `enchant_plan`, `brew_plan`, `map_read`, `portal_link`, `crop_check`, `book_read`, `scoreboard`, `commands`
 - `death_info`: where the player last died (kept by the server, also between sessions), the distance and way there, and, if
@@ -129,7 +129,7 @@ eyes) or direction (`look_at_x/y/z`, `look_at_entity`, `yaw/pitch`) it becomes a
 of the player, without moving the player or sending anything to the server. Up to 32 blocks from the player, loaded chunks
 only, and singleplayer/LAN host only unless enabled for multiplayer (see Config).
 **Fishing:** `fishing_status`, `fish` (casts, waits for a bite and reels in; bites and catches are also `fish_bite` / `fish_caught` events)
-**Building:** `region_save`, `region_compare`, `build_materials`, `spawn_check`. Regions keep block states only, not chest contents or entities, so they are not backups.
+**Building:** `region_save`, `region_compare`, `build_materials`, `build` (a task, see below), `spawn_check`. Regions keep block states only, not chest contents or entities, so they are not backups.
 **Memory** (for each world, kept between sessions): `waypoints`, `waypoint_set`, `waypoint_remove`, `find_item` (searches the containers you have opened, as last seen), `containers_forget`, `find_trade` (searches the trades of villagers and traders whose screen you have opened, with prices and where they were), `trades_forget`
 **Mod development** (for a mod you are building, running in the same client, e.g. `runClient`):
 - `logs`: the game log (every mod, INFO and above) with stack traces, filtered by level, logger and text. ERRORs are also `log_error` events.
@@ -186,16 +186,30 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
   Both wait until done, so you can check what a mod keeps after a reload. `world_list` names the open world, but only
   lists it once it is closed.
 
-**Tasks** (actions done over many ticks, then checked): `transfer_items`, `restock` (tops up chosen items from the open
-container, and can put their extras back), `craft`, `go_to`, `place_block` (places a block at a position, sneaking so
-that a chest there isn't opened) and `use_item` (eats or drinks until it is used up, draws and shoots a bow, raises a
-shield), `eat` (eats the best food carried until you are full) and `equip` (puts on the best armour carried, or one
-item where it belongs) `sleep` (uses a bed and waits until you wake up), `mine` (breaks a block, a vein of ore or a tree's logs with the best
-carried tool, walking to what is out of reach, and picks up the drops) `collect_drops` (walks to items lying nearby
-and picks them up) and `attack` (fights one mob until it is dead, with the best carried weapon and a shield, and picks
-up its drops; never attacks players). They stop when you take damage, a screen opens or closes, the game pauses or time runs out. `go_to` also stops
-when you look around or press another movement, attack or use key; `use_item` and `eat` go on when you take damage, and `attack` until your health is at its `min_health`. Off on
-multiplayer servers by default (see Config).
+**Tasks** (actions done over many ticks, then checked):
+- Items: `transfer_items`, `restock` (tops up chosen items from the open container, and can put their extras back),
+  `craft`, `smelt` (loads the open furnace with an item and enough fuel, waits and takes the results), `trade` (makes
+  an offer of the open villager or wandering trader a number of times).
+- Hands: `place_block` (places a block at a position, sneaking so that a chest there isn't opened), `use_item` (eats or
+  drinks until it is used up, draws and shoots a bow, raises a shield), `eat` (eats the best food carried until you are
+  full), `equip` (puts on the best armour carried, or one item where it belongs), `sleep` (uses a bed and waits until
+  you wake up).
+- Gathering: `mine` (breaks a block, a vein of ore or a tree's logs with the best carried tool, walking to what is out
+  of reach, and picks up the drops), `collect_drops` (walks to items lying nearby and picks them up), `harvest` (breaks
+  the crops that are ready, picks up the drops and replants), `barter` (drops gold for a piglin, waits and picks up
+  what it gives), `attack` (fights one mob until it is dead, with the best carried weapon and a shield, and picks up
+  its drops; never attacks players).
+- Getting around: `go_to` (walks, jumps gaps of one block, climbs ladders and vines, swims at the surface; with `dig`
+  it digs through blocks, with `place` it bridges gaps and builds up), `travel` (goes far in parts as chunks load, and
+  can end by walking into a Nether or End portal and waiting for the other side), `tunnel` (digs a level tunnel or
+  stairs down or up, placing torches, and stops at water, lava, drops and caves).
+- Building: `build` (places the missing blocks of a saved region from your inventory; small builds such as a portal
+  frame).
+
+They stop when you take damage, a screen opens or closes, the game pauses or time runs out. `go_to` and `travel` also
+stop when you look around or press another movement, attack or use key; `use_item` and `eat` go on when you take
+damage, and `attack` until your health is at its `min_health`. Off on multiplayer servers by default (see Config):
+many servers forbid automation.
 
 List tools share the same filters (`namespace`, `query`, which matches the id or the display name, and `regex`) and paging (`page_size`, `cursor` → `next_cursor`).
 

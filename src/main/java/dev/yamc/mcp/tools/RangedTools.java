@@ -36,7 +36,7 @@ final class RangedTools {
 
     /** The reading tool: in the player's group, so that it is there when actions are off. */
     static void registerReading(ToolRegistry r) {
-        r.add(Tool.reading("dragon_status").title("Ender dragon status")
+        r.add(Tool.reading("dragon_status", Tool.From.CLIENT).title("Ender dragon status")
                 .desc("In the End: the end crystals that are left, nearest first (in_cage: inside iron bars, which have to be broken or "
                         + "shot through a gap), the dragon's health, what it is doing (phase) and whether it sits on the fountain (perched: "
                         + "then arrows do not hurt it, but melee does), and whether the exit portal is open. Only what is loaded around "

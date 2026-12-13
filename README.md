@@ -73,7 +73,7 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
-## Tools (137)
+## Tools (138)
 
 **Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`, `enchant_plan`, `brew_plan`, `map_read`, `portal_link`, `crop_check`, `dragon_status`, `book_read`, `scoreboard`, `commands`
 - `death_info`: where the player last died (kept by the server, also between sessions), the distance and way there, and, if

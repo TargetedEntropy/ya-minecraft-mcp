@@ -48,7 +48,7 @@ final class RegionTools {
                 .anyThread()
                 .handler(RegionTools::save));
 
-        r.add(Tool.reading("region_compare").title("Compare with a saved region")
+        r.add(Tool.reading("region_compare", Tool.From.CLIENT).title("Compare with a saved region")
                 .desc("Compares a saved region with the world now: counts and positions of blocks that are missing (now air), wrong (another "
                         + "block or state) or extra (was air). Give x, y, z to compare it with a copy somewhere else (not turned). Blocks in chunks that "
                         + "are not loaded are only counted (unloaded).")
@@ -58,7 +58,7 @@ final class RegionTools {
                 .anyThread()
                 .handler(RegionTools::compare));
 
-        r.add(Tool.reading("build_materials").title("Materials for a region")
+        r.add(Tool.reading("build_materials", Tool.From.CLIENT).title("Materials for a region")
                 .desc("The items needed to build a saved region, how many the player has and how many are missing (missing ones can go to craft_plan). "
                         + "Estimated from the blocks' usual items: it counts doors, beds and tall plants once, and double slabs and stacked candles as several. Blocks "
                         + "without an item (water, fire, portals) are listed in no_item. With only_remaining, blocks already placed are left out.")

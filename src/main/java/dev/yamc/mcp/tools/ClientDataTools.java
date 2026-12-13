@@ -48,14 +48,14 @@ final class ClientDataTools {
     private static final int MAX_TEAMS = 100, MAX_TEAM_MEMBERS = 20;
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("book_read").title("Read a book")
+        r.add(Tool.reading("book_read", Tool.From.CLIENT).title("Read a book")
                 .desc("The pages of a written book or a book and quill the player carries, as the book screen shows them (with "
                         + "the profanity filter if it is on), plus title, author and how often it was copied. Default: the book "
                         + "in the main hand, else the off hand." + UNTRUSTED)
                 .schema(Schema.of().integer("slot", "Inventory slot instead (0-8 hotbar, 9-35 main), as player_inventory numbers them.")
                         .paging(20))
                 .handler(a -> ToolResult.json(bookRead(a))));
-        r.add(Tool.reading("scoreboard").title("Scoreboard")
+        r.add(Tool.reading("scoreboard", Tool.From.BOTH).title("Scoreboard")
                 .desc("The scoreboard: objectives (where each is shown: sidebar, player list, below names), teams, and the "
                         + "player's own scores (up to 100 teams); with objective, all its scores, highest first, a page at a time. On other servers the client only "
                         + "gets the objectives shown somewhere, and the scores in them; in singleplayer (or a LAN world you host) "
@@ -65,7 +65,7 @@ final class ClientDataTools {
                         .paging(50))
                 .anyThread()
                 .handler(a -> ToolResult.json(scoreboard(a))));
-        r.add(Tool.reading("commands").title("Commands")
+        r.add(Tool.reading("commands", Tool.From.CLIENT).title("Commands")
                 .desc("The commands the player may run here, as the server sent them (it leaves out those the player lacks "
                         + "permission for), with short usage like /help. With command (e.g. \"gamerule\" or \"scoreboard "
                         + "objectives\"), every way to complete it, one line each; \"...\" means any command can follow. Check "

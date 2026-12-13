@@ -45,7 +45,7 @@ final class DevTools {
     private enum Reload { ALL, RESOURCES, DATA }
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("logs").title("Game log")
+        r.add(Tool.reading("logs", Tool.From.LOCAL).title("Game log")
                 .desc("Recent lines of the game log (INFO and above, every mod), newest last, with stack traces for exceptions. "
                         + "Filter by level, logger (e.g. your mod id or package) and text; pass the returned latest_seq as since_seq "
                         + "to see only what is new." + UNTRUSTED)
@@ -59,7 +59,7 @@ final class DevTools {
                 .anyThread()
                 .handler(DevTools::logs));
 
-        r.add(Tool.reading("exceptions").title("Exceptions and crash reports")
+        r.add(Tool.reading("exceptions", Tool.From.LOCAL).title("Exceptions and crash reports")
                 .desc("Every distinct exception logged since startup, grouped by where it was thrown (type and top frames), with "
                         + "how often and when it happened and a sample stack trace; plus the newest crash reports. Use package to "
                         + "keep those passing through your mod's code. crash_report reads one report." + UNTRUSTED)
@@ -80,7 +80,7 @@ final class DevTools {
                 .anyThread()
                 .handler(DevTools::reload));
 
-        r.add(Tool.reading("asset_audit").title("Asset audit")
+        r.add(Tool.reading("asset_audit", Tool.From.BOTH).title("Asset audit")
                 .desc("Checks every block, item and entity type of a namespace (mod id) for what makes them show up broken in game: "
                         + "missing translations (raw keys like item.mymod.foo), missing or unreadable blockstate / item model files, "
                         + "models referring to models or textures that do not exist (the purple-black checkerboard), and, in "
@@ -89,7 +89,7 @@ final class DevTools {
                         .integer("limit", "Most entries with problems to list (default 100, max 1000)."))
                 .handler(a -> ToolResult.json(AssetAudit.run(a.reqStr("namespace").trim(), a.integer("limit", 100, 1, 1000)))));
 
-        r.add(Tool.reading("lang_audit").title("Translation audit")
+        r.add(Tool.reading("lang_audit", Tool.From.LOCAL).title("Translation audit")
                 .desc("Compares a namespace's translations in every language with a reference language (default en_us), from the "
                         + "lang files of the loaded resource packs: keys missing (the game falls back to the reference, or shows "
                         + "the key), extra keys (often renamed or removed ones), empty texts, texts using other %s arguments than "

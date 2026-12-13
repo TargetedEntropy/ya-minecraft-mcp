@@ -36,7 +36,7 @@ final class RecipeConflicts {
     private static final int MAX_FOUND = 5000;
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("recipe_conflicts").title("Recipe conflicts")
+        r.add(Tool.reading("recipe_conflicts", Tool.From.BOTH).title("Recipe conflicts")
                 .desc("Pairs of crafting or cooking recipes of the same type that the same items can be used for, but that make "
                         + "different results, so one hides the other. Handles shaped (also mirrored) and shapeless recipes, with example "
                         + "items for each pair. certain=false: a recipe may check more than its items (components, or its own rules), so "

@@ -26,6 +26,7 @@ final class TravelTask extends PhasedTask {
     private static final int MAX_PARTS = 64;
     /** Parts in a row that do not get nearer before giving up. */
     private static final int MAX_STALLS = 2;
+    private static final int START_TRIES = 6;
     /** Ticks after fighting or eating before walking on: the player may be in the air. */
     private static final int AFTER_CARE_TICKS = 15;
     /** Ticks to stay out of a portal before it takes the player again. */
@@ -55,6 +56,8 @@ final class TravelTask extends PhasedTask {
     private double nearest;
     private int parts, stalls, dug, placed;
     private boolean arrived, credits;
+    /** Whether the player started in the portal and found no way out of it. */
+    private boolean shutIn;
 
     /** @param options what the walks may do; with a portal, the way ends in it */
     TravelTask(Guard guard, BlockPos goal, double range, WalkTask.Options options, Care care) {
@@ -96,9 +99,12 @@ final class TravelTask extends PhasedTask {
     private Phase stepOut() {
         // Only where there is a way all the way: not part of it, which may be no step at all.
         WalkTask.Options plain = new WalkTask.Options(false, java.util.List.of(), 0, false, options.portal());
-        for (net.minecraft.core.Direction d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
-            BlockPos out = player.blockPosition().relative(d, 2);
-            if (WalkableTerrain.isPortal(level.getBlockState(out))) continue;
+        BlockPos here = player.blockPosition();
+        java.util.List<BlockPos> places = new java.util.ArrayList<>();
+        for (BlockPos pos : BlockPos.betweenClosed(here.offset(-3, -1, -3), here.offset(3, 1, 3)))
+            if (!WalkableTerrain.isPortal(level.getBlockState(pos)) && !WalkableTerrain.isPortal(level.getBlockState(pos.above()))) places.add(pos.immutable());
+        places.sort(java.util.Comparator.comparingDouble(pos -> pos.distSqr(here)));
+        for (BlockPos out : places) {
             WalkTask walk;
             try {
                 walk = new WalkTask(guard, out, 0, plain);
@@ -109,18 +115,27 @@ final class TravelTask extends PhasedTask {
             parts++;
             return run(walk, result -> WalkTask.playerTookOver(result) ? stop(result.get("stopped").getAsString()) : wait(OUT_OF_PORTAL_TICKS, this::part));
         }
+        shutIn = true;
         return part();
     }
 
     private Phase part() {
+        return part(START_TRIES);
+    }
+
+    /** @param tries how often the walk is still tried if it cannot start: after a fight the player may be in the air */
+    private Phase part(int tries) {
         if (left() <= range) return there();
         WalkTask walk = first;
         first = null;
         if (walk == null) {
             try {
                 walk = new WalkTask(guard, goal, range, options);
-            } catch (ToolException e) {
+            } catch (WalkTask.NoWay e) {
                 return stop("there is no way on from here: " + e.getMessage());
+            } catch (ToolException e) {
+                if (tries <= 1) return stop("there is no way on from here: " + e.getMessage());
+                return wait(AFTER_CARE_TICKS, () -> part(tries - 1));
             }
         }
         parts++;
@@ -209,7 +224,9 @@ final class TravelTask extends PhasedTask {
     /** Stands in the portal until it takes the player. */
     private Phase inPortal(int ticks) {
         if (gone()) return arriving(0);
-        if (ticks > PORTAL_TICKS) return stop("the portal did not take the player");
+        if (ticks > PORTAL_TICKS) return stop("the portal did not take the player" + (shutIn
+                ? ": the player stood in it already, and has to leave it first, but there is no safe place to step out to (magma, lava or a drop "
+                + "around it). Place blocks beside it (place_block), or step out and back by hand (move)" : ""));
         return () -> inPortal(ticks + 1);
     }
 

@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ToolTest {
-    private static final Tool TOOL = Tool.reading("t").schema(Schema.of().str("name", "").paging(5)).handler(a -> null);
+    private static final Tool TOOL = Tool.reading("t", Tool.From.LOCAL).schema(Schema.of().str("name", "").paging(5)).handler(a -> null);
 
     private static JsonObject check(Tool t, String args) {
         JsonObject o = JsonParser.parseString(args).getAsJsonObject();
@@ -21,7 +21,7 @@ class ToolTest {
 
     private enum Mode { SUMMARY, LIST }
 
-    private static final Tool MODES = Tool.reading("m").schema(Schema.of().choice("mode", "", Mode.class)
+    private static final Tool MODES = Tool.reading("m", Tool.From.LOCAL).schema(Schema.of().choice("mode", "", Mode.class)
             .enumStr("level", "", false, "INFO", "WARN")).handler(a -> null);
 
     @Test
@@ -53,7 +53,7 @@ class ToolTest {
         assertDoesNotThrow(() -> check(TOOL, "{\"name\":\"x\",\"cursor\":null}"));
         String message = assertThrows(ToolException.class, () -> check(TOOL, "{\"nmae\":\"x\"}")).getMessage();
         assertTrue(message.contains("'nmae'") && message.contains("name, page_size, cursor"), message);
-        assertThrows(ToolException.class, () -> check(Tool.reading("none").handler(a -> null), "{\"x\":1}"));
+        assertThrows(ToolException.class, () -> check(Tool.reading("none", Tool.From.LOCAL).handler(a -> null), "{\"x\":1}"));
     }
 
     @Test
@@ -68,5 +68,14 @@ class ToolTest {
         on[0] = false;
         assertEquals("group off", r.get("a").gateReason());
         assertTrue(r.visible().isEmpty());
+    }
+
+    @Test
+    void aReadingToolSaysWhereItsDataComesFrom() {
+        Tool client = Tool.reading("c", Tool.From.CLIENT).desc("Reads something").handler(a -> null);
+        assertTrue(client.description().startsWith("Reads something. Data: the client's view"), client.description());
+        Tool server = Tool.reading("s", Tool.From.SERVER).desc("Reads it.").handler(a -> null);
+        assertTrue(server.description().startsWith("Reads it. Data: the world's own server"), server.description());
+        assertEquals("Does it.", Tool.changing("x").desc("Does it.").handler(a -> null).description());
     }
 }

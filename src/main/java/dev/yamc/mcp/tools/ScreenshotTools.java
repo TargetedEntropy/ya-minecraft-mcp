@@ -36,7 +36,7 @@ final class ScreenshotTools {
     private static final double AT_EYES = 0.75;
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("screenshot").title("Screenshot")
+        r.add(Tool.reading("screenshot", Tool.From.CLIENT).title("Screenshot")
                 .desc("Capture the game as a PNG image so you can see what the player sees (including open GUIs). "
                         + "Freecam: give a camera position (x/y/z, or dx/dy/dz from the player's eyes) and/or a direction (look_at_x/y/z, "
                         + "look_at_entity, or yaw/pitch) to see the world from there without moving the player, e.g. dy=20 pitch=90 for a "

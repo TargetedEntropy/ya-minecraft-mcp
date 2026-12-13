@@ -11,7 +11,8 @@ import net.minecraft.core.Direction;
 final class TravelTools {
     private TravelTools() {}
 
-    private static final TaskTools.Timeout TUNNEL = new TaskTools.Timeout(180, 500), TRAVEL = new TaskTools.Timeout(180, 500);
+    private static final TaskTools.Timeout TUNNEL = new TaskTools.Timeout(180, 500), TRAVEL = new TaskTools.Timeout(180, 500),
+            SAIL = new TaskTools.Timeout(120, 500);
 
     static void register(ToolRegistry r) {
         r.add(Gates.action(Tool.destructive("travel")).title("Travel")
@@ -40,6 +41,23 @@ final class TravelTools {
                     int range = a.integer("range", 2, 0, 16);
                     WalkTask.Options options = TaskTools.options(a, true, a.bool("into_portal", false) ? to : null);
                     return guard -> new TravelTask(guard, to, range, options, care);
+                })));
+
+        r.add(Gates.action(Tool.destructive("sail")).title("Sail a boat")
+                .desc("Sails a boat to x, z across water. If the player is not in a boat it gets into an empty one within 4 blocks, or "
+                        + "puts a carried boat or raft on water within 4 blocks and gets in. Then it steers straight at the place and rows; "
+                        + "it does not find a way around land, and stops when the boat gets no nearer (left says how far it still is: "
+                        + "sail to a point around the land first). With get_off=true the player gets out on arrival; the boat stays "
+                        + "there (break it with attack to take it along). To steer by hand use move: left and right turn a boat." + TaskTools.STOPS)
+                .schema(SAIL.addTo(Schema.of().reqNumber("x", "X to sail to.").reqNumber("z", "Z to sail to.")
+                        .number("range", "How close is close enough, in blocks (default 3).")
+                        .bool("get_off", "Get out of the boat on arrival (default false).")))
+                .anyThread()
+                .handler(a -> SAIL.run(a, () -> {
+                    double x = a.reqDbl("x"), z = a.reqDbl("z"), range = a.dbl("range", 3);
+                    if (range < 1 || range > 64) throw new dev.yamc.mcp.mcp.ToolException("range must be 1 to 64.");
+                    boolean getOff = a.bool("get_off", false);
+                    return guard -> new SailTask(guard, x, z, range, getOff);
                 })));
 
         r.add(Gates.action(Tool.destructive("tunnel")).title("Dig a tunnel")

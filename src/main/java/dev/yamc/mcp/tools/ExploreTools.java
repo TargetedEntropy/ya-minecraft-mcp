@@ -56,7 +56,7 @@ final class ExploreTools {
     private static final int MAX_PORTAL_BLOCKS = 23 * 23;
 
     static void register(ToolRegistry r) {
-        r.add(Tool.reading("portal_link").title("Portal link")
+        r.add(Tool.reading("portal_link", Tool.From.BOTH).title("Portal link")
                 .desc("Where a Nether portal at a place leads: the matching coordinates in the other dimension (Overworld x, z / 8 in "
                         + "the Nether, and back), and how far the game looks there for an existing portal. In singleplayer or a LAN "
                         + "world you host it also finds the portal the game would use, and whether that one leads back to this one "
@@ -66,7 +66,7 @@ final class ExploreTools {
                         .integer("z", "Z"))
                 .anyThread()
                 .handler(a -> ToolResult.json(portalLink(a))));
-        r.add(Tool.reading("crop_check").title("Check crops")
+        r.add(Tool.reading("crop_check", Tool.From.CLIENT).title("Check crops")
                 .desc("Crops near the player and how grown they are: per crop, how many are ready to harvest and how many are still "
                         + "growing (by stage), and where the ready ones are, nearest first. Covers wheat-like crops (also modded ones "
                         + "built the same way), nether wart, cocoa, sweet berries, pitcher plants and glow berries. Only loaded "

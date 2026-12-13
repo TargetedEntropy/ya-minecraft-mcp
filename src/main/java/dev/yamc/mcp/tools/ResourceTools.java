@@ -31,7 +31,7 @@ final class ResourceTools {
                 .handler(a -> SMELT.run(a, () -> {
                     Item item = a.has("item") ? Ctx.item(a.reqStr("item")) : null, fuel = a.has("fuel") ? Ctx.item(a.reqStr("fuel")) : null;
                     if (item == null && (a.has("count") || a.has("fuel") || a.has("fuel_count"))) throw new ToolException("count, fuel and fuel_count need item.");
-                    int count = a.integer("count", 64, 1, 64), fuelCount = a.integer("fuel_count", -1, 0, 64);
+                    int count = a.integer("count", 64, 1, 64), fuelCount = a.has("fuel_count") ? a.integer("fuel_count", 0, 0, 64) : -1;
                     boolean wait = a.bool("wait", true);
                     return guard -> new SmeltTask(guard, item, count, fuel, fuelCount, wait);
                 })));

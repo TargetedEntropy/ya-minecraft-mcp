@@ -9,7 +9,9 @@ from pathlib import Path
 from launcher import Launcher
 from worlds import Worlds
 
-PORT = 25599
+DEFAULT_PORT = 25599
+# Another port lets a second test run beside one that is running, from another copy of the project.
+PORT = int(os.environ.get("YAMC_SMOKE_PORT", DEFAULT_PORT))
 FAILED = re.compile(r"Incompatible mods found|Crash report|---- Minecraft Crash|Mixin apply.* failed|BUILD FAILED")
 DETAILS = re.compile(r"ERROR|Exception|error:|requires|Caused by")
 
@@ -64,6 +66,15 @@ class Game:
             text = fml.read_text() if fml.exists() else "earlyWindowControl = false\n"
             fml.write_text(text.replace("earlyWindowControl = true", "earlyWindowControl = false"))
 
+    def _set_port(self):
+        """Makes the mod listen on PORT: in its config if it has one, or else in a new one, which the mod completes."""
+        file = self.dir / "config" / ("yamcmcp-client.toml" if self.neoforge else "yamcmcp.properties")
+        if file.exists():
+            file.write_text(re.sub(r"(?m)^(\s*port\s*=\s*)\d+", lambda m: m[1] + str(PORT), file.read_text()))
+        elif PORT != DEFAULT_PORT:
+            file.parent.mkdir(exist_ok=True)
+            file.write_text(f"[server]\n\tport = {PORT}\n" if self.neoforge else f"port={PORT}\n")
+
     def start(self, timeout=600, server=None):
         """Starts the game in a new flat world, or on a server (host:port), and waits until the mod's server is up."""
         deadline = time.monotonic() + 30  # for a game that is still closing
@@ -72,6 +83,7 @@ class Game:
         if port_busy():
             raise StartError(f"port {PORT} already in use (another client running?)")
         self._prepare()
+        self._set_port()
         self.worlds.delete_all()  # of runs that did not end normally
         if server:
             where = f"-PjoinServer={server}"

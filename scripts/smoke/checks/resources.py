@@ -6,6 +6,7 @@ def run(h):
     harvesting(h)
     trading(h)
     bartering(h)
+    building(h)
 
 
 def smelting(h):
@@ -104,3 +105,34 @@ def bartering(h):
                 and all(e["item"] != "minecraft:gold_ingot" for e in done["picked_up"]), done)
     finally:
         h.do("difficulty peaceful", "kill @e[type=!minecraft:player,distance=..40]", "clear @s")
+
+
+def building(h):
+    """A portal frame, four wide and five high, three blocks south of the player."""
+    x, y, z = h.area()
+    frame = f"{x} {y} {z + 3} {x + 3} {y + 4} {z + 3}"
+    h.do(f"fill {frame} minecraft:obsidian", f"fill {x + 1} {y + 1} {z + 3} {x + 2} {y + 3} {z + 3} minecraft:air")
+    h.until("the frame is there", lambda: h.call("block_at", x=x + 3, y=y + 4, z=z + 3)["id"] == "minecraft:obsidian")
+    h.works("region_save", "different_states", name="smoke-portal", x1=x, y1=y, z1=z + 3, x2=x + 3, y2=y + 4, z2=z + 3)
+    h.do(f"fill {frame} minecraft:air", "give @s minecraft:obsidian 10")
+    h.until("the frame is gone", lambda: h.call("block_at", x=x, y=y, z=z + 3)["id"] == "minecraft:air")
+    h.has(**{"minecraft:obsidian": 10})
+    h.refuses("build", "Saved: ", name="nope")
+
+    part = h.call("build", name="smoke-portal")
+    h.check("build places what is carried, lowest first, and says what is missing",
+            not part["confirmed"] and part["placed"] == 10 and part["remaining"] == 4 and part["missing_items"] == {"minecraft:obsidian": 4}
+            and part["not_placed"] == {"no_item": 4} and "stopped" not in part, part)
+    h.do("give @s minecraft:obsidian 4")
+    h.has(**{"minecraft:obsidian": 4})
+    rest = h.call("build", name="smoke-portal")
+    h.check("build finishes the frame, walking to what is out of reach",
+            rest["confirmed"] and rest["placed"] == 4 and rest["remaining"] == 0 and h.call("region_compare", name="smoke-portal")["same"], rest)
+
+    h.do("give @s minecraft:flint_and_steel")
+    h.has(**{"minecraft:flint_and_steel": 1})
+    h.tp(x + 1, y, z + 1)
+    lit = h.call("place_block", x=x + 1, y=y + 1, z=z + 3, item="minecraft:flint_and_steel")
+    h.check("place_block lights the portal with flint and steel",
+            lit["confirmed"] and h.call("block_at", x=x + 2, y=y + 2, z=z + 3)["id"] == "minecraft:nether_portal", lit)
+    h.do(f"fill {frame} minecraft:air", "clear @s")

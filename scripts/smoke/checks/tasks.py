@@ -28,7 +28,7 @@ def walking(h):
     place()
     walked = h.call("go_to", **goal)
     h.check("go_to opens a door, steps up and arrives", walked["confirmed"], walked)
-    h.refuses("go_to", "no way to walk", x=x + 12, y=y, z=z)
+    h.refuses("go_to", "no way there on foot", x=x + 12, y=y, z=z)
 
     def stops(reason, interrupt, when=""):
         place()

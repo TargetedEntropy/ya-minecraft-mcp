@@ -29,7 +29,8 @@ import java.util.function.BooleanSupplier;
 final class BarterTask extends PhasedTask {
     static final int RANGE = 16;
     /** How near the piglin the gold is dropped from: near enough for it to see, far enough not to pick it up again. */
-    private static final double NEAR = 4;
+    private static final double NEAR = 6;
+    private static final int APPROACHES = 4;
     /** Ticks with no gold lying there and none in the piglin's hand before it is over: a piglin looks at an ingot for 6 seconds. */
     private static final int QUIET_TICKS = 40;
     /** Ticks for the piglin to take the first ingot before giving up. */
@@ -63,15 +64,20 @@ final class BarterTask extends PhasedTask {
 
     @Override
     protected Phase begin() {
+        return approach(0);
+    }
+
+    /** Goes near the piglin, again if it walked on meanwhile. */
+    private Phase approach(int tries) {
         if (player.distanceTo(piglin) <= NEAR) return hold();
+        if (tries >= APPROACHES) return stop("the piglin keeps walking away");
         WalkTask walk;
         try {
-            walk = new WalkTask(guard, piglin.blockPosition(), NEAR - 1);
+            walk = new WalkTask(guard, piglin.blockPosition(), NEAR - 2);
         } catch (ToolException e) {
             return stop("there is no way to walk to the piglin: " + e.getMessage());
         }
-        return run(walk, result -> WalkTask.playerTookOver(result) ? stop(result.get("stopped").getAsString())
-                : player.distanceTo(piglin) <= NEAR + 2 ? hold() : stop("the piglin could not be reached"));
+        return run(walk, result -> WalkTask.playerTookOver(result) ? stop(result.get("stopped").getAsString()) : approach(tries + 1));
     }
 
     /** Takes the gold in the hand and looks at the piglin's feet, so that it lands in front of it. */

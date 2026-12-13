@@ -150,19 +150,20 @@ final class HandTools {
                         + "up to the mob, hits each time the attack has recharged, raises a shield from the off hand in between, and backs "
                         + "away from a creeper that is about to explode. Give entity_id (from nearby_entities), or type for the nearest mob "
                         + "of that kind within " + ATTACK_RANGE + " blocks, or neither for the mob under the crosshair. It walks straight at the "
-                        + "mob (it does not find a way around walls, and will not step into lava, fire or a deep drop), does not attack "
-                        + "players, and fights only this one mob: others may join in. Unlike other tasks it goes on when the player is "
+                        + "mob (it does not find a way around walls, and will not step into lava, fire or a deep drop), and fights only "
+                        + "this one mob: others may join in. Another player is only fought when given by player (a name) or entity_id, "
+                        + "and only if the player has allowed it (tools.attackPlayers, off by default): for defence, never to start a fight. Unlike other tasks it goes on when the player is "
                         + "hurt, until health is at or below min_health; then eat or get away. Also stops if a screen opens or closes, the "
                         + "game pauses or time runs out. Off on multiplayer servers unless the player allows it (tools.tasksOnMultiplayer).")
                 .schema(ATTACK.addTo(Schema.of().integer("entity_id", "The mob's entity id.")
                         .str("type", "Entity type id, e.g. minecraft:zombie: the nearest one.")
+                        .str("player", "A player's name, if tools.attackPlayers allows it.")
                         .number("min_health", "Stop when the player's health is at or below this (default 8 = 4 hearts; 0 = fight to the death).")
                         .bool("collect", "Pick up the drops afterwards (default true).")))
                 .anyThread()
                 .handler(a -> ATTACK.run(a, seconds -> Guard.downTo(seconds, (float) minHealth(a)), () -> {
                     float minHealth = (float) minHealth(a);
                     boolean collect = a.bool("collect", true);
-                    if (a.has("entity_id") && a.has("type")) throw new ToolException("Give entity_id or type, not both.");
                     return guard -> new AttackTask(guard, target(a), minHealth, collect);
                 })));
     }
@@ -175,11 +176,28 @@ final class HandTools {
 
     /** The mob to attack. Client thread. */
     static Entity target(Args a) {
+        return target(a, ATTACK_RANGE);
+    }
+
+    /** A player by name, as far as the client has them. */
+    static Entity playerNamed(String name, double range) {
+        var me = Ctx.player();
+        for (var p : Ctx.level().players())
+            if (p != me && p.isAlive() && dev.yamc.mcp.util.Mc.profileName(p.getGameProfile()).equalsIgnoreCase(name) && p.distanceTo(me) <= range) return p;
+        throw new ToolException("No player named '" + name + "' is within " + (int) range + " blocks. See players_online and nearby_entities.");
+    }
+
+    static Entity target(Args a, double range) {
+        int given = (a.has("entity_id") ? 1 : 0) + (a.has("type") ? 1 : 0) + (a.has("player") ? 1 : 0);
+        if (given > 1) throw new ToolException("Give only one of entity_id, type and player.");
+        if (a.has("player")) return playerNamed(a.reqStr("player"), range);
         if (a.has("entity_id")) return Ctx.entity(a.reqInt("entity_id"));
         if (a.has("type")) {
             var id = a.reqId("type");
             if (!BuiltInRegistries.ENTITY_TYPE.containsKey(id)) throw new ToolException("Unknown entity type '" + id + "'. Use registry_entries with registry=minecraft:entity_type.");
-            return AttackTask.nearest(Regs.value(BuiltInRegistries.ENTITY_TYPE, id), ATTACK_RANGE);
+            // Never the nearest player, whoever that is: a player is named.
+            if (id.toString().equals("minecraft:player")) throw new ToolException("Give player (a name) or entity_id to target a player.");
+            return AttackTask.nearest(Regs.value(BuiltInRegistries.ENTITY_TYPE, id), range);
         }
         if (Ctx.mc().hitResult instanceof EntityHitResult hit) return hit.getEntity();
         throw new ToolException("Give entity_id or type: the crosshair is not on a mob.");

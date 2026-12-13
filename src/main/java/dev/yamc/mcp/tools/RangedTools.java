@@ -53,11 +53,13 @@ final class RangedTools {
                         + "Give entity_id (from nearby_entities), or type for the nearest of that kind within " + ShootTask.RANGE
                         + " blocks, or x, y, z (e.g. a block to hit). Up to shots arrows, until the target is dead. It stops when "
                         + "the target cannot be seen from where the player stands (a wall, a fence, a cage), does not move the player, "
-                        + "and does not shoot at players. Like attack it goes on when "
+                        + "and shoots at another player only when given by player (a name) or entity_id and the player has allowed "
+                        + "it (tools.attackPlayers, off by default). Like attack it goes on when "
                         + "the player is hurt, until health is at or below min_health. Also stops if a screen opens or closes, the game "
                         + "pauses or time runs out. Off on multiplayer servers unless the player allows it (tools.tasksOnMultiplayer).")
                 .schema(SHOOT.addTo(Schema.of().integer("entity_id", "The target's entity id.")
                         .str("type", "Entity type id, e.g. minecraft:blaze or minecraft:end_crystal: the nearest one.")
+                        .str("player", "A player's name, if tools.attackPlayers allows it.")
                         .number("x", "Or a position to shoot at: X.").number("y", "Y.").number("z", "Z.")
                         .integer("shots", "How many arrows at most (default 1, max " + ShootTask.MAX_SHOTS + ").")
                         .number("min_health", "Stop when the player's health is at or below this (default 8 = 4 hearts; 0 = go on to the death).")))
@@ -65,7 +67,7 @@ final class RangedTools {
                 .handler(a -> SHOOT.run(a, seconds -> Guard.downTo(seconds, (float) HandTools.minHealth(a)), () -> {
                     float minHealth = (float) HandTools.minHealth(a);
                     int shots = a.integer("shots", 1, 1, ShootTask.MAX_SHOTS);
-                    boolean place = a.has("x") || a.has("y") || a.has("z"), mob = a.has("entity_id") || a.has("type");
+                    boolean place = a.has("x") || a.has("y") || a.has("z"), mob = a.has("entity_id") || a.has("type") || a.has("player");
                     if (place == mob) throw new ToolException("Give entity_id, or type, or x, y and z.");
                     if (a.has("entity_id") && a.has("type")) throw new ToolException("Give entity_id or type, not both.");
                     Vec3 point = place ? new Vec3(a.reqDbl("x"), a.reqDbl("y"), a.reqDbl("z")) : null;
@@ -89,11 +91,7 @@ final class RangedTools {
 
     /** The mob to shoot at: as for attack, but farther away. Client thread. */
     private static Entity target(Args a) {
-        if (a.has("entity_id")) return Ctx.entity(a.reqInt("entity_id"));
-        var id = a.reqId("type");
-        if (!net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.containsKey(id))
-            throw new ToolException("Unknown entity type '" + id + "'. Use registry_entries with registry=minecraft:entity_type.");
-        return AttackTask.nearest(Regs.value(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE, id), ShootTask.RANGE);
+        return HandTools.target(a, ShootTask.RANGE);
     }
 
     private static JsonObject dragonStatus() {

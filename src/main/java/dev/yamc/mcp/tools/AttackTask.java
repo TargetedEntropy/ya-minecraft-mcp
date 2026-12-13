@@ -70,7 +70,7 @@ final class AttackTask extends PhasedTask {
         this.collect = collect;
         if (McClient.screen(mc) != null) throw new ToolException("A screen is open. Close it first (close_screen).");
         if (target == player) throw new ToolException("That is the player.");
-        if (target instanceof Player) throw new ToolException("This tool does not attack players.");
+        if (target instanceof Player && !dev.yamc.mcp.platform.Settings.ATTACK_PLAYERS.get()) throw new ToolException("Targeting players is off (config: tools.attackPlayers=false). Only the player can turn this on.");
         if (!target.isAlive() || !target.isAttackable()) throw new ToolException(target.getName().getString() + " cannot be attacked.");
         if (player.getHealth() <= minHealth) throw new ToolException("The player's health (" + Json.round(player.getHealth())
                 + ") is already at or below min_health (" + Json.round(minHealth) + "). Eat or rest first, or lower min_health.");

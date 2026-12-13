@@ -202,7 +202,7 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
   of reach, and picks up the drops), `collect_drops` (walks to items lying nearby and picks them up), `harvest` (breaks
   the crops that are ready, picks up the drops and replants), `barter` (drops gold for a piglin, waits and picks up
   what it gives), `attack` (fights one mob until it is dead, with the best carried weapon and a shield, and picks up
-  its drops; never attacks players).
+  its drops; fights another player only when named and `tools.attackPlayers` is on).
 - Getting around: `go_to` (walks, jumps gaps of one block, climbs ladders and vines, swims at the surface; with `dig`
   it digs through blocks, with `place` it bridges gaps and builds up), `travel` (goes far in parts as chunks load, and
   can end by walking into a Nether or End portal and waiting for the other side), `tunnel` (digs a level tunnel or
@@ -210,7 +210,7 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
 - Building: `build` (places the missing blocks of a saved region from your inventory; small builds such as a portal
   frame).
 - Nether and End: `shoot` (aims a bow or crossbow at a mob or a position, allowing for the arrow's fall and the
-  target's movement, and says whether it hit; never shoots at players), `eye_throw` (throws an eye of ender and gives
+  target's movement, and says whether it hit; shoots at another player only when named and `tools.attackPlayers` is on), `eye_throw` (throws an eye of ender and gives
   the direction to the stronghold; with a second throw from another place, where the two cross), `enchant` (puts an
   item and lapis in the open enchanting table and picks an option), `anvil` (combines two items or renames one in the
   open anvil if you have the levels: the steps of `enchant_plan`), `brew` (one step of `brew_plan` in the open brewing
@@ -240,6 +240,7 @@ added to your file with their defaults, and your own settings stay as they are.
 - `tools.rememberTrades` (true): remember the trades of the villagers and traders whose screen you open, for `find_trade`.
   Turning it off keeps what was saved before; `trades_forget` deletes it for the current world.
 - `tools.tasksOnMultiplayer` (false): allow the task tools (such as `craft`, `go_to` and `place_block`) on multiplayer servers. Many servers forbid automation.
+- `tools.attackPlayers` (false): let `attack` and `shoot` target another player, when one is named (`player`) or given by `entity_id`. For defending yourself; they never pick a player by themselves. Most servers have rules about fighting players.
 - `tools.freecamMaxDistance` (32): how far the screenshot camera may go from the player; 0 turns freecam off.
 - `tools.freecamOnMultiplayer` (false): allow freecam on multiplayer servers. Many servers count freecam as cheating, since it
   can see through walls.

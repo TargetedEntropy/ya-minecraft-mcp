@@ -63,7 +63,7 @@ final class ShootTask extends PhasedTask {
         this.shots = shots;
         if (McClient.screen(mc) != null) throw new ToolException("A screen is open. Close it first (close_screen).");
         if (target == player) throw new ToolException("That is the player.");
-        if (target instanceof Player) throw new ToolException("This tool does not shoot at players.");
+        if (target instanceof Player && !dev.yamc.mcp.platform.Settings.ATTACK_PLAYERS.get()) throw new ToolException("Targeting players is off (config: tools.attackPlayers=false). Only the player can turn this on.");
         if (target != null && !target.isAlive()) throw new ToolException(target.getName().getString() + " is not alive.");
         if (!Hands.carries(player, ShootTask::isWeapon)) throw new ToolException("The player carries no bow or crossbow.");
         if (player.getHealth() <= minHealth) throw new ToolException("The player's health (" + Json.round(player.getHealth())

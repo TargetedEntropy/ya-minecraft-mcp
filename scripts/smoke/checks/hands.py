@@ -216,6 +216,10 @@ def fighting(h):
             pig["killed"] and pig["confirmed"] and pig["weapon"] == "minecraft:iron_sword" and 2 <= pig["hits"] <= 4
             and any(e["item"] == "minecraft:porkchop" for e in pig["picked_up"]) and held(h) == "minecraft:iron_sword", pig)
 
+    h.refuses("attack", "No player named", player="Nobody")
+    h.refuses("attack", "Give player (a name) or entity_id", type="minecraft:player")
+    h.refuses("attack", "Give only one of", type="minecraft:pig", player="Nobody")
+    h.refuses("shoot", "No player named", player="Nobody")
     try:  # hostile mobs only exist above peaceful
         h.do("difficulty easy", "item replace entity @s armor.chest with minecraft:iron_chestplate",
              "item replace entity @s weapon.offhand with minecraft:shield", f"summon minecraft:husk {x - 5} {y} {z + 4}")

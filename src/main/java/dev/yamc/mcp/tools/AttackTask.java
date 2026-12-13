@@ -112,10 +112,11 @@ final class AttackTask extends PhasedTask {
         player.lookAt(EntityAnchorArgument.Anchor.EYES, target.getBoundingBox().getCenter());
 
         boolean fleeing = target instanceof Creeper c && c.getSwellDir() > 0;
-        boolean forward = !fleeing && distance > reach - 0.8 && safeAhead();
+        boolean forward = !fleeing && distance > reach - 0.8 && safe(1);
         if (distance > reach && isStuck(distance)) return stop("could not get closer than " + Json.round(closest) + " blocks to the target");
         mc.options.keyUp.setDown(forward);
-        mc.options.keyDown.setDown(fleeing || distance < 1);
+        // Not backwards into lava or off a ledge either: a room with a fight in it may have both.
+        mc.options.keyDown.setDown((fleeing || distance < 1) && safe(-1));
         mc.options.keyJump.setDown(player.isInWater() || forward && player.horizontalCollision && player.onGround());
 
         boolean ready = player.getAttackStrengthScale(0) >= 1;
@@ -148,9 +149,13 @@ final class AttackTask extends PhasedTask {
         return ++ticksSinceCloser > STUCK_TICKS;
     }
 
-    /** Whether the next block toward the target has ground within a short drop, and no lava or fire. */
-    private boolean safeAhead() {
-        Vec3 to = target.position().subtract(player.position());
+    /**
+     * Whether the next block toward the target, or away from it, has ground within a short drop, and no lava or fire.
+     *
+     * @param way 1 for toward the target, -1 for away from it
+     */
+    private boolean safe(int way) {
+        Vec3 to = target.position().subtract(player.position()).scale(way);
         Vec3 flat = new Vec3(to.x, 0, to.z);
         if (flat.lengthSqr() < 0.01) return true;
         BlockPos ahead = BlockPos.containing(player.position().add(flat.normalize()).add(0, 0.2, 0));

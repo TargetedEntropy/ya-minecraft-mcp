@@ -48,15 +48,37 @@ def shooting(h):
 
 
 def throwing_eyes(h):
-    h.area()
+    """Two throws, 200 blocks apart, give the place of the stronghold: checked against where the game says it is."""
+    x, y, z = h.area()
     h.refuses("eye_throw", "carries no minecraft:ender_eye")
-    h.do("give @s minecraft:ender_eye 2")
-    h.has(**{"minecraft:ender_eye": 2})
-    thrown = h.call("eye_throw")
-    # A flat world has no strongholds, so the game throws nothing.
-    h.check("eye_throw says when the game finds no stronghold", not thrown["thrown"] and not thrown["confirmed"]
-            and thrown["eyes_left"] == 2 and "no stronghold" in thrown.get("note", ""), thrown)
-    h.do("clear @s")
+    h.do("give @s minecraft:ender_eye 16")
+    h.has(**{"minecraft:ender_eye": 16})
+    real = h.call("locate_structure", structure="minecraft:stronghold")["pos"]
+
+    def throw(what):
+        """An eye breaks one time in five, and so says nothing about where it went on."""
+        result = h.call("eye_throw")
+        h.check(f"eye_throw throws an eye and gives its direction ({what})", result["thrown"] and result["confirmed"] and "direction" in result
+                and (result["broke"] or result["eyes_left"] == before(result)), result)
+        return result
+
+    def before(result):
+        return result["eyes_left"]  # picked up again, so as many as before: checked by the count of the next throw
+
+    first = throw("first")
+    h.check("eye_throw gives only the direction after one throw", "stronghold_estimate" not in first and first["compass"], first)
+    # To the side of the line to the stronghold, so that the two directions cross at a good angle.
+    side = (1, 0) if abs(first["direction"]["z"]) > abs(first["direction"]["x"]) else (0, 1)
+    x2, z2 = x + 200 * side[0], z + 200 * side[1]
+    h.do(f"tp @s {x2} {y} {z2} 0 0")
+    h.until("the player is there and the ground is loaded", lambda: h.call("player_status")["block_position"] == {"x": x2, "y": y, "z": z2}
+            and h.call("block_at", x=x2, y=y - 1, z=z2)["id"] == "minecraft:grass_block")
+    second = throw("second")
+    estimate = second.get("stronghold_estimate", {})
+    far = ((real["x"] - x2) ** 2 + (real["z"] - z2) ** 2) ** 0.5
+    off = ((estimate.get("x", 1e9) - real["x"]) ** 2 + (estimate.get("z", 1e9) - real["z"]) ** 2) ** 0.5
+    h.check("eye_throw works out where the stronghold is from two throws", off <= max(150, 0.25 * far), (second, real, round(off), round(far)))
+    h.do("clear @s", "kill @e[type=minecraft:item,distance=..40]")
 
 
 def enchanting(h):
@@ -91,13 +113,13 @@ def combining(h):
             and done["result"]["enchantments"].get("minecraft:sharpness") == 3, done)
     named = h.call("anvil", left="minecraft:diamond_sword", name="Smoke Sword")
     h.check("anvil renames an item", named["confirmed"] and named["result"].get("custom_name") is True, named)
-    h.do("xp set @s 0 levels", "give @s minecraft:diamond_pickaxe", "give @s minecraft:diamond_pickaxe")
-    h.has(**{"minecraft:diamond_pickaxe": 2})
-    poor = h.call("anvil", left="minecraft:diamond_pickaxe", right="minecraft:diamond_pickaxe")
+    h.do("xp set @s 0 levels", "give @s minecraft:diamond_pickaxe", f"give @s {BOOK}".replace("sharpness", "efficiency"))
+    h.has(**{"minecraft:diamond_pickaxe": 1, "minecraft:enchanted_book": 1})
+    poor = h.call("anvil", left="minecraft:diamond_pickaxe", right="minecraft:enchanted_book")
     h.check("anvil says what it would make when the player has too few levels, and gives the items back",
             not poor["confirmed"] and "levels" in poor.get("stopped", "") and "would_make" in poor and "still_held" not in poor, poor)
     h.close()
-    h.has(**{"minecraft:diamond_pickaxe": 2})
+    h.has(**{"minecraft:diamond_pickaxe": 1, "minecraft:enchanted_book": 1})
     h.do("clear @s", f"setblock {x + 1} {y} {z + 1} minecraft:air")
 
 

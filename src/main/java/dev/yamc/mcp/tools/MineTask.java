@@ -105,13 +105,7 @@ final class MineTask extends PhasedTask {
         BlockPos pos = todo.stream().min(Comparator.comparingDouble(p -> eye.distanceToSqr(Vec3.atCenterOf(p)))).orElseThrow();
         if (MineJob.inReach(player, pos)) return breakBlock(pos);
         if (!walkedTo.add(pos)) return giveUp(pos);
-        WalkTask walk;
-        try {
-            walk = WalkTask.toReach(guard, pos, walking);
-        } catch (ToolException e) {
-            return giveUp(pos);
-        }
-        return run(walk, result -> WalkTask.playerTookOver(result) ? stop(result.get("stopped").getAsString()) : next());
+        return walk(() -> WalkTask.toReach(guard, pos, walking), result -> next(), why -> giveUp(pos));
     }
 
     private Phase giveUp(BlockPos pos) {
@@ -175,6 +169,8 @@ final class MineTask extends PhasedTask {
         o.addProperty("input_sent", true);
         o.addProperty("confirmed", stopped == null && mined == wanted);
         if (stopped != null) o.addProperty("stopped", stopped);
+        else if (mined < wanted && notReached.isEmpty()) o.addProperty("note", "Some blocks were no longer " + Regs.name(kind)
+                + " when their turn came: something else broke or changed them.");
         else if (!notReached.isEmpty()) o.addProperty("note", "Some blocks are out of reach and there is no way to walk closer: they may be behind "
                 + "something (dig=true digs a way) or too high (build up with place_block).");
         return o;

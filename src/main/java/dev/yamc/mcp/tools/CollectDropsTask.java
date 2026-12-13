@@ -28,19 +28,16 @@ final class CollectDropsTask extends PhasedTask {
     private static final int MAX_ITEMS = 48;
     /** Ticks to wait next to an item: one that was just dropped cannot be picked up at once. */
     private static final int PICK_UP_TICKS = 45;
-    /** How often to try to start walking to an item, and the ticks between tries. */
-    private static final int START_TRIES = 4, RETRY_TICKS = 10;
 
     private final Minecraft mc = Ctx.mc();
     private final LocalPlayer player = Ctx.player();
+    private final net.minecraft.world.level.Level level = Ctx.level();
     private final @Nullable Item item;
     private final Map<Item, Integer> before = Inventories.counts(player.getInventory(), false);
     private final int radius;
     private final WalkTask.Options options;
     /** Items there was no way to walk to, or that were not picked up in time. */
     private final Set<ItemEntity> givenUp = new HashSet<>();
-    /** How often walking to an item could not start: it may still be falling, or the player may be. */
-    private final Map<ItemEntity, Integer> tries = new HashMap<>();
     private int unreachable;
     private @Nullable String firstProblem;
 
@@ -64,7 +61,7 @@ final class CollectDropsTask extends PhasedTask {
 
     /** The items lying within the radius now: some drop later than others. */
     private List<ItemEntity> lying(int around) {
-        return Ctx.level().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(around), this::wanted);
+        return level.getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(around), this::wanted);
     }
 
     @Override
@@ -77,19 +74,9 @@ final class CollectDropsTask extends PhasedTask {
         ItemEntity drop = lying(radius).stream().filter(e -> !givenUp.contains(e)).min(Comparator.comparingDouble(e -> e.distanceToSqr(player))).orElse(null);
         if (drop == null) return done();
         if (drop.distanceTo(player) < 1.2) return waitFor(drop, PICK_UP_TICKS, done);
-        WalkTask walk;
-        try {
-            walk = new WalkTask(guard, drop.blockPosition(), 1, options);
-        } catch (WalkTask.NoWay e) {
-            return skip(drop, e.getMessage(), done);
-        } catch (ToolException e) { // the player may be falling: that passes
-            if (tries.merge(drop, 1, Integer::sum) < START_TRIES) return wait(RETRY_TICKS, () -> next(done));
-            return skip(drop, e.getMessage(), done);
-        }
-        return run(walk, result -> {
-            if (WalkTask.playerTookOver(result)) return stop(result.get("stopped").getAsString());
-            return result.get("confirmed").getAsBoolean() ? waitFor(drop, PICK_UP_TICKS, done) : skip(drop, result.get("stopped").getAsString(), done);
-        });
+        return walk(() -> new WalkTask(guard, drop.blockPosition(), 1, options),
+                result -> result.get("confirmed").getAsBoolean() ? waitFor(drop, PICK_UP_TICKS, done) : skip(drop, result.get("stopped").getAsString(), done),
+                why -> skip(drop, why, done));
     }
 
     private Phase wait(int ticks, Phase then) {
@@ -119,7 +106,7 @@ final class CollectDropsTask extends PhasedTask {
     protected JsonObject report(@Nullable String stopped) {
         JsonObject o = new JsonObject();
         o.add("picked_up", gained(before, Inventories.counts(player.getInventory(), false)));
-        int left = lying(radius).size();
+        int left = mc.player == player ? lying(radius).size() : 0; // not after leaving the world
         o.addProperty("left_nearby", left);
         if (unreachable > 0) {
             o.addProperty("not_reached", unreachable);

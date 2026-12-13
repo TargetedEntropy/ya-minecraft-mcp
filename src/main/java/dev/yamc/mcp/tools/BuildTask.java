@@ -119,13 +119,7 @@ final class BuildTask extends PhasedTask {
         } catch (ToolException e) {
             // Out of reach, most likely: go closer once.
             if (!mayWalk || !walkedTo.add(w.pos)) return fail(w, Problem.NOT_REACHED);
-            WalkTask walk;
-            try {
-                walk = WalkTask.toReach(guard, w.pos);
-            } catch (ToolException noWay) {
-                return fail(w, Problem.NOT_REACHED);
-            }
-            return run(walk, result -> WalkTask.playerTookOver(result) ? stop(result.get("stopped").getAsString()) : place(w, false));
+            return walk(() -> WalkTask.toReach(guard, w.pos), result -> place(w, false), why -> fail(w, Problem.NOT_REACHED));
         }
         return run(place, result -> {
             if (!isThere(w)) return fail(w, Problem.NOT_PLACED);

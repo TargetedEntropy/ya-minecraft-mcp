@@ -59,7 +59,9 @@ final class MineJob implements Ticker.Job<JsonObject> {
         if (pl == null || mc.level == null) return result(false, "left world");
         BlockState now = mc.level.getBlockState(pos);
         if (settle >= 0) {
-            if (now.is(state.getBlock())) return result(false, "the server put the block back (protected area, or out of reach?)");
+            // Sand or gravel from above can fall into its place at once: that is not the server putting it back.
+            if (now.is(state.getBlock()) && !(state.getBlock() instanceof net.minecraft.world.level.block.FallingBlock))
+                return result(false, "the server put the block back (protected area, or out of reach?)");
             return settle-- > 0 ? null : result(true, "broken");
         }
         ticks++;

@@ -31,7 +31,7 @@ final class TaskTools {
     static final String STOPS = " Stops if the player takes damage, a screen opens or closes, the game pauses or time runs out (stopped says why). "
             + "confirmed is checked after the server had time to answer. Off on multiplayer servers unless the player allows it (tools.tasksOnMultiplayer).";
 
-    /** A task's timeout_seconds argument. */
+    /** A task's timeout_seconds argument. The longest must end, with its report, before a job's limit (Ticker.MAX_JOB_MS). */
     record Timeout(int defaultSeconds, int maxSeconds) {
         Schema addTo(Schema s) {
             return s.integer("timeout_seconds", "Default " + defaultSeconds + ", max " + maxSeconds + ".");

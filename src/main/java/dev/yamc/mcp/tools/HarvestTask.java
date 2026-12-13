@@ -122,13 +122,7 @@ final class HarvestTask extends PhasedTask {
     /** Goes within reach of a position, then goes on; or gives up on it if there is no way. */
     private Phase reach(BlockPos pos, Phase then, Phase giveUp) {
         if (!walkedTo.add(pos)) return giveUp;
-        WalkTask walk;
-        try {
-            walk = WalkTask.toReach(guard, pos);
-        } catch (ToolException e) {
-            return giveUp;
-        }
-        return run(walk, result -> WalkTask.playerTookOver(result) ? stop(result.get("stopped").getAsString()) : then);
+        return walk(() -> WalkTask.toReach(guard, pos), result -> then, why -> giveUp);
     }
 
     private Phase next() {

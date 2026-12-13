@@ -85,7 +85,7 @@ final class SmeltTask extends MovingTask {
     }
 
     private Move takeResult() {
-        return new Move(s -> true, result.getItem().getCount(), List.of(result), inventory());
+        return new Move(s -> !s.isEmpty(), result.getItem().getCount(), List.of(result), inventory());
     }
 
     private Item checked(Item fuel) {

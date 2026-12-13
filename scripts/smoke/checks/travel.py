@@ -1,5 +1,7 @@
 """Getting around: what go_to can cross, digging and placing on the way, tunnels, and travel through a portal."""
 
+from harness import GROUND
+
 SKY = 100
 
 
@@ -31,7 +33,7 @@ def obstacles(h):
     h.refuses("go_to", "no way there on foot", x=x + 15, y=y + 9, z=z)
     walked = h.call("go_to", x=x + 15, y=y + 3, z=z, timeout_seconds=90)
     h.check("go_to jumps a gap, climbs a ladder, swims a pool and arrives", walked["confirmed"] and "stopped" not in walked, walked)
-    h.do(f"fill {x} {y - 5} {z - 1} {x + 15} {y + 2} {z + 1} minecraft:air")
+    h.do(f"tp @s {x} {GROUND} {z}", f"fill {x} {y - 5} {z - 1} {x + 15} {y + 2} {z + 1} minecraft:air")
 
 
 def digging_and_placing(h):
@@ -60,7 +62,8 @@ def digging_and_placing(h):
     out = h.call("go_to", x=x + 12, y=y + 8, z=z, place=["minecraft:dirt"])
     h.check("go_to stops when the blocks to place run out", not out["confirmed"] and "no blocks left" in out.get("stopped", "")
             and out.get("blocks_placed") == 2, out)
-    h.do("clear @s", f"fill {x} {y - 1} {z - 1} {x + 12} {y + 9} {z + 1} minecraft:air")
+    # Down first: the player stands on the pillar, far above the ground.
+    h.do("clear @s", f"tp @s {x} {GROUND} {z}", f"fill {x} {y - 1} {z - 1} {x + 12} {y + 9} {z + 1} minecraft:air")
 
 
 def tunnelling(h):

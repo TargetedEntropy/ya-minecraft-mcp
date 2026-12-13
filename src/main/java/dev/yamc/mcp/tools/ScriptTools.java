@@ -75,7 +75,15 @@ final class ScriptTools {
         int passed = 0, firstFailed = 0;
         for (int i = 0; i < steps.size(); i++) {
             Step step = steps.get(i);
-            ToolResult result = Tools.registry().get(step.tool).run(new Args(step.arguments.deepCopy()));
+            if (Thread.interrupted()) throw new InterruptedException();
+            ToolResult result;
+            try {
+                result = Tools.registry().get(step.tool).run(new Args(step.arguments.deepCopy()));
+            } catch (InterruptedException e) {
+                throw e;
+            } catch (Exception e) { // a fault in the tool: the steps before it have acted, so their results are kept
+                result = ToolResult.text("Tool '" + step.tool + "' failed: " + e, true);
+            }
             String text = result.firstText();
             String problem = problem(step, result, text);
             JsonObject o = new JsonObject();

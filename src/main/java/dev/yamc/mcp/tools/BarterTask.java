@@ -29,7 +29,7 @@ import java.util.function.BooleanSupplier;
 final class BarterTask extends PhasedTask {
     static final int RANGE = 16;
     /** How near the piglin the gold is dropped from: near enough for it to see, far enough not to pick it up again. */
-    private static final double NEAR = 4;
+    private static final double NEAR = 5;
     private static final int APPROACHES = 4;
     /** Ticks with no gold lying there and none in the piglin's hand before it is over: a piglin looks at an ingot for 6 seconds. */
     private static final int QUIET_TICKS = 40;
@@ -71,20 +71,16 @@ final class BarterTask extends PhasedTask {
     private Phase approach(int tries) {
         if (player.distanceTo(piglin) <= NEAR) return hold();
         if (tries >= APPROACHES) return stop("the piglin keeps walking away");
-        WalkTask walk;
-        try {
-            walk = new WalkTask(guard, piglin.blockPosition(), NEAR - 1);
-        } catch (ToolException e) {
-            return stop("there is no way to walk to the piglin: " + e.getMessage());
-        }
-        return run(walk, result -> WalkTask.playerTookOver(result) ? stop(result.get("stopped").getAsString()) : approach(tries + 1));
+        return walk(() -> new WalkTask(guard, piglin.blockPosition(), NEAR - 2), result -> approach(tries + 1),
+                why -> stop("there is no way to walk to the piglin: " + why));
     }
 
-    /** Takes the gold in the hand and looks at the piglin's feet, so that it lands in front of it. */
+    /** Takes the gold in the hand and looks at the piglin, so that it lands between the two. */
     private Phase hold() {
         Hands.Brought brought = Hands.bring(mc, player, s -> s.is(Items.GOLD_INGOT));
         if (brought instanceof Hands.Brought.Missing) return stop("the gold is no longer carried");
-        player.lookAt(EntityAnchorArgument.Anchor.EYES, piglin.position());
+        // Level, at its head: thrown down at its feet from near by, the gold would land where the player picks it up again.
+        player.lookAt(EntityAnchorArgument.Anchor.EYES, piglin.getEyePosition());
         // The server has to know the item and the view first.
         return wait(brought instanceof Hands.Brought.Swapped ? 3 : 1, this::drop);
     }

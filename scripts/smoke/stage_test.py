@@ -38,6 +38,10 @@ def run(game, names):
         h.until("the player is in the world", lambda: "health" in h.call("player_status"), timeout=300)
         h.until("the game is not paused", lambda: h.call("move", keys=["sneak"], ticks=1), timeout=120)
         h.close()  # the world's loading screen can still be up
+        # Since 1.21.4 the server ignores what the player does until the client has loaded, or 3 seconds have passed;
+        # and the player has to have landed.
+        h.ticks(80)
+        h.until("the player stands", lambda: h.call("player_status")["flags"]["on_ground"], timeout=60)
         for name in names:
             try:
                 stages.STAGES[name](h)

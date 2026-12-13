@@ -27,7 +27,7 @@ def shooting(h):
     h.do("give @s minecraft:bow", "give @s minecraft:arrow 8")
     h.has(**{"minecraft:bow": 1, "minecraft:arrow": 8})
     h.refuses("shoot", "Give entity_id, or type, or x, y and z")
-    h.refuses("shoot", "There is no minecraft:cow", type="minecraft:cow")
+    h.refuses("shoot", "There is no minecraft:blaze", type="minecraft:blaze")  # one that never spawns here
 
     bow = h.call("shoot", entity_id=pig, shots=4)
     h.check("shoot draws a bow, aims above a pig 16 blocks away and hits it",

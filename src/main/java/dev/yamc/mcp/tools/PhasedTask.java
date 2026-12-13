@@ -78,6 +78,38 @@ abstract class PhasedTask implements Ticker.Job<JsonObject> {
         };
     }
 
+    /** How often a walk is started again when it cannot start, and the ticks between: the player may be falling, which passes. */
+    private static final int WALK_TRIES = 4, WALK_RETRY_TICKS = 10;
+
+    /**
+     * Walks somewhere as a part of this task. A walk that cannot start is tried again a few times, unless there is no way.
+     *
+     * @param walk  makes the walk; it fails if it cannot start
+     * @param then  gets the walk's result, unless the player took over: then this task stops too
+     * @param noWay gets why the walk never started
+     */
+    protected final Phase walk(java.util.function.Supplier<WalkTask> walk, Function<JsonObject, Phase> then, Function<String, Phase> noWay) {
+        return walk(walk, then, noWay, WALK_TRIES);
+    }
+
+    private Phase walk(java.util.function.Supplier<WalkTask> walk, Function<JsonObject, Phase> then, Function<String, Phase> noWay, int tries) {
+        WalkTask task;
+        try {
+            task = walk.get();
+        } catch (WalkTask.NoWay e) {
+            return noWay.apply(e.getMessage());
+        } catch (dev.yamc.mcp.mcp.ToolException e) {
+            if (tries <= 1) return noWay.apply(e.getMessage());
+            return pause(WALK_RETRY_TICKS, () -> walk(walk, then, noWay, tries - 1));
+        }
+        return run(task, result -> WalkTask.playerTookOver(result) ? stop(result.get("stopped").getAsString()) : then.apply(result));
+    }
+
+    /** Does nothing for some ticks, then goes on. */
+    protected final Phase pause(int ticks, Phase then) {
+        return ticks <= 0 ? then : () -> pause(ticks - 1, then);
+    }
+
     private void endPart() {
         if (part == null) return;
         Ticker.Job<JsonObject> job = part;

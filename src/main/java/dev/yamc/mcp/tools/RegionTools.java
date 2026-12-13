@@ -85,7 +85,7 @@ final class RegionTools {
                 })));
     }
 
-    private static final TaskTools.Timeout BUILD = new TaskTools.Timeout(120, 600);
+    private static final TaskTools.Timeout BUILD = new TaskTools.Timeout(120, 500);
 
     private static Schema target() {
         return Schema.of().reqStr("name", "The saved region's name.")

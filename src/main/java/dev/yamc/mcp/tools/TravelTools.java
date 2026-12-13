@@ -10,7 +10,7 @@ import net.minecraft.core.Direction;
 final class TravelTools {
     private TravelTools() {}
 
-    private static final TaskTools.Timeout TUNNEL = new TaskTools.Timeout(180, 600), TRAVEL = new TaskTools.Timeout(180, 600);
+    private static final TaskTools.Timeout TUNNEL = new TaskTools.Timeout(180, 500), TRAVEL = new TaskTools.Timeout(180, 500);
 
     static void register(ToolRegistry r) {
         r.add(Gates.action(Tool.destructive("travel")).title("Travel")

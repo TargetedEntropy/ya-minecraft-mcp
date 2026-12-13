@@ -100,7 +100,7 @@ abstract class MovingTask extends SlotTask {
         for (Slot s : m.from) {
             ItemStack in = s.getItem();
             // What is left over could not be put back into an output slot, so one is only taken from if all of it is wanted.
-            if (!m.matches.test(in) || !s.mayPickup(player) || !s.mayPlace(in) && in.getCount() > left) continue;
+            if (in.isEmpty() || !m.matches.test(in) || !s.mayPickup(player) || !s.mayPlace(in) && in.getCount() > left) continue;
             if (destination(m.to, in) == null) return stop("there is no more room");
             pickUp(s);
             return m.matches.test(menu.getCarried()) ? () -> place(m) : stop("the item could not be picked up");

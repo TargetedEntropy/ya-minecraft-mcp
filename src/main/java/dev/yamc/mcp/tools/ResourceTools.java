@@ -12,8 +12,8 @@ import net.minecraft.world.level.block.Block;
 final class ResourceTools {
     private ResourceTools() {}
 
-    private static final TaskTools.Timeout SMELT = new TaskTools.Timeout(120, 900), HARVEST = new TaskTools.Timeout(120, 480),
-            BARTER = new TaskTools.Timeout(90, 600), TRADE = new TaskTools.Timeout(30, 120);
+    private static final TaskTools.Timeout SMELT = new TaskTools.Timeout(120, 500), HARVEST = new TaskTools.Timeout(120, 480),
+            BARTER = new TaskTools.Timeout(90, 500), TRADE = new TaskTools.Timeout(30, 120);
 
     static void register(ToolRegistry r) {
         r.add(Gates.action(Tool.destructive("smelt")).title("Smelt")

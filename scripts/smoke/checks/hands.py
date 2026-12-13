@@ -162,7 +162,7 @@ def mining(h):
     h.check("collect_drops with nothing lying there picks up nothing", nothing["confirmed"] and nothing["picked_up"] == [], nothing)
 
     h.do("clear @s", f"fill {x + 2} {y} {z} {x + 2} {y + 2} {z} minecraft:oak_log", f"setblock {x - 2} {y} {z} minecraft:stone",
-         f"setblock {x + 7} {y} {z + 2} minecraft:dirt")
+         f"setblock {x + 7} {y} {z + 2} minecraft:coarse_dirt")
     tree = h.call("mine", x=x + 2, y=y, z=z, vein=True)
     h.check("mine breaks the logs of a tree by hand and picks them up", tree["confirmed"] and (tree["blocks"], tree["mined"]) == (3, 3)
             and tree["picked_up"] == [{"item": "minecraft:oak_log", "count": 3}]
@@ -179,7 +179,7 @@ def mining(h):
 
     far = h.call("mine", x=x + 7, y=y, z=z + 2)
     h.check("mine walks to a block that is out of reach, and takes the shovel for dirt", far["confirmed"] and far["tool"] == "minecraft:wooden_shovel"
-            and {"item": "minecraft:dirt", "count": 1} in far["picked_up"], far)
+            and {"item": "minecraft:coarse_dirt", "count": 1} in far["picked_up"], far)
     h.refuses("mine", "is air", x=x + 2, y=y + 4, z=z)
     h.refuses("mine", "cannot be broken", x=x, y=-64, z=z)
     h.do("clear @s")

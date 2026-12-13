@@ -52,7 +52,9 @@ def harvesting(h):
     picked = {e["item"]: e["count"] for e in done["picked_up"]}
     h.check("harvest breaks the ready wheat, picks berries, picks up the drops and replants",
             done["confirmed"] and done["harvested"] == {"minecraft:wheat": 3, "minecraft:sweet_berry_bush": 1} and done["replanted"] == 3
-            and picked.get("minecraft:wheat") == 3 and picked.get("minecraft:sweet_berries", 0) >= 2 and "stopped" not in done, done)
+            and picked.get("minecraft:wheat") == 3 and "stopped" not in done
+            # Berries that land inside the bush stay there: the player does not walk into what hurts.
+            and (picked.get("minecraft:sweet_berries", 0) >= 2 or done.get("drops_left_nearby", 0) >= 1), done)
     young = h.call("block_at", x=x + 5, y=y, z=z)
     again = h.call("block_at", x=x + 3, y=y, z=z)
     h.check("harvest leaves the young wheat and plants new wheat",

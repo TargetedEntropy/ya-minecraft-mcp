@@ -304,7 +304,7 @@ final class WalkTask extends PhasedTask {
             if (y >= to.y()) return end(then.get());
             if (++ticks > PILLAR_TICKS) return end(stop("the player could not get up on a block at " + to.x() + ", " + y + ", " + to.z()));
             sneak.press();
-            if (Hands.bring(mc, player, s -> s.is(item)) instanceof Hands.Brought.Missing) return end(stop("there are no blocks left to place"));
+            if (!clicked && Hands.bring(mc, player, s -> s.is(item)) instanceof Hands.Brought.Missing) return end(stop("there are no blocks left to place"));
             player.setXRot(90);
             inputSent = true;
             BlockPos cell = new BlockPos(to.x(), y, to.z());

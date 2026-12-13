@@ -139,7 +139,8 @@ final class PlaceBlockTask extends PhasedTask {
     @Override
     protected JsonObject report(@Nullable String stopped) {
         BlockState after = level.getBlockState(pos);
-        boolean placed = item instanceof BlockItem b ? after.is(b.getBlock()) : !after.equals(before);
+        // The block may be another of the same item: a torch on a wall is not the block of a torch on the floor.
+        boolean placed = item instanceof BlockItem ? after.getBlock().asItem() == item : !after.equals(before);
         result.addProperty("item", Regs.name(item));
         result.add("pos", Json.pos(pos));
         result.add("against", Json.pos(support.pos));

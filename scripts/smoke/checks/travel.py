@@ -51,8 +51,8 @@ def digging_and_placing(h):
     dug = h.call("go_to", x=x + 7, y=y, z=z, dig=True)
     h.check("go_to with dig digs through a wall", dug["confirmed"] and dug["blocks_dug"] == 4 and "blocks_placed" not in dug, dug)
     h.refuses("go_to", "no way there on foot", x=x + 12, y=y, z=z)
-    bridged = h.call("go_to", x=x + 12, y=y, z=z, place=["minecraft:cobblestone", "minecraft:dirt"])
-    h.check("go_to with place bridges a chasm with the block it carries", bridged["confirmed"] and bridged["blocks_placed"] == 3
+    bridged = h.call("go_to", x=x + 12, y=y, z=z, place=["minecraft:diamond_block", "minecraft:dirt"])
+    h.check("go_to with place bridges a chasm with the listed block it carries", bridged["confirmed"] and bridged["blocks_placed"] == 3
             and h.call("block_at", x=x + 9, y=y - 1, z=z)["id"] == "minecraft:dirt", bridged)
     up = h.call("go_to", x=x + 12, y=y + 3, z=z, place=["minecraft:dirt"])
     h.check("go_to with place builds a pillar up", up["confirmed"] and up["blocks_placed"] == 3

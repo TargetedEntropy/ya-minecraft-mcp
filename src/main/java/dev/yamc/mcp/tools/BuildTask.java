@@ -79,8 +79,10 @@ final class BuildTask extends PhasedTask {
         if (wanted.isEmpty()) throw new ToolException("This region has no blocks that can be placed from items.");
     }
 
+    /** Also if it is another block of the same item, such as a torch on the floor where one on a wall was saved. */
     private boolean isThere(Wanted w) {
-        return level.getBlockState(w.pos).is(w.block);
+        BlockState now = level.getBlockState(w.pos);
+        return now.is(w.block) || now.getBlock().asItem() == w.item;
     }
 
     /** Why a missing block cannot be placed now, or null if it can. */
@@ -152,7 +154,7 @@ final class BuildTask extends PhasedTask {
         List<BlockPos> first = new ArrayList<>();
         for (Wanted w : wanted) {
             BlockState now = level.getBlockState(w.pos);
-            if (now.is(w.block)) {
+            if (isThere(w)) {
                 there++;
                 if (!BlockStateParser.serialize(now).equals(w.state)) turned++;
                 continue;

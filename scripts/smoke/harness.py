@@ -91,6 +91,14 @@ class Harness:
                 raise TimeoutError(f"the server did not finish: {commands}")
         self.ticks(2)
 
+    def spawning(self, on):
+        """Turns the spawning of mobs on or off: a flat world fills with slimes as soon as it is not peaceful."""
+        for rule in ("doMobSpawning", "spawn_mobs"):  # the rule's name changed between versions
+            try:
+                self.call("run_command", command=f"gamerule {rule} {str(on).lower()}")
+            except Exception:
+                pass
+
     def ticks(self, n):
         """Waits until the game has run n more ticks: a time that does not depend on how fast the server is."""
         now = self.call("player_status")["game_time"]

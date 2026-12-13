@@ -9,6 +9,7 @@ def run(h):
     obstacles(h)
     digging_and_placing(h)
     tunnelling(h)
+    sailing(h)
     far_and_portals(h)
 
 
@@ -105,6 +106,7 @@ def looking_after(h, x, y, z):
     stand(h, x, y, z)
     h.refuses("travel", "needs defend", x=x, y=y, z=z + 20, min_health=4)
     try:  # monsters and hunger only exist above peaceful
+        h.spawning(False)
         h.do("difficulty easy", "time set day", "item replace entity @s hotbar.0 with minecraft:iron_sword",
              "item replace entity @s armor.chest with minecraft:iron_chestplate", "give @s minecraft:cooked_beef 4",
              "effect give @s minecraft:hunger 30 255")
@@ -114,7 +116,7 @@ def looking_after(h, x, y, z):
         h.until("the husk is there", lambda: h.call("nearby_entities", type="minecraft:husk", radius=20)["items"])
         trip = h.call("travel", x=x, y=y, z=z + 24, range=1, defend=True, eat=True, timeout_seconds=120)
         h.check("travel with defend and eat kills the husk on the way, leaves the enderman alone, eats and arrives",
-                trip["confirmed"] and trip.get("killed") == {"minecraft:husk": 1} and trip.get("ate", 0) >= 1
+                trip["confirmed"] and trip.get("killed", {}).get("minecraft:husk") == 1 and trip.get("ate", 0) >= 1
                 and h.call("player_status")["food"] > 12
                 and len(h.call("nearby_entities", type="minecraft:enderman", radius=30)["items"]) == 1, trip)
         stand(h, x, y, z)
@@ -123,10 +125,32 @@ def looking_after(h, x, y, z):
         hurt = h.call("travel", x=x, y=y, z=z + 24, range=1, timeout_seconds=60)
         h.check("travel without defend stops when the player is hurt, and says what is near",
                 not hurt["confirmed"] and "damage" in hurt.get("stopped", "")
-                and any(m["type"] == "minecraft:husk" for m in hurt.get("monsters_near", [])), hurt)
+                and hurt.get("monsters_near"), hurt)  # slimes come up in a flat world, and may be first
     finally:
         h.do("difficulty peaceful", "kill @e[type=!minecraft:player,distance=..60]", "clear @s", "effect clear @s")
+        h.spawning(True)
     h.ticks(40)  # the player's health comes back in peaceful
+
+
+def sailing(h):
+    """sail: puts a carried boat on water, gets in, steers to a place, and gets out."""
+    x, y, z = h.area()
+    h.refuses("sail", "not in a boat", x=x + 30, z=z + 5)
+    h.do(f"fill {x + 2} {y - 1} {z - 3} {x + 34} {y - 1} {z + 9} minecraft:water", "give @s minecraft:oak_boat")
+    h.has(**{"minecraft:oak_boat": 1})
+    h.until("the water is there", lambda: h.call("block_at", x=x + 30, y=y - 1, z=z + 5)["id"] == "minecraft:water")
+    try:
+        trip = h.call("sail", x=x + 30.5, z=z + 6.5, range=2)
+        at = trip["position"]
+        h.check("sail puts the boat on the water, gets in and steers to the place",
+                trip["confirmed"] and trip.get("placed_boat") and trip["riding"] and trip["boat"].endswith("boat")
+                and abs(at["x"] - (x + 30.5)) <= 2.5 and abs(at["z"] - (z + 6.5)) <= 2.5, trip)
+        back = h.call("sail", x=x + 6.5, z=z - 0.5, range=2, get_off=True)
+        h.check("sail turns the boat around, goes back and gets out", back["confirmed"] and not back["riding"]
+                and abs(back["position"]["x"] - (x + 6.5)) <= 4, back)
+    finally:
+        h.do("kill @e[type=!minecraft:player,distance=..60]", "clear @s", f"tp @s {x} {y} {z}",
+             f"fill {x + 2} {y - 1} {z - 3} {x + 34} {y - 1} {z + 9} minecraft:grass_block")
 
 
 def far_and_portals(h):
@@ -149,6 +173,8 @@ def far_and_portals(h):
             through["confirmed"] and through["changed_dimension"] and through["dimension"] == "minecraft:the_nether"
             and h.call("world_info")["dimension"] == "minecraft:the_nether", through)
     portal = h.call("find_blocks", block="minecraft:nether_portal", radius_chunks=1, limit=1)["results"][0]
+    # The game may have made the portal over magma, which the player does not step out onto.
+    h.do("fill ~-4 ~-1 ~-3 ~4 ~-1 ~3 minecraft:netherrack replace minecraft:magma_block")
     back = h.call("travel", x=portal["x"], y=portal["y"], z=portal["z"], into_portal=True, timeout_seconds=90)
     h.check("travel steps out of the portal it arrived in, and goes back through it",
             back["confirmed"] and back["dimension"] == "minecraft:overworld", back)

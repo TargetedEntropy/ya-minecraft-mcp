@@ -470,8 +470,8 @@ def dragon(h):
     h.call("equip", item="minecraft:shield")
 
     # From the platform to the island, and towards the middle: the crystals and the dragon are seen from there.
-    trips = journey(h, 40, None, 0, 6)
-    h.check("travel gets from the platform onto the island", trips[-1]["confirmed"], trips[-1])
+    trips = journey(h, 8, None, 8, 4)
+    h.check("travel gets from the platform to the middle of the island", trips[-1]["confirmed"], trips[-1])
     status = h.until("the dragon and its crystals are seen", lambda: (lambda st: st if st.get("dragon_seen") and st["crystals_seen"] else None)(
         h.call("dragon_status")), timeout=120)
     print(f"  dragon_status: {str(status)[:900]}", flush=True)
@@ -494,6 +494,7 @@ def dragon(h):
         print(f"  shoot crystal: {str(shot)[:400]}", flush=True)
         if not shot.get("target_dead"):
             shot_at.add(crystal["entity_id"])  # not again: the dragon is fought with it still there
+        heal()
     left = h.call("dragon_status")
     h.check("shoot destroys the crystals that are not in a cage", sum(not c["in_cage"] for c in left["crystals"]) <= 1, left["crystals"])
 

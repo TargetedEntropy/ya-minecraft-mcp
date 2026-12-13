@@ -149,10 +149,18 @@ final class ShootTask extends PhasedTask {
         return ticks <= 0 ? then : () -> wait(ticks - 1, then);
     }
 
-    /** Whether nothing solid lies between the eyes and the middle of the target: its feet may stand on a block's edge. */
+    /**
+     * Whether nothing solid lies between the eyes and the target's middle or its top: its feet may stand on a block's edge,
+     * and of a crystal on a pillar only the top is seen from the ground.
+     */
     private boolean inView(Entity e) {
-        Vec3 middle = e.getBoundingBox().getCenter();
-        return player.level().clip(new net.minecraft.world.level.ClipContext(player.getEyePosition(), middle, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+        net.minecraft.world.phys.AABB box = e.getBoundingBox();
+        Vec3 middle = box.getCenter();
+        return clear(middle) || clear(new Vec3(middle.x, box.maxY - 0.1, middle.z));
+    }
+
+    private boolean clear(Vec3 point) {
+        return player.level().clip(new net.minecraft.world.level.ClipContext(player.getEyePosition(), point, net.minecraft.world.level.ClipContext.Block.COLLIDER,
                 net.minecraft.world.level.ClipContext.Fluid.NONE, player)).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
     }
 

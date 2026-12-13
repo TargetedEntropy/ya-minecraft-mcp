@@ -163,7 +163,9 @@ final class TravelTask extends PhasedTask {
             @Override
             public Phase tick() {
                 // With defend, damage does not stop the task at once: but fire and lava are not something to fight.
-                if (!gone() && care.defend() && (player.isOnFire() || player.isInLava()))
+                // Not at the portal the way ends in: an End portal lies over lava, and takes the player in the same moment.
+                boolean atPortal = options.portal() != null && left() <= 3;
+                if (!gone() && !atPortal && care.defend() && (player.isOnFire() || player.isInLava()))
                     return stop(player.isInLava() ? "the player is in lava" : "the player is on fire");
                 Phase first = gone() ? null : lookAfter();
                 if (first != null) {

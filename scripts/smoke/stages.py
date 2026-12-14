@@ -287,13 +287,17 @@ def fireproof(h):
 
 
 def journey(h, x, y, z, reach, calls=12):
-    """Travels to a far place in as many calls as it takes, as long as each gets nearer. Returns the results."""
-    trips, left = [], None
-    for _ in range(calls):
+    """Travels to a far place in as many calls as it takes, as long as each gets nearer. Returns the results. Where travel
+    finds no way on (a cliff, with the way down too long to plan), stairs are dug down towards the place, and it goes on."""
+    trips, left, stairs = [], None, 0
+    for _ in range(calls + 6):
         if h.call("world_info")["dimension"] == "minecraft:the_nether":
             fireproof(h)
         where = dict(x=x, z=z) if y is None else dict(x=x, y=y, z=z)
-        trip = h.call("travel", range=reach, timeout_seconds=480, **where, **WAY)
+        try:
+            trip = h.call("travel", range=reach, timeout_seconds=480, **where, **WAY)
+        except Exception as e:
+            trip = {"confirmed": False, "stopped": "there is no way on from here: " + str(e)[:200]}
         trips.append(trip)
         print(f"  travel: {str(trip)[:700]}", flush=True)
         if trip["confirmed"]:
@@ -301,6 +305,16 @@ def journey(h, x, y, z, reach, calls=12):
         if "health" in trip.get("stopped", "") or "damage" in trip.get("stopped", ""):
             recover(h, trip)
             continue
+        if "no way" in trip.get("stopped", "") and stairs < 6:
+            stairs += 1
+            here = h.call("player_status")["block_position"]
+            try:
+                down = h.call("tunnel", slope="down", direction=toward(here, {"x": x, "z": z}), length=16, timeout_seconds=300)
+            except Exception as e:
+                down = {"error": str(e)[:200]}
+            print(f"  tunnel: {str(down)[:300]}", flush=True)
+            if down.get("steps"):
+                continue
         now = trip.get("left")
         if now is None or (left is not None and now > left - 4):
             break
@@ -383,8 +397,11 @@ def stronghold(h):
     h.check("eye_throw gives a direction", first["thrown"] and "direction" in first, first)
     # 250 blocks on, and as far to the side: the second direction then crosses the first at a good angle.
     d, at = first["direction"], first["from"]
-    aside = {"x": round(at["x"] + 150 * d["x"] - 200 * d["z"]), "z": round(at["z"] + 150 * d["z"] + 200 * d["x"])}
-    trips = journey(h, aside["x"], None, aside["z"], 12)
+    for side in (1, -1):  # to the other side, if a cliff is in the way on the first
+        aside = {"x": round(at["x"] + 150 * d["x"] - side * 200 * d["z"]), "z": round(at["z"] + 150 * d["z"] + side * 200 * d["x"])}
+        trips = journey(h, aside["x"], None, aside["z"], 12)
+        if trips[-1]["confirmed"]:
+            break
     h.check("travel goes a few hundred blocks to the side for the second throw", trips[-1]["confirmed"], trips[-1])
     estimate = None
     for _ in range(4):  # an eye that breaks still gives its direction; one that the game does not throw gives nothing

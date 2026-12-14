@@ -132,14 +132,31 @@ public record WalkableTerrain(Level level, @Nullable BlockPos portal, java.util.
         return true;
     }
 
-    /** Whether a block may be placed here to stand on: where there is nothing, or water. */
+    /** Whether a block may be placed here to stand on: where there is nothing, or water, and not high over the ground. */
     @Override
     public boolean canPlace(int x, int y, int z) {
         BlockPos pos = new BlockPos(x, y, z);
         if (!level.isLoaded(pos)) return false;
         BlockState s = level.getBlockState(pos);
         FluidState fluid = s.getFluidState();
-        return s.canBeReplaced() && (fluid.isEmpty() || fluid.is(FluidTags.WATER)) && !(s.getBlock() instanceof BaseFireBlock);
+        return s.canBeReplaced() && (fluid.isEmpty() || fluid.is(FluidTags.WATER)) && !(s.getBlock() instanceof BaseFireBlock) && worthBridging(pos);
+    }
+
+    /** How far below a bridge the ground or a lake may be. */
+    private static final int MAX_BRIDGE_HEIGHT = 12;
+
+    /**
+     * Whether a bridge here is over something near below, or over nothing at all (the void): not high in the air off a
+     * mountain, where the way is down, and a bridge takes every block carried and ends in the sky.
+     */
+    private boolean worthBridging(BlockPos pos) {
+        BlockPos.MutableBlockPos below = pos.mutable();
+        int bottom = dev.yamc.mcp.util.Mc.minY(level);
+        for (int down = 1; pos.getY() - down >= bottom; down++) {
+            below.setY(pos.getY() - down);
+            if (!level.getBlockState(below).isAir()) return down <= MAX_BRIDGE_HEIGHT;
+        }
+        return true;
     }
 
     /** Whether this is a door or gate that is closed. */

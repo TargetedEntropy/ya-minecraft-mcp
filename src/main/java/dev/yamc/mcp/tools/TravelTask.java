@@ -196,7 +196,9 @@ final class TravelTask extends PhasedTask {
                     endPart();
                     return outOfLava();
                 }
-                if (!gone() && !atPortal && care.defend() && player.isOnFire()) return stop("the player is on fire");
+                // Fire that does not hurt, with fire resistance, is nothing to stop for.
+                if (!gone() && !atPortal && care.defend() && player.isOnFire() && !player.hasEffect(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE))
+                    return stop("the player is on fire");
                 if (!gone() && care.defend() && Care.cloudAt(player) != null) {
                     endPart();
                     return outOfCloud();

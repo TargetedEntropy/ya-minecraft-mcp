@@ -70,7 +70,7 @@ final class WalkTask extends PhasedTask {
     /** Whether a walk's result says that the player took over, so that a task it was a part of should stop too. */
     static boolean playerTookOver(JsonObject result) {
         String stopped = result.has("stopped") ? result.get("stopped").getAsString() : "";
-        return stopped.equals(LOOKED_AROUND) || stopped.equals(PRESSED_A_KEY);
+        return stopped.equals(LOOKED_AROUND) || stopped.startsWith(PRESSED_A_KEY);
     }
 
     /**
@@ -195,7 +195,7 @@ final class WalkTask extends PhasedTask {
         if (why != null || working) return why;
         if (view != null && View.of(player).turnedFrom(view)) return LOOKED_AROUND;
         for (KeyMapping k : new KeyMapping[]{mc.options.keyDown, mc.options.keyLeft, mc.options.keyRight, mc.options.keyShift, mc.options.keyAttack, mc.options.keyUse})
-            if (k.isDown() && !(slow != null && k == mc.options.keyShift)) return PRESSED_A_KEY;
+            if (k.isDown() && !(slow != null && k == mc.options.keyShift)) return PRESSED_A_KEY + " (" + k.getName().replace("key.", "") + ")";
         return null;
     }
 

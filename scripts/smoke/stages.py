@@ -245,7 +245,9 @@ def nether(h):
 
 # In the Nether a player wears a piece of gold, so that piglins leave them alone.
 NETHER_GEAR = tuple(i for i in IRON_GEAR if i not in ("minecraft:iron_boots", "minecraft:iron_sword")) + ("minecraft:diamond_sword",
-    "minecraft:golden_boots", "minecraft:bow", "minecraft:arrow 64", "minecraft:diamond_pickaxe 2", "minecraft:iron_pickaxe 2", "minecraft:cobblestone 64", "minecraft:cobblestone 64")
+    "minecraft:golden_boots", "minecraft:bow", "minecraft:arrow 64", "minecraft:diamond_pickaxe 2", "minecraft:iron_pickaxe 2", "minecraft:cobblestone 64", "minecraft:cobblestone 64",
+    # Fire resistance, as piglins give for gold: against lava on the way, and the fire of blazes.
+    *['minecraft:potion[potion_contents={potion:"minecraft:long_fire_resistance"}]'] * 5)
 # What is dug on the way is picked up when walked over, and can be placed again.
 WAY = dict(dig=True, defend=True, eat=True, place=["minecraft:cobblestone", "minecraft:netherrack", "minecraft:dirt", "minecraft:stone",
                                                    "minecraft:cobbled_deepslate", "minecraft:end_stone"])
@@ -272,10 +274,24 @@ def recover(h, stopped):
         h.ticks(100)
 
 
+def fireproof(h):
+    """Drinks a carried potion of fire resistance, if there is one and none is working."""
+    if "fire_resistance" in str(h.call("player_status").get("effects")) or not carried(h, "minecraft:potion"):
+        return
+    try:
+        h.call("equip", item="minecraft:potion", slot="main_hand")
+        drunk = h.call("use_item", timeout_seconds=20)
+        print(f"  potion: {str(drunk)[:160]}", flush=True)
+    except Exception as e:
+        print(f"  potion: {str(e)[:160]}", flush=True)
+
+
 def journey(h, x, y, z, reach, calls=12):
     """Travels to a far place in as many calls as it takes, as long as each gets nearer. Returns the results."""
     trips, left = [], None
     for _ in range(calls):
+        if h.call("world_info")["dimension"] == "minecraft:the_nether":
+            fireproof(h)
         where = dict(x=x, z=z) if y is None else dict(x=x, y=y, z=z)
         trip = h.call("travel", range=reach, timeout_seconds=480, **where, **WAY)
         trips.append(trip)
@@ -325,12 +341,13 @@ def fortress(h):
     h.check("travel gets onto the platform of the spawner", near[-1]["confirmed"], near[-1])
 
     fights = []
-    for _ in range(16):
+    for _ in range(40):
         if carried(h, "minecraft:blaze_rod") >= 1:
             break
         status = h.call("player_status")
         if status["health"] <= 10:
             recover(h, {})
+        fireproof(h)
         blazes = h.call("nearby_entities", type="minecraft:blaze", radius=24)["items"]
         if not blazes:
             h.ticks(100)
@@ -345,9 +362,11 @@ def fortress(h):
         print(f"  {tool}: {str(fight)[:500]}", flush=True)
         if fight.get("killed") or fight.get("target_dead"):
             try:
-                h.call("collect_drops", radius=16, item="minecraft:blaze_rod", dig=True)
+                got = h.call("collect_drops", radius=24, item="minecraft:blaze_rod", dig=True, timeout_seconds=120)
+                print(f"  collect_drops: {str(got)[:400]}", flush=True)
             except Exception as e:
-                print(f"  collect_drops: {str(e)[:200]}", flush=True)
+                print(f"  collect_drops: {str(e)[:300]}", flush=True)
+                print(f"  items: {str(h.call('nearby_entities', type='minecraft:item', radius=32)['items'])[:500]}", flush=True)
     h.check("attack and shoot kill a blaze, and collect_drops picks up a blaze rod", carried(h, "minecraft:blaze_rod") >= 1, fights[-3:])
 
 

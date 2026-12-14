@@ -274,6 +274,20 @@ def recover(h, stopped):
         h.ticks(100)
 
 
+def rest(h):
+    """Sleeps through the night in a carried bed, as a player on a long way does, and takes the bed along again."""
+    world = h.call("world_info")
+    if world["dimension"] != "minecraft:overworld" or world["is_day"] or not carried(h, "minecraft:red_bed"):
+        return
+    try:
+        bed = place_beside(h, "minecraft:red_bed")
+        slept = h.call("sleep", timeout_seconds=60)
+        print(f"  sleep: {str(slept)[:200]}", flush=True)
+        take_back(h, "minecraft:red_bed", bed)
+    except (Exception, AssertionError) as e:  # no place for it, or monsters are near: on, then
+        print(f"  sleep: {str(e)[:200]}", flush=True)
+
+
 def fireproof(h):
     """Drinks a carried potion of fire resistance, if there is one and none is working."""
     if "fire_resistance" in str(h.call("player_status").get("effects")) or not carried(h, "minecraft:potion"):
@@ -293,6 +307,7 @@ def journey(h, x, y, z, reach, calls=12):
     for _ in range(calls + 6):
         if h.call("world_info")["dimension"] == "minecraft:the_nether":
             fireproof(h)
+        rest(h)
         where = dict(x=x, z=z) if y is None else dict(x=x, y=y, z=z)
         try:
             trip = h.call("travel", range=reach, timeout_seconds=480, **where, **WAY)
@@ -418,7 +433,7 @@ def stronghold(h):
     h.check("the place is the stronghold the game would locate", flat_distance(real, h.call("player_status")["position"]) <= 48, (real, estimate))
 
 
-STRONGHOLD_GEAR = IRON_GEAR + ("minecraft:diamond_pickaxe 2", "minecraft:iron_shovel 2", "minecraft:ender_eye 24", "minecraft:torch 32",
+STRONGHOLD_GEAR = IRON_GEAR + ("minecraft:diamond_pickaxe 2", "minecraft:iron_shovel 2", "minecraft:ender_eye 24", "minecraft:torch 32", "minecraft:red_bed",
                                "minecraft:cobblestone 64")
 
 
@@ -581,8 +596,11 @@ def dragon(h):
                     away = h.call("travel", x=round(RING * math.cos(a)), z=round(RING * math.sin(a)), range=4, timeout_seconds=90, dig=True,
                                   defend=True, min_health=1, place=["minecraft:cobblestone", "minecraft:end_stone"])
                     print(f"  away: {str(away)[:900]}", flush=True)
-                    if away["confirmed"]:
+                    # A fireball's cloud may be where the player came to: eating there is standing in it.
+                    if away["confirmed"] and not h.call("nearby_entities", type="minecraft:area_effect_cloud", radius=7)["items"]:
                         break
+                    if away["confirmed"]:
+                        continue
                     at = {k: math.floor(v) for k, v in away["position"].items()}
                     around = {(dx, dy, dz): h.call("block_at", x=at["x"] + dx, y=at["y"] + dy, z=at["z"] + dz)["id"].replace("minecraft:", "")
                               for dx in (-1, 0, 1) for dy in (-1, 0, 1, 2) for dz in (-1, 0, 1)}

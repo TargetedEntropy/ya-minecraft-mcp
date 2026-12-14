@@ -33,11 +33,13 @@ final class TravelTask extends PhasedTask {
     /** Ticks to stay out of a portal before it takes the player again. */
     private static final int OUT_OF_PORTAL_TICKS = 30;
     /** Ticks to swim out of lava before giving up, and how far a place to stand is looked for. */
-    private static final int OUT_OF_LAVA_TICKS = 100, OUT_OF_LAVA_BLOCKS = 5;
+    private static final int OUT_OF_LAVA_TICKS = 100, OUT_OF_LAVA_BLOCKS = 24, OUT_OF_LAVA_UP = 12, LAVA_TICKS_PER_BLOCK = 30;
     /** Ticks to run out of a cloud before giving up. */
     private static final int OUT_OF_CLOUD_TICKS = 80, RUN_TICKS = 12;
     /** How far from a cloud's edge the run out of it ends: more than the walker keeps away from it. */
     private static final double CLEAR_OF_CLOUD = 3;
+    /** Ticks to swim up for when the player's head is under water. */
+    private static final int SURFACE_TICKS = 200;
     /** Ticks to wait for the player to stop burning after lava. */
     private static final int BURNING_TICKS = 340; // lava sets the player on fire for 15 seconds
     /** Ticks for chunks to load between parts. */
@@ -69,6 +71,8 @@ final class TravelTask extends PhasedTask {
     private boolean shutIn;
     /** Running out of clouds: for how many ticks, and from where the last time. */
     private int ranTicks;
+    /** How often the player came up from under water. */
+    private int surfaced;
     private double ranBlocks;
     private @Nullable Vec3 ranFrom;
 
@@ -83,8 +87,8 @@ final class TravelTask extends PhasedTask {
             throw new ToolException("There is no Nether or End portal block at " + goal.toShortString() + " (it may not be loaded: go nearer first, without into_portal).");
         nearest = left();
         // Fails here if there is no way at all. From lava there is none: the player swims out of it first.
-        // In the air, as after a knock: the first part waits until the player has landed.
-        first = left() <= this.range || inLava() || !player.onGround() && !player.isInWater() && !player.onClimbable() ? null
+        // In the air, as after a knock: the first part waits until the player has landed. Under water it comes up first.
+        first = left() <= this.range || inLava() || player.isUnderWater() || !player.onGround() && !player.isInWater() && !player.onClimbable() ? null
                 : new WalkTask(guard, goal, this.range, options);
     }
 
@@ -153,6 +157,7 @@ final class TravelTask extends PhasedTask {
     /** @param tries how often the walk is still tried if it cannot start: after a fight the player may be in the air */
     private Phase part(int tries) {
         if (left() <= range) return there();
+        if (player.isUnderWater()) return surfacing(SURFACE_TICKS, tries);
         WalkTask walk = first;
         first = null;
         if (walk == null) {
@@ -253,20 +258,21 @@ final class TravelTask extends PhasedTask {
         });
     }
 
-    /** Swims straight to the nearest place to stand that is not beside lava: stopping in lava is the worst there is to do. */
+    /** Swims straight to the nearest place to stand that is not beside lava, up to the shore of a lake: stopping in lava is the worst there is to do. */
     private Phase outOfLava() {
         WalkableTerrain terrain = new WalkableTerrain(level);
         PathFinder finder = new PathFinder(terrain);
         BlockPos here = player.blockPosition();
         BlockPos nearest = null;
-        for (BlockPos pos : BlockPos.betweenClosed(here.offset(-OUT_OF_LAVA_BLOCKS, -1, -OUT_OF_LAVA_BLOCKS), here.offset(OUT_OF_LAVA_BLOCKS, 1, OUT_OF_LAVA_BLOCKS))) {
+        for (BlockPos pos : BlockPos.betweenClosed(here.offset(-OUT_OF_LAVA_BLOCKS, -1, -OUT_OF_LAVA_BLOCKS), here.offset(OUT_OF_LAVA_BLOCKS, OUT_OF_LAVA_UP, OUT_OF_LAVA_BLOCKS))) {
             if (nearest != null && pos.distSqr(here) >= nearest.distSqr(here)) continue;
             PathFinder.Pos p = new PathFinder.Pos(pos.getX(), pos.getY(), pos.getZ());
             if (terrain.at(p.x(), p.y(), p.z()) == PathFinder.Cell.OPEN && finder.canStand(p) && terrain.risk(p.x(), p.y(), p.z()) == 0) nearest = pos.immutable();
         }
         if (nearest == null) return stop("the player is in lava, and there is no place to stand near");
         parts++;
-        return swimming(nearest, OUT_OF_LAVA_TICKS);
+        // In a lake of it the shore is far, and the player may have sunk: swimming, it comes up on the way.
+        return swimming(nearest, OUT_OF_LAVA_TICKS + LAVA_TICKS_PER_BLOCK * (int) Math.sqrt(nearest.distSqr(here)));
     }
 
     /**
@@ -351,6 +357,18 @@ final class TravelTask extends PhasedTask {
         return player.isOnFire() && ticks > 0 && !gone() ? () -> burning(ticks - 1) : wait(AFTER_CARE_TICKS, this::part);
     }
 
+    /** The player's head is under water, as after digging down beside a lake: swims up, and goes on from the surface. */
+    private Phase surfacing(int ticks, int tries) {
+        if (!player.isUnderWater() || ticks <= 0 || gone()) {
+            mc.options.keyJump.setDown(false);
+            if (player.isUnderWater()) return stop("the player's head is under water, and it did not get up to the surface");
+            surfaced++;
+            return part(tries);
+        }
+        mc.options.keyJump.setDown(true);
+        return () -> surfacing(ticks - 1, tries);
+    }
+
     private void swim(boolean on) {
         mc.options.keyUp.setDown(on);
         mc.options.keyJump.setDown(on);
@@ -432,6 +450,7 @@ final class TravelTask extends PhasedTask {
             ran.addProperty("blocks", Json.round(ranBlocks));
             o.add("ran_out_of_cloud", ran);
         }
+        if (surfaced > 0) o.addProperty("came_up_from_under_water", surfaced);
         if (dug > 0) o.addProperty("blocks_dug", dug);
         if (placed > 0) o.addProperty("blocks_placed", placed);
         return o;

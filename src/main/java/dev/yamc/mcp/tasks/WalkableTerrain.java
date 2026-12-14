@@ -144,19 +144,36 @@ public record WalkableTerrain(Level level, @Nullable BlockPos portal, java.util.
 
     /** How far below a bridge the ground or a lake may be. */
     private static final int MAX_BRIDGE_HEIGHT = 12;
+    /** How far apart the two sides of a chasm may be for a bridge high above its floor. */
+    private static final int MAX_BRIDGE_SPAN = 16;
 
     /**
-     * Whether a bridge here is over something near below, or over nothing at all (the void): not high in the air off a
+     * Whether a bridge here is over something near below, over nothing at all (the void), between two sides that are
+     * near, or under a roof, as in a cave or the Nether, where ledges are crossed: not high in the open air off a
      * mountain, where the way is down, and a bridge takes every block carried and ends in the sky.
      */
     private boolean worthBridging(BlockPos pos) {
+        if (!level.canSeeSky(pos)) return true;
         BlockPos.MutableBlockPos below = pos.mutable();
         int bottom = dev.yamc.mcp.util.Mc.minY(level);
         for (int down = 1; pos.getY() - down >= bottom; down++) {
             below.setY(pos.getY() - down);
-            if (!level.getBlockState(below).isAir()) return down <= MAX_BRIDGE_HEIGHT;
+            if (!level.getBlockState(below).isAir()) return down <= MAX_BRIDGE_HEIGHT || spans(pos);
         }
         return true;
+    }
+
+    /** Whether there is ground at this height on both sides, along x or along z. */
+    private boolean spans(BlockPos pos) {
+        return sideNear(pos, 1, 0) && sideNear(pos, -1, 0) || sideNear(pos, 0, 1) && sideNear(pos, 0, -1);
+    }
+
+    private boolean sideNear(BlockPos pos, int dx, int dz) {
+        for (int n = 1; n <= MAX_BRIDGE_SPAN; n++) {
+            BlockPos side = pos.offset(dx * n, 0, dz * n);
+            if (level.isLoaded(side) && !level.getBlockState(side).canBeReplaced()) return true;
+        }
+        return false;
     }
 
     /** Whether this is a door or gate that is closed. */

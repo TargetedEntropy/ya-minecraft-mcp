@@ -266,7 +266,18 @@ public final class Mc {
     public static int burnTicks(net.minecraft.world.level.Level level, ItemStack stack) {
         //? if >=26.3 {
         /*var fuel = stack.get(net.minecraft.core.component.DataComponents.COOKING_FUEL);
-        return fuel != null && fuel.burnTime() instanceof net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt.Constant c ? c.value() : 0;
+        if (fuel == null) return 0;
+        if (fuel.burnTime() instanceof net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt.Constant c) return c.value();
+        // The game's own fuels name a number that only the server has: read it in single player.
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        if (server == null || !(fuel.burnTime() instanceof net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt.Reference r)) return 0;
+        var registries = server.reloadableRegistries().lookup();
+        var provider = registries.lookup(net.minecraft.core.registries.Registries.CONTEXT_INT_PROVIDER).flatMap(l -> l.get(r.key())).map(Holder::value).orElse(null);
+        if (provider == null) return 0;
+        // It is the time in a furnace, divided by how much faster the block cooks: the time in a furnace is "left".
+        var json = Json.encode(net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders.DIRECT_CODEC, provider, registries);
+        var time = json.isJsonObject() ? json.getAsJsonObject().get("left") : json;
+        return time != null && time.isJsonPrimitive() && time.getAsJsonPrimitive().isNumber() ? time.getAsInt() : 0;
         *///?} elif >=1.21.2 {
         /*return level.fuelValues().burnDuration(stack);
         *///?} elif neoforge {

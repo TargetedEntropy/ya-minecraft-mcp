@@ -119,6 +119,14 @@ def looking_after(h, x, y, z):
                 trip["confirmed"] and trip.get("killed", {}).get("minecraft:husk") == 1 and trip.get("ate", 0) >= 1
                 and h.call("player_status")["food"] > 12
                 and len(h.call("nearby_entities", type="minecraft:enderman", radius=30)["items"]) == 1, trip)
+        # In lava, as after a knock from a monster: stopping there would be the end.
+        stand(h, x, y, z)
+        h.do("effect give @s minecraft:fire_resistance 60", f"fill {x - 2} {y - 1} {z - 2} {x + 2} {y - 1} {z + 2} minecraft:lava",
+             f"tp @s {x + 0.5} {y - 1} {z + 0.5}")
+        h.until("the player is in lava", lambda: h.call("block_at", x=x, y=y - 1, z=z)["id"] == "minecraft:lava")
+        swum = h.call("travel", x=x, y=y, z=z + 16, range=1, defend=True, timeout_seconds=90)
+        h.check("travel with defend swims out of lava and goes on", swum["confirmed"], swum)
+        h.do(f"fill {x - 2} {y - 1} {z - 2} {x + 2} {y - 1} {z + 2} minecraft:grass_block", "effect clear @s")
         stand(h, x, y, z)
         h.do(f"summon minecraft:husk {x} {y} {z + 10}")
         h.until("another husk is there", lambda: h.call("nearby_entities", type="minecraft:husk", radius=20)["items"])

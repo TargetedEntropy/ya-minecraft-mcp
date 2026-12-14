@@ -12,7 +12,7 @@ def run(h):
 def smelting(h):
     x, y, z = h.area()
     h.do(f"setblock {x + 1} {y} {z + 1} minecraft:furnace", "give @s minecraft:raw_iron 3", "give @s minecraft:coal 4",
-         "give @s minecraft:dirt 1")
+         "give @s minecraft:dirt 1", "give @s minecraft:stick 16")  # more sticks than coal: coal is still the better fuel
     h.has(**{"minecraft:raw_iron": 3, "minecraft:coal": 4, "minecraft:dirt": 1})
     h.refuses("smelt", "No container is open", item="minecraft:raw_iron")
     h.open_block(x + 1, y, z + 1)
@@ -23,7 +23,7 @@ def smelting(h):
 
     done = h.call("smelt", item="minecraft:raw_iron", count=2, timeout_seconds=90)
     h.check("smelt loads two raw iron and coal, waits and takes the ingots",
-            done["confirmed"] and done["loaded"] == 2 and done["fuel"] == "minecraft:coal" and done["fuel_added"] in (1, 2)
+            done["confirmed"] and done["loaded"] == 2 and done["fuel"] == "minecraft:coal" and done["fuel_added"] == 1
             and done["taken"] == [{"item": "minecraft:iron_ingot", "count": 2}] and done["left_in_input"] == 0 and "stopped" not in done, done)
 
     later = h.call("smelt", item="minecraft:raw_iron", wait=False, fuel_count=0)
@@ -36,6 +36,15 @@ def smelting(h):
     dirt = h.call("smelt", item="minecraft:dirt", timeout_seconds=60)
     h.check("smelt stops when nothing cooks", not dirt["confirmed"] and "nothing is cooking" in dirt.get("stopped", "")
             and dirt["left_in_input"] == 1, dirt)
+    h.close()
+
+    # A blast furnace cooks twice as fast and burns its fuel twice as fast: nine items need two coal, not one.
+    h.do("clear @s", f"setblock {x + 1} {y} {z + 1} minecraft:blast_furnace", "give @s minecraft:raw_iron 9", "give @s minecraft:coal 4")
+    h.has(**{"minecraft:raw_iron": 9, "minecraft:coal": 4})
+    h.open_block(x + 1, y, z + 1)
+    fast = h.call("smelt", item="minecraft:raw_iron", count=9, timeout_seconds=120)
+    h.check("smelt gives a blast furnace enough fuel for all of the input",
+            fast["confirmed"] and fast["fuel_added"] == 2 and fast["taken"] == [{"item": "minecraft:iron_ingot", "count": 9}], fast)
     h.close()
     h.do("clear @s")
 

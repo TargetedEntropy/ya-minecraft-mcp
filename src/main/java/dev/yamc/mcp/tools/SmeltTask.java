@@ -7,7 +7,6 @@ import dev.yamc.mcp.util.Inventories;
 import dev.yamc.mcp.util.Mc;
 import dev.yamc.mcp.util.Regs;
 import net.minecraft.world.inventory.AbstractFurnaceMenu;
-import net.minecraft.world.inventory.FurnaceMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -120,9 +119,9 @@ final class SmeltTask extends MovingTask {
                 });
     }
 
-    /** How many ticks the input needs to cook. */
+    /** How many ticks of fuel, as it burns in a furnace, the input needs to cook. */
     private int cookTicks() {
-        return (inputBefore + count) * (furnace instanceof FurnaceMenu ? 200 : 100); // smokers and blast furnaces are twice as fast
+        return (inputBefore + count) * 200; // smokers and blast furnaces cook twice as fast, and burn their fuel twice as fast
     }
 
     /** How much of the cooking the carried amount of a fuel does, in ticks; a little less than all of it if that is not known. */

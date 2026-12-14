@@ -3,6 +3,7 @@ package dev.yamc.mcp.tools;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.mcp.ToolException;
 import dev.yamc.mcp.tasks.Guard;
+import dev.yamc.mcp.tasks.PathFinder;
 import dev.yamc.mcp.tasks.WalkableTerrain;
 import dev.yamc.mcp.util.Json;
 import dev.yamc.mcp.util.McClient;
@@ -31,6 +32,10 @@ final class TravelTask extends PhasedTask {
     private static final int AFTER_CARE_TICKS = 15;
     /** Ticks to stay out of a portal before it takes the player again. */
     private static final int OUT_OF_PORTAL_TICKS = 30;
+    /** Ticks to swim out of lava before giving up, and how far a place to stand is looked for. */
+    private static final int OUT_OF_LAVA_TICKS = 100, OUT_OF_LAVA_BLOCKS = 5;
+    /** Ticks to wait for the player to stop burning after lava. */
+    private static final int BURNING_TICKS = 340; // lava sets the player on fire for 15 seconds
     /** Ticks for chunks to load between parts. */
     private static final int LOAD_TICKS = 10;
     /** Ticks to stand in a portal before giving up: a Nether portal takes 4 seconds. */
@@ -69,7 +74,13 @@ final class TravelTask extends PhasedTask {
         if (options.portal() != null && !WalkableTerrain.isPortal(level.getBlockState(goal)))
             throw new ToolException("There is no Nether or End portal block at " + goal.toShortString() + " (it may not be loaded: go nearer first, without into_portal).");
         nearest = left();
-        first = left() <= this.range ? null : new WalkTask(guard, goal, this.range, options); // fails here if there is no way at all
+        // Fails here if there is no way at all. From lava there is none: the player swims out of it first.
+        first = left() <= this.range || inLava() ? null : new WalkTask(guard, goal, this.range, options);
+    }
+
+    /** Whether the player is in lava and the task may do something about it. */
+    private boolean inLava() {
+        return care.defend() && player.isInLava();
     }
 
     private double left() {
@@ -89,6 +100,7 @@ final class TravelTask extends PhasedTask {
 
     @Override
     protected Phase begin() {
+        if (inLava()) return outOfLava();
         return options.portal() != null && WalkableTerrain.isPortal(level.getBlockState(player.blockPosition())) ? stepOut() : part();
     }
 
@@ -165,8 +177,11 @@ final class TravelTask extends PhasedTask {
                 // With defend, damage does not stop the task at once: but fire and lava are not something to fight.
                 // Not at the portal the way ends in: an End portal lies over lava, and takes the player in the same moment.
                 boolean atPortal = options.portal() != null && left() <= 3;
-                if (!gone() && !atPortal && care.defend() && (player.isOnFire() || player.isInLava()))
-                    return stop(player.isInLava() ? "the player is in lava" : "the player is on fire");
+                if (!gone() && !atPortal && inLava()) {
+                    endPart();
+                    return outOfLava();
+                }
+                if (!gone() && !atPortal && care.defend() && player.isOnFire()) return stop("the player is on fire");
                 Phase first = gone() ? null : lookAfter();
                 if (first != null) {
                     endPart();
@@ -217,6 +232,44 @@ final class TravelTask extends PhasedTask {
         });
     }
 
+    /** Swims straight to the nearest place to stand that is not beside lava: stopping in lava is the worst there is to do. */
+    private Phase outOfLava() {
+        WalkableTerrain terrain = new WalkableTerrain(level);
+        PathFinder finder = new PathFinder(terrain);
+        BlockPos here = player.blockPosition();
+        BlockPos nearest = null;
+        for (BlockPos pos : BlockPos.betweenClosed(here.offset(-OUT_OF_LAVA_BLOCKS, -1, -OUT_OF_LAVA_BLOCKS), here.offset(OUT_OF_LAVA_BLOCKS, 1, OUT_OF_LAVA_BLOCKS))) {
+            if (nearest != null && pos.distSqr(here) >= nearest.distSqr(here)) continue;
+            PathFinder.Pos p = new PathFinder.Pos(pos.getX(), pos.getY(), pos.getZ());
+            if (terrain.at(p.x(), p.y(), p.z()) == PathFinder.Cell.OPEN && finder.canStand(p) && terrain.risk(p.x(), p.y(), p.z()) == 0) nearest = pos.immutable();
+        }
+        if (nearest == null) return stop("the player is in lava, and there is no place to stand near");
+        parts++;
+        return swimming(nearest, OUT_OF_LAVA_TICKS);
+    }
+
+    private Phase swimming(BlockPos to, int ticks) {
+        boolean out = !player.isInLava() && player.onGround();
+        if (out || ticks <= 0 || gone()) {
+            swim(false);
+            return out ? burning(BURNING_TICKS) : stop("the player is in lava, and did not get out of it");
+        }
+        double dx = to.getX() + 0.5 - player.getX(), dz = to.getZ() + 0.5 - player.getZ();
+        if (dx * dx + dz * dz > 0.01) player.setYRot((float) (net.minecraft.util.Mth.atan2(dz, dx) * net.minecraft.util.Mth.RAD_TO_DEG) - 90);
+        swim(true);
+        return () -> swimming(to, ticks - 1);
+    }
+
+    /** Out of the lava, the player burns on for some seconds: there is nothing better to do than to stand. */
+    private Phase burning(int ticks) {
+        return player.isOnFire() && ticks > 0 && !gone() ? () -> burning(ticks - 1) : wait(AFTER_CARE_TICKS, this::part);
+    }
+
+    private void swim(boolean on) {
+        mc.options.keyUp.setDown(on);
+        mc.options.keyJump.setDown(on);
+    }
+
     private Phase wait(int ticks, Phase then) {
         return ticks <= 0 ? then : () -> wait(ticks - 1, then);
     }
@@ -249,7 +302,10 @@ final class TravelTask extends PhasedTask {
 
     @Override
     protected BooleanSupplier cleanUp() {
-        return () -> false;
+        return () -> {
+            swim(false);
+            return false;
+        };
     }
 
     @Override

@@ -34,6 +34,10 @@ final class TravelTask extends PhasedTask {
     private static final int OUT_OF_PORTAL_TICKS = 30;
     /** Ticks to swim out of lava before giving up, and how far a place to stand is looked for. */
     private static final int OUT_OF_LAVA_TICKS = 100, OUT_OF_LAVA_BLOCKS = 5;
+    /** Ticks to run out of a cloud before giving up. */
+    private static final int OUT_OF_CLOUD_TICKS = 80, RUN_TICKS = 12;
+    /** How far from a cloud's edge the run out of it ends: more than the walker keeps away from it. */
+    private static final double CLEAR_OF_CLOUD = 3;
     /** Ticks to wait for the player to stop burning after lava. */
     private static final int BURNING_TICKS = 340; // lava sets the player on fire for 15 seconds
     /** Ticks for chunks to load between parts. */
@@ -63,6 +67,10 @@ final class TravelTask extends PhasedTask {
     private boolean arrived, credits;
     /** Whether the player started in the portal and found no way out of it. */
     private boolean shutIn;
+    /** Running out of clouds: for how many ticks, and from where the last time. */
+    private int ranTicks;
+    private double ranBlocks;
+    private @Nullable Vec3 ranFrom;
 
     /** @param options what the walks may do; with a portal, the way ends in it */
     TravelTask(Guard guard, BlockPos goal, double range, WalkTask.Options options, Care care) {
@@ -75,7 +83,9 @@ final class TravelTask extends PhasedTask {
             throw new ToolException("There is no Nether or End portal block at " + goal.toShortString() + " (it may not be loaded: go nearer first, without into_portal).");
         nearest = left();
         // Fails here if there is no way at all. From lava there is none: the player swims out of it first.
-        first = left() <= this.range || inLava() ? null : new WalkTask(guard, goal, this.range, options);
+        // In the air, as after a knock: the first part waits until the player has landed.
+        first = left() <= this.range || inLava() || !player.onGround() && !player.isInWater() && !player.onClimbable() ? null
+                : new WalkTask(guard, goal, this.range, options);
     }
 
     /** Whether the player is in lava and the task may do something about it. */
@@ -95,7 +105,12 @@ final class TravelTask extends PhasedTask {
     @Override
     @Nullable
     protected String interruption() {
-        return options.portal() != null && gone() ? guard.stopBetweenDimensions() : guard.stop();
+        return options.portal() != null && (gone() || credits()) ? guard.stopBetweenDimensions() : guard.stop();
+    }
+
+    /** Whether the credits show: the exit portal of the End opens them at once, before the player is anywhere else. */
+    private boolean credits() {
+        return McClient.screen(mc) instanceof WinScreen;
     }
 
     @Override
@@ -154,7 +169,7 @@ final class TravelTask extends PhasedTask {
         return watching(run(walk, result -> {
             if (result.has("blocks_dug")) dug += result.get("blocks_dug").getAsInt();
             if (result.has("blocks_placed")) placed += result.get("blocks_placed").getAsInt();
-            if (options.portal() != null && gone()) return arriving(0);
+            if (options.portal() != null && (gone() || credits())) return arriving(0);
             if (WalkTask.playerTookOver(result)) return stop(result.get("stopped").getAsString());
             if (result.get("confirmed").getAsBoolean()) return there();
             if (left() < nearest - 1) {
@@ -182,6 +197,10 @@ final class TravelTask extends PhasedTask {
                     return outOfLava();
                 }
                 if (!gone() && !atPortal && care.defend() && player.isOnFire()) return stop("the player is on fire");
+                if (!gone() && care.defend() && Care.cloudAt(player) != null) {
+                    endPart();
+                    return outOfCloud();
+                }
                 Phase first = gone() ? null : lookAfter();
                 if (first != null) {
                     endPart();
@@ -248,6 +267,71 @@ final class TravelTask extends PhasedTask {
         return swimming(nearest, OUT_OF_LAVA_TICKS);
     }
 
+    /**
+     * Runs out of a cloud that may hurt, the shortest way: straight away from its middle, or to a side if there is no
+     * ground that way. A way is not planned: each second in the cloud hurts. The next part then goes around the clouds.
+     */
+    private Phase outOfCloud() {
+        if (Care.clouds().stream().anyMatch(c -> c.covers(goal.getX() + 0.5, options.anyHeight() ? c.y() : goal.getY(), goal.getZ() + 0.5)))
+            return stop("the place to go to is in a cloud that may hurt (a dragon's breath, a lingering potion): go elsewhere until it is gone");
+        parts++;
+        ranFrom = player.position();
+        return running(OUT_OF_CLOUD_TICKS);
+    }
+
+    private Phase running(int ticks) {
+        return running(ticks, 0, 0);
+    }
+
+    /** @param yaw the way that was chosen, kept for {@code keep} more ticks: choosing anew each tick, in a jump, goes nowhere */
+    private Phase running(int ticks, double yaw, int keep) {
+        // On until well clear of it: a way planned from its edge goes along the edge, and it grows.
+        WalkableTerrain.Cloud cloud = gone() ? null : Care.cloudNear(player, CLEAR_OF_CLOUD);
+        if (cloud == null || ticks <= 0) {
+            swim(false);
+            player.setSprinting(false);
+            if (ranFrom != null) ranBlocks += player.position().distanceTo(ranFrom);
+            return cloud == null ? part() : stop(Care.IN_CLOUD + ". No way out of it was found");
+        }
+        if (keep <= 0) {
+            double dx = player.getX() - cloud.x(), dz = player.getZ() - cloud.z();
+            double out = dx * dx + dz * dz < 0.01 ? player.getYRot() : net.minecraft.util.Mth.atan2(dz, dx) * net.minecraft.util.Mth.RAD_TO_DEG - 90;
+            PathFinder finder = new PathFinder(new WalkableTerrain(level));
+            Double way = null;
+            // Level ground first: a step up costs a jump, in the cloud.
+            for (int up = 0; up <= 1 && way == null; up++)
+                for (int turn : new int[]{0, 45, -45, 90, -90, 135, -135, 180})
+                    if (way == null && groundAhead(finder, out + turn, up)) way = out + turn;
+            if (way == null) {
+                swim(false);
+                return stop(Care.IN_CLOUD + ". There is no ground to run to");
+            }
+            yaw = way;
+            keep = RUN_TICKS;
+        }
+        player.setYRot((float) yaw);
+        mc.options.keyUp.setDown(true);
+        mc.options.keyJump.setDown(player.horizontalCollision);
+        player.setSprinting(true);
+        ranTicks++;
+        double kept = yaw;
+        int left = keep - 1;
+        return () -> running(ticks - 1, kept, left);
+    }
+
+    /** Whether there is something to stand on one and two blocks on in a direction: at most {@code up} blocks up, three down. */
+    private boolean groundAhead(PathFinder finder, double yaw, int up) {
+        double rad = Math.toRadians(yaw);
+        for (int far = 1; far <= 2; far++) {
+            BlockPos at = BlockPos.containing(player.getX() - Math.sin(rad) * far, player.getY() + 0.2, player.getZ() + Math.cos(rad) * far);
+            boolean ground = false;
+            for (int down = -up; down <= PathFinder.MAX_DROP && !ground; down++)
+                ground = finder.canStand(new PathFinder.Pos(at.getX(), at.getY() - down, at.getZ()));
+            if (!ground) return false;
+        }
+        return true;
+    }
+
     private Phase swimming(BlockPos to, int ticks) {
         boolean out = !player.isInLava() && player.onGround();
         if (out || ticks <= 0 || gone()) {
@@ -281,7 +365,7 @@ final class TravelTask extends PhasedTask {
 
     /** Stands in the portal until it takes the player. */
     private Phase inPortal(int ticks) {
-        if (gone()) return arriving(0);
+        if (gone() || credits()) return arriving(0);
         if (ticks > PORTAL_TICKS) return stop("the portal did not take the player" + (shutIn
                 ? ": the player stood in it already, and has to leave it first, but there is no safe place to step out to (magma, lava or a drop "
                 + "around it). Place blocks beside it (place_block), or step out and back by hand (move)" : ""));
@@ -339,6 +423,12 @@ final class TravelTask extends PhasedTask {
         if (stopped != null && now == player) {
             com.google.gson.JsonArray near = Care.monstersNear(player);
             if (!near.isEmpty()) o.add("monsters_near", near);
+        }
+        if (ranTicks > 0) {
+            JsonObject ran = new JsonObject();
+            ran.addProperty("ticks", ranTicks);
+            ran.addProperty("blocks", Json.round(ranBlocks));
+            o.add("ran_out_of_cloud", ran);
         }
         if (dug > 0) o.addProperty("blocks_dug", dug);
         if (placed > 0) o.addProperty("blocks_placed", placed);

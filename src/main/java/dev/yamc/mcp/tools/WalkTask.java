@@ -135,7 +135,7 @@ final class WalkTask extends PhasedTask {
         this.goal = goal;
         this.range = range;
         this.options = options;
-        terrain = new WalkableTerrain(level, options.portal);
+        terrain = new WalkableTerrain(level, options.portal, Care.clouds());
         // Without any of the blocks left, the way is one that needs none.
         finder = new PathFinder(terrain, options.dig, options.place.stream().anyMatch(i -> Hands.carries(player, s -> s.is(i))));
         if (McClient.screen(mc) != null) throw new ToolException("A screen is open. Close it first (close_screen).");

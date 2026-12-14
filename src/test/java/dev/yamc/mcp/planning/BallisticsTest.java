@@ -42,6 +42,20 @@ class BallisticsTest {
     }
 
     @Test
+    void thePathEndsWhereTheAimHitsAndComesInFlatterThanItLeft() {
+        Aim aim = Ballistics.aim(Shot.BOW, 60, 40);
+        java.util.List<double[]> path = Ballistics.path(Shot.BOW, aim.degreesUp(), 60);
+        double[] end = path.get(path.size() - 1), before = path.get(path.size() - 2);
+        assertEquals(0, path.get(0)[0] + path.get(0)[1], 1e-9);
+        assertEquals(60, end[0], 1e-9);
+        assertEquals(40, end[1], 0.05);
+        assertEquals(aim.ticks(), path.size() - 1, 1);
+        double arriving = Math.toDegrees(Math.atan2(end[1] - before[1], end[0] - before[0]));
+        assertTrue(arriving < Math.toDegrees(Math.atan2(40, 60)) - 5, "arrives at " + arriving);
+        assertTrue(Ballistics.path(Shot.BOW, 0, 400).isEmpty());
+    }
+
+    @Test
     void aimsBelowLevelAtWhatIsBelow() {
         assertTrue(Ballistics.aim(Shot.BOW, 10, -10).degreesUp() < -40);
     }

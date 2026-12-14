@@ -53,6 +53,8 @@ final class ShootTask extends PhasedTask {
     private @Nullable ItemUse use;
     private @Nullable String weapon;
     private int shot, hits;
+    /** Where on the target to aim, from its middle: where an arrow gets to. */
+    private Vec3 offset = Vec3.ZERO;
     private boolean dead;
 
     /** @param target the mob to shoot at, or null to shoot at the point */
@@ -83,7 +85,7 @@ final class ShootTask extends PhasedTask {
 
     /** The middle of the target, or the point. */
     private Vec3 aimPoint() {
-        return target != null ? target.position().add(0, target.getBbHeight() * 0.5, 0) : point;
+        return target != null ? target.position().add(0, target.getBbHeight() * 0.5, 0).add(offset) : point;
     }
 
     private boolean targetGone() {
@@ -106,7 +108,8 @@ final class ShootTask extends PhasedTask {
     @Nullable
     protected String interruption() {
         watch();
-        return super.interruption();
+        String why = super.interruption();
+        return why == null && Care.cloudAt(player) != null ? Care.IN_CLOUD : why;
     }
 
     /**
@@ -150,29 +153,52 @@ final class ShootTask extends PhasedTask {
     }
 
     /**
-     * Whether nothing solid lies between the eyes and the target's middle or its top: its feet may stand on a block's edge,
-     * and of a crystal on a pillar only the top is seen from the ground.
+     * Finds a part of the target that an arrow gets to, and aims there from now on: its middle, its top, or the top
+     * edge on this side. Of a crystal on a pillar only that is reached from the ground, by an arrow that comes over the
+     * pillar's edge: an arrow shot upwards arrives flatter than the eyes look.
+     *
+     * @return false if something solid is in the way of all of them
      */
-    private boolean inView(Entity e) {
+    private boolean findWay(Entity e, Ballistics.Shot kind) {
         net.minecraft.world.phys.AABB box = e.getBoundingBox();
-        Vec3 middle = box.getCenter();
-        return clear(middle) || clear(new Vec3(middle.x, box.maxY - 0.1, middle.z));
+        double up = box.getYsize() / 2 - 0.1;
+        Vec3 here = new Vec3(player.getX() - e.getX(), 0, player.getZ() - e.getZ());
+        Vec3 side = here.lengthSqr() < 1e-4 ? Vec3.ZERO : here.normalize().scale(box.getXsize() / 2 - 0.1);
+        for (Vec3 part : new Vec3[]{offset, Vec3.ZERO, new Vec3(0, up, 0), side.add(0, up, 0)}) {
+            if (!flightClear(box.getCenter().add(part), kind)) continue;
+            offset = part;
+            return true;
+        }
+        return false;
     }
 
-    private boolean clear(Vec3 point) {
-        return player.level().clip(new net.minecraft.world.level.ClipContext(player.getEyePosition(), point, net.minecraft.world.level.ClipContext.Block.COLLIDER,
-                net.minecraft.world.level.ClipContext.Fluid.NONE, player)).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
+    /** Whether nothing solid lies on the way an arrow flies to a point. */
+    private boolean flightClear(Vec3 at, Ballistics.Shot kind) {
+        Vec3 from = player.getEyePosition().add(0, -0.1, 0);
+        double flat = Math.max(Math.hypot(at.x - from.x, at.z - from.z), 0.1);
+        Ballistics.Aim aim = Ballistics.aim(kind, flat, at.y - from.y);
+        if (aim == null) return false;
+        double dx = (at.x - from.x) / flat, dz = (at.z - from.z) / flat;
+        Vec3 last = null;
+        for (double[] p : Ballistics.path(kind, aim.degreesUp(), flat)) {
+            Vec3 next = from.add(dx * p[0], p[1], dz * p[0]);
+            if (last != null && player.level().clip(new net.minecraft.world.level.ClipContext(last, next, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE, player)).getType() != net.minecraft.world.phys.HitResult.Type.MISS) return false;
+            last = next;
+        }
+        return last != null;
     }
 
     private Phase draw() {
         ItemStack held = player.getMainHandItem();
         weapon = Regs.name(held.getItem());
         if (player.getProjectile(held).isEmpty()) return stop("there are no arrows left");
-        // Arrows are not spent on what is behind a wall, unless the last one went over it and hit.
-        if (target != null && hits == hitsWhenSeen && !inView(target))
-            return stop("the target cannot be seen from here: something is in the way. Go where it is in view");
-        hitsWhenSeen = hits;
         boolean crossbow = held.getItem() instanceof CrossbowItem;
+        // Arrows are not spent on what is behind a wall, unless the last one hit all the same.
+        if (target != null && !findWay(target, crossbow ? Ballistics.Shot.CROSSBOW : Ballistics.Shot.BOW) && hits == hitsWhenSeen)
+            return stop("an arrow does not get to the target from here: something is in the way. Go where it does: to the side, or farther "
+                    + "away from what the target stands on (an arrow shot upwards from far away comes in flatter)");
+        hitsWhenSeen = hits;
         if (crossbow && CrossbowItem.isCharged(held)) return fire();
         if (aim(crossbow ? Ballistics.Shot.CROSSBOW : Ballistics.Shot.BOW) < 0) return stop("the target is out of range");
         use = new ItemUse(mc, player, InteractionHand.MAIN_HAND, crossbow ? LOAD_TICKS : DRAW_TICKS);

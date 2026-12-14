@@ -53,6 +53,30 @@ public final class Ballistics {
     }
 
     /**
+     * Where a shot is after each tick, until it has gone a distance sideways: pairs of how far sideways and how high
+     * above where it left, starting with where it leaves and ending at the distance. Empty if it never gets there.
+     */
+    public static java.util.List<double[]> path(Shot shot, double degreesUp, double distance) {
+        java.util.List<double[]> out = new java.util.ArrayList<>();
+        double angle = Math.toRadians(degreesUp);
+        double x = 0, y = 0, vx = shot.speed * Math.cos(angle), vy = shot.speed * Math.sin(angle);
+        out.add(new double[]{0, 0});
+        for (int t = 1; t <= MAX_TICKS && vx >= 1e-4; t++) {
+            if (x + vx >= distance) {
+                double part = (distance - x) / vx;
+                out.add(new double[]{distance, y + vy * part});
+                return out;
+            }
+            x += vx;
+            y += vy;
+            out.add(new double[]{x, y});
+            vx *= shot.drag;
+            vy = vy * shot.drag - shot.gravity;
+        }
+        return java.util.List.of();
+    }
+
+    /**
      * The flattest aim that hits a point.
      *
      * @param distance how far away it is, sideways; more than 0

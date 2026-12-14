@@ -26,6 +26,8 @@ record Care(boolean defend, boolean eat, float minHealth) {
     /** A monster this near is fought; one that far, if the player was just hit: it may be shooting. */
     private static final double NEAR = 8, FAR = 16;
     private static final double MAX_HEIGHT = 5;
+    /** How near a mob is that may just have hit the player. */
+    private static final double BESIDE = 5;
     /** Food at or below which the player eats: below 18, health does not come back. */
     static final int HUNGRY = 14;
     /** Food below which health does not come back: a hurt player eats then already. */
@@ -62,11 +64,39 @@ record Care(boolean defend, boolean eat, float minHealth) {
         Entity nearest = null;
         for (Entity e : entities()) {
             if (!hostile(e) || skip.test(e) || e.distanceTo(player) > range || Math.abs(e.getY() - player.getY()) > MAX_HEIGHT) continue;
+            // One that only fights when angry may be angry at something else (an enderman at the dragon whose breath hurt
+            // it): hitting it would turn it, and its neighbours, on the player. Only when the player was just hit, by one this near.
+            if (ONLY_IF_ANGRY.contains(Regs.name(e.getType())) && (player.hurtTime <= 0 || e.distanceTo(player) > BESIDE)) continue;
             if (!player.hasLineOfSight(e)) continue;
             if (nearest == null || e.distanceToSqr(player) < nearest.distanceToSqr(player)) nearest = e;
         }
         return nearest;
     }
+
+    /** The clouds that may hurt, as they are now. Whose they are is not known here: every cloud counts. */
+    static java.util.List<dev.yamc.mcp.tasks.WalkableTerrain.Cloud> clouds() {
+        java.util.List<dev.yamc.mcp.tasks.WalkableTerrain.Cloud> out = new java.util.ArrayList<>();
+        for (Entity e : entities())
+            if (e instanceof net.minecraft.world.entity.AreaEffectCloud c && c.isAlive())
+                out.add(new dev.yamc.mcp.tasks.WalkableTerrain.Cloud(c.getX(), c.getY(), c.getZ(), c.getRadius()));
+        return out;
+    }
+
+    /** The cloud the player stands in, or null. */
+    @Nullable
+    static dev.yamc.mcp.tasks.WalkableTerrain.Cloud cloudAt(LocalPlayer player) {
+        for (dev.yamc.mcp.tasks.WalkableTerrain.Cloud c : clouds()) if (c.covers(player.getX(), player.getY(), player.getZ())) return c;
+        return null;
+    }
+
+    /** The cloud the player stands in or within a distance of, or null. */
+    @Nullable
+    static dev.yamc.mcp.tasks.WalkableTerrain.Cloud cloudNear(LocalPlayer player, double margin) {
+        for (dev.yamc.mcp.tasks.WalkableTerrain.Cloud c : clouds()) if (c.near(player.getX(), player.getY(), player.getZ(), margin)) return c;
+        return null;
+    }
+
+    static final String IN_CLOUD = "the player stands in a cloud that may hurt (a dragon's breath, a lingering potion): go out of it first";
 
     /** The kinds of monsters within sixteen blocks, with how many, nearest kind first: for a task that stopped. */
     static JsonArray monstersNear(LocalPlayer player) {

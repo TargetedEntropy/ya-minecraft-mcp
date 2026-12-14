@@ -25,14 +25,38 @@ import java.util.Set;
  * Which blocks of a level can be walked through and stood on, as it is now. On the thread of the level.
  *
  * @param portal a portal block that the way may end in, or null: other portals are never walked into
+ * @param clouds clouds that may hurt, as they are when the way is planned: it goes around them if it can
  */
-public record WalkableTerrain(Level level, @Nullable BlockPos portal) implements PathFinder.World {
+public record WalkableTerrain(Level level, @Nullable BlockPos portal, java.util.List<Cloud> clouds) implements PathFinder.World {
+    /** A cloud on the ground that does something to who stands in it: a dragon's breath, a lingering potion. */
+    public record Cloud(double x, double y, double z, double radius) {
+        /**
+         * Whether someone with the feet at a place is in it: it is half a block high, the player nearly two, and wider
+         * than a point; and clouds grow.
+         */
+        public boolean covers(double px, double py, double pz) {
+            return near(px, py, pz, 0.7);
+        }
+
+        /** Whether a place is in it or within a distance of its edge. */
+        public boolean near(double px, double py, double pz, double margin) {
+            double dx = px - x, dz = pz - z, reach = radius + margin;
+            return py > y - 1.9 && py < y + 0.6 && dx * dx + dz * dz <= reach * reach;
+        }
+    }
+
+    private static final double IN_CLOUD = 24;
+
     /** Harmful, slowing, a likely trap, or leading to another dimension. Nothing to walk through or on. */
     private static final Set<Block> AVOIDED = Set.of(Blocks.MAGMA_BLOCK, Blocks.CACTUS, Blocks.SWEET_BERRY_BUSH, Blocks.WITHER_ROSE,
             Blocks.POWDER_SNOW, Blocks.COBWEB, Blocks.POINTED_DRIPSTONE, Blocks.TRIPWIRE, Blocks.NETHER_PORTAL, Blocks.END_PORTAL, Blocks.END_GATEWAY);
 
     public WalkableTerrain(Level level) {
         this(level, null);
+    }
+
+    public WalkableTerrain(Level level, @Nullable BlockPos portal) {
+        this(level, portal, java.util.List.of());
     }
 
     /** Whether this is a portal that takes the player to another dimension by walking into it. */
@@ -82,6 +106,8 @@ public record WalkableTerrain(Level level, @Nullable BlockPos portal) implements
 
     @Override
     public double risk(int x, int y, int z) {
+        // A block more than where it hurts: the walker cuts corners, and the cloud may grow on the way.
+        for (Cloud c : clouds) if (c.near(x + 0.5, y, z + 0.5, 2)) return IN_CLOUD;
         // Also at the corners: off the middle both ways, the player's corner is in that block.
         for (int dx = -1; dx <= 1; dx++)
             for (int dz = -1; dz <= 1; dz++)

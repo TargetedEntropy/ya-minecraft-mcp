@@ -1,5 +1,8 @@
 """Stages of the game, played with the tools only. In the first stages nothing is given and no command is run; the later
 ones are prepared: they start by giving the gear a player would have by then (prepare), and use only tools after that."""
+import math
+import time
+
 
 
 def carried(h, item):
@@ -474,9 +477,11 @@ def end_portal(h):
     h.check("the game counts it: the advancement for entering the End is done", "true" in str(done).lower(), done)
 
 
-END_GEAR = ("minecraft:diamond_sword", "minecraft:diamond_pickaxe", "minecraft:diamond_helmet", "minecraft:diamond_chestplate",
-            "minecraft:diamond_leggings", "minecraft:diamond_boots", "minecraft:shield", "minecraft:bow", "minecraft:arrow 64", "minecraft:arrow 64",
-            "minecraft:arrow 64", "minecraft:arrow 64", "minecraft:cooked_beef 64", "minecraft:cobblestone 64", "minecraft:cobblestone 64",
+# A carved pumpkin on the head: endermen do not mind being looked at through it, and the island is full of them.
+END_GEAR = ("minecraft:diamond_sword", "minecraft:diamond_pickaxe", "minecraft:carved_pumpkin",
+            "minecraft:shield", "minecraft:arrow 64", "minecraft:arrow 64",
+            "minecraft:arrow 64", "minecraft:arrow 64", "minecraft:cooked_beef 64", "minecraft:golden_apple 8",
+            *['minecraft:potion[potion_contents={potion:"minecraft:slow_falling"}]'] * 6, "minecraft:cobblestone 64", "minecraft:cobblestone 64",
             "minecraft:cobblestone 64")
 
 
@@ -486,52 +491,177 @@ def dragon(h):
     h.do("effect give @s minecraft:resistance 10 4 true", "execute in minecraft:the_end run tp @s 100 49 0")
     h.ticks(60)
     h.until("the player stands", lambda: h.call("player_status")["flags"]["on_ground"], timeout=60)
-    h.do("clear @s", *[f"give @s {item}" for item in END_GEAR])
-    h.call("equip")
+    # Boots that soften a fall: the dragon throws the player into the air, and off the pillars at the cages.
+    # And a bow with Power, as from an enchanting table: the dragon has 200 health, and an arrow in its body does a quarter.
+    # Protection on the armour, from the same table: the dragon's breath is magic, which only that lessens.
+    h.do("clear @s", "item replace entity @s weapon.mainhand with minecraft:diamond_boots", "enchant @s minecraft:feather_falling 4",
+         "item replace entity @s armor.feet from entity @s weapon.mainhand",
+         "item replace entity @s weapon.mainhand with minecraft:diamond_chestplate", "enchant @s minecraft:protection 4",
+         "item replace entity @s armor.chest from entity @s weapon.mainhand",
+         "item replace entity @s weapon.mainhand with minecraft:diamond_leggings", "enchant @s minecraft:protection 4",
+         "item replace entity @s armor.legs from entity @s weapon.mainhand",
+         "item replace entity @s weapon.mainhand with minecraft:bow", "enchant @s minecraft:power 5",
+         *[f"give @s {item}" for item in END_GEAR])
     h.call("equip", item="minecraft:shield")
+    h.call("equip", item="minecraft:carved_pumpkin", slot="head")
+    print(f"  worn: {str(h.call('player_inventory').get('armor'))[:600]}", flush=True)
 
     # From the platform to the island, and towards the middle: the crystals and the dragon are seen from there.
     # Near the middle, but not at the fountain: the dragon lands there and breathes on it.
-    camps = [(20, 20), (-20, -20)]
-    trips = journey(h, *camps[0][:1], None, camps[0][1], 4)
+    trips = journey(h, 20, None, 20, 4)
     h.check("travel gets from the platform to near the middle of the island", trips[-1]["confirmed"], trips[-1])
     status = h.until("the dragon and its crystals are seen", lambda: (lambda st: st if st.get("dragon_seen") and st["crystals_seen"] else None)(
         h.call("dragon_status")), timeout=120)
     print(f"  dragon_status: {str(status)[:900]}", flush=True)
 
-    def heal():
-        """Hurt: away from where it happened (the dragon's breath stays on the ground), then eat and wait."""
-        if h.call("player_status")["health"] <= 14:
-            camps.reverse()
+    RING = 27  # blocks from the middle: the dragon lands on the fountain there and breathes around it
+
+    def go(x, z, reach=3, seconds=120):
+        """To a place on the island, around the middle and not across it: by places on a ring, an eighth of the way round each."""
+        trip = {}
+        for _ in range(8):
+            here = h.call("player_status")["position"]
+            a, b = math.atan2(here["z"], here["x"]), math.atan2(z, x)
+            turn = (b - a + math.pi) % (2 * math.pi) - math.pi
+            direct = abs(turn) <= math.pi / 3 or math.hypot(here["x"] - x, here["z"] - z) <= 12
+            tx, tz = (x, z) if direct else (RING * math.cos(a + math.copysign(math.pi / 4, turn)), RING * math.sin(a + math.copysign(math.pi / 4, turn)))
             try:
-                # With defend, so that it goes on while the breath still hurts: standing in it is what kills.
-                away = h.call("travel", x=camps[0][0], z=camps[0][1], range=4, timeout_seconds=90, dig=True, defend=True, min_health=1,
-                              place=["minecraft:cobblestone", "minecraft:end_stone"])
-                print(f"  away: {str(away)[:300]}", flush=True)
+                trip = h.call("travel", x=round(tx), z=round(tz), range=reach if direct else 4, timeout_seconds=seconds, min_health=10, **WAY)
             except Exception as e:
-                print(f"  travel: {str(e)[:200]}", flush=True)
+                trip = {"error": str(e)[:200]}
+            print(f"  to {round(tx)} {round(tz)}: {str(trip)[:260]}", flush=True)
+            if direct or not trip.get("confirmed"):
+                break
+        return trip
+
+    def heal(cloud=False):
+        """Hurt, or in the dragon's breath: away from where it happened (the breath stays on the ground), then eat and wait."""
+        if cloud or h.call("player_status")["health"] <= 14:
+            for _ in range(4):
+                here = h.call("player_status")["position"]
+                a = math.atan2(here["z"], here["x"]) + math.pi / 3
+                try:
+                    # With defend, so that it goes on while the breath still hurts: standing in it is what kills.
+                    away = h.call("travel", x=round(RING * math.cos(a)), z=round(RING * math.sin(a)), range=4, timeout_seconds=90, dig=True,
+                                  defend=True, min_health=1, place=["minecraft:cobblestone", "minecraft:end_stone"])
+                    print(f"  away: {str(away)[:900]}", flush=True)
+                    if away["confirmed"]:
+                        break
+                    at = {k: math.floor(v) for k, v in away["position"].items()}
+                    around = {(dx, dy, dz): h.call("block_at", x=at["x"] + dx, y=at["y"] + dy, z=at["z"] + dz)["id"].replace("minecraft:", "")
+                              for dx in (-1, 0, 1) for dy in (-1, 0, 1, 2) for dz in (-1, 0, 1)}
+                    print(f"  around: { {k: v for k, v in around.items() if v != 'air'} }", flush=True)
+                    print(f"  entities: {str(h.call('nearby_entities', radius=6)['items'])[:900]}", flush=True)
+                except Exception as e:
+                    print(f"  travel: {str(e)[:200]}", flush=True)
+            if 0 < h.call("player_status")["health"] <= 10:  # a golden apple heals faster than food does
+                try:
+                    h.call("eat", item="minecraft:golden_apple")
+                except Exception as e:
+                    print(f"  golden apple: {str(e)[:160]}", flush=True)
             recover(h, {})
 
-    shot_at = set()
-    for _ in range(14):
-        open_ones = [c for c in h.call("dragon_status")["crystals"] if not c["in_cage"] and c["entity_id"] not in shot_at]
-        if not open_ones:
-            break
-        crystal = min(open_ones, key=lambda c: c["distance"])
-        heal()
-        try:
-            shot = h.call("shoot", entity_id=crystal["entity_id"], shots=4, min_health=14, timeout_seconds=120)
-        except Exception as e:
-            shot = {"error": str(e)[:200]}
-        print(f"  shoot crystal: {str(shot)[:400]}", flush=True)
-        if not shot.get("target_dead"):
-            shot_at.add(crystal["entity_id"])  # not again: the dragon is fought with it still there
-        heal()
-    left = h.call("dragon_status")
-    h.check("shoot destroys the crystals that are not in a cage", sum(not c["in_cage"] for c in left["crystals"]) <= 1, left["crystals"])
+    def shoot_crystal(crystal):
+        """An arrow gets over the edge of a pillar from far away: from the other side of the middle, or to one side of that."""
+        px, pz = crystal["x"], crystal["z"]
+        for turn, part in ((0, 0.62), (0.5, 0.62), (-0.5, 0.62), (0, 0.8)):
+            x, z = -part * (px * math.cos(turn) - pz * math.sin(turn)), -part * (px * math.sin(turn) + pz * math.cos(turn))
+            heal()
+            go(x, z)
+            for _ in range(3):
+                try:
+                    shot = h.call("shoot", entity_id=crystal["entity_id"], shots=4, min_health=10, timeout_seconds=120)
+                except Exception as e:
+                    shot = {"error": str(e)[:200]}
+                print(f"  shoot crystal at {px:.0f} {crystal['y']:.0f} {pz:.0f}: {str(shot)[:400]}", flush=True)
+                if shot.get("target_dead") or "not alive" in shot.get("error", "") or "No loaded entity" in shot.get("error", ""):
+                    return True
+                if "in the way" in shot.get("stopped", "") or "error" in shot:
+                    break
+                heal("cloud" in shot.get("stopped", ""))
+        return False
 
+    def open_cage(crystal):
+        """Up a pillar of cobblestone beside the tower, on the side of the middle; the bars of that side are mined; down again
+        by mining the pillar from under the feet. The crystal is then shot from the ground like the others."""
+        cx, cy, cz = math.floor(crystal["x"]), round(crystal["y"]) - 1, math.floor(crystal["z"])  # cy: the bedrock under it
+        east_west = abs(cx) >= abs(cz)
+        sx, sz = (-1 if cx > 0 else 1, 0) if east_west else (0, -1 if cz > 0 else 1)
+        px, pz = cx + 3 * sx, cz + 3 * sz
+        heal()
+        go(px + 2 * sx, pz + 2 * sz, reach=1)
+        # Up there the dragon flies by, and may throw the player off: with all the health there is, and a golden apple's more.
+        for _ in range(10):
+            if h.call("player_status")["health"] >= 19:
+                break
+            recover(h, {})
+        try:
+            h.call("eat", item="minecraft:golden_apple")
+            # And a potion of slow falling, as brewed from a phantom's membrane: a throw from up there is a long fall.
+            h.call("equip", item="minecraft:potion", slot="main_hand")
+            drunk = h.call("use_item", timeout_seconds=20)
+            print(f"  potion: {str(drunk)[:200]}", flush=True)
+        except Exception as e:
+            print(f"  golden apple and potion: {str(e)[:160]}", flush=True)
+        for _ in range(6):
+            try:
+                up = h.call("travel", x=px, y=cy, z=pz, range=0, timeout_seconds=240, dig=False, place=["minecraft:cobblestone"])
+            except Exception as e:
+                up = {"error": str(e)[:300]}
+            print(f"  up the pillar: {str(up)[:300]}", flush=True)
+            if up.get("confirmed") or "error" in up:
+                break
+        if not up.get("confirmed"):
+            return False
+        h.ticks(10)
+        if h.call("player_status")["block_position"]["y"] < cy:  # thrown off
+            return False
+        h.call("equip", item="minecraft:diamond_pickaxe", slot="main_hand")
+        mined = 0
+        for y in (cy + 1, cy + 2, cy):  # the three in the middle: the crystal is shot from straight in front
+            for across in (0, -1, 1):
+                bx, bz = (cx + 2 * sx, cz + across) if east_west else (cx + across, cz + 2 * sz)
+                try:
+                    mined += bool(h.call("mine_block", x=bx, y=y, z=bz).get("confirmed"))
+                except Exception as e:
+                    print(f"  bar {bx} {y} {bz}: {str(e)[:160]}", flush=True)
+        print(f"  bars mined: {mined}", flush=True)
+        for _ in range(60):  # down: the block under the feet, again and again
+            here = h.call("player_status")["block_position"]
+            under = h.call("block_at", x=here["x"], y=here["y"] - 1, z=here["z"])["id"]
+            if under != "minecraft:cobblestone" and here["y"] > cy - 4:
+                # Pushed onto the tower, where the bars were: back onto the pillar. Without defend: through a cloud, if one is there.
+                try:
+                    back = h.call("travel", x=px, y=cy, z=pz, range=0, timeout_seconds=30)
+                    print(f"  back onto the pillar: {str(back)[:200]}", flush=True)
+                except Exception as e:
+                    print(f"  back onto the pillar: {str(e)[:200]}", flush=True)
+                here = h.call("player_status")["block_position"]
+                under = h.call("block_at", x=here["x"], y=here["y"] - 1, z=here["z"])["id"]
+            if under != "minecraft:cobblestone":
+                break
+            h.call("mine_block", x=here["x"], y=here["y"] - 1, z=here["z"])
+            h.until("the player has come down a block", lambda: h.call("player_status")["flags"]["on_ground"], timeout=20)
+        return mined >= 6
+
+    for _ in range(12):
+        crystals = h.call("dragon_status")["crystals"]
+        if not crystals:
+            break
+        crystal = min(crystals, key=lambda c: (c["in_cage"], c["distance"]))
+        if crystal["in_cage"] and not any(open_cage(crystal) for _ in range(3)):  # the dragon may throw the player off the pillar
+            print("  the cage was not opened", flush=True)
+        if not shoot_crystal(crystal):
+            print("  the crystal was not destroyed", flush=True)
+    left = h.call("dragon_status")
+    h.check("shoot destroys the crystals, those in a cage after its bars are mined",
+            not left["crystals"] and h.call("player_status")["health"] > 0, left["crystals"])
+
+    # Not with slow falling still on: the dragon's charge then carries the player off the island.
+    h.until("the slow falling has worn off", lambda: "slow_falling" not in str(h.call("player_status").get("effects")), timeout=150)
     rounds, last = [], None
-    for _ in range(80):
+    started = time.time()
+    while time.time() - started < 1500:
         status = h.call("dragon_status")
         if not status.get("dragon_seen"):
             if status.get("exit_portal", {}).get("open"):
@@ -542,18 +672,25 @@ def dragon(h):
         heal()
         try:
             if beast["perched"]:
-                h.call("travel", x=3, z=3, range=3, timeout_seconds=60, **WAY)
-                hit = h.call("attack", entity_id=beast["entity_id"], min_health=12, collect=False, timeout_seconds=30)
+                # On the fountain no arrow hurts it, and it breathes on who comes near with a sword: wait, out on the ring.
+                here = h.call("player_status")["position"]
+                if math.hypot(here["x"], here["z"]) < RING - 6:
+                    a = math.atan2(here["z"], here["x"])
+                    go(RING * math.cos(a), RING * math.sin(a))
+                h.ticks(40)
+                continue
             else:
-                hit = h.call("shoot", entity_id=beast["entity_id"], shots=2, min_health=14, timeout_seconds=60)
+                hit = h.call("shoot", entity_id=beast["entity_id"], shots=4, min_health=12, timeout_seconds=60)
         except Exception as e:
             hit = {"error": str(e)[:200]}
         rounds.append(hit)
+        if "cloud" in str(hit.get("stopped", "")) + str(hit.get("error", "")):
+            heal(cloud=True)
         if beast["health"] != last:
             last = beast["health"]
             print(f"  dragon at {last} ({beast['phase']}): {str(hit)[:260]}", flush=True)
     done = h.call("advancements", query="kill_dragon")
-    h.check("shoot and attack kill the dragon: the game's advancement for it is done", '"done": true' in str(done).lower().replace("'", '"'), (done, rounds[-2:]))
+    h.check("shoot kills the dragon: the game's advancement for it is done", '"done": true' in str(done).lower().replace("'", '"'), (done, rounds[-2:]))
 
     h.call("travel", x=4, z=0, range=4, timeout_seconds=120, **WAY)
     portal = h.call("find_blocks", block="minecraft:end_portal", radius_chunks=2, limit=1)["results"]

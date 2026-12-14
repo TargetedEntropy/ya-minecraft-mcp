@@ -52,7 +52,7 @@ final class RangedTools {
                         + "for the arrow's fall and ahead of it for its movement, lets go, and watches whether the target was hurt (hits). "
                         + "Give entity_id (from nearby_entities), or type for the nearest of that kind within " + ShootTask.RANGE
                         + " blocks, or x, y, z (e.g. a block to hit). Up to shots arrows, until the target is dead. It stops when "
-                        + "the target cannot be seen from where the player stands (a wall, a fence, a cage), does not move the player, "
+                        + "no arrow gets to the target from where the player stands (a wall, a fence, a cage; the flight of the arrow is checked, so a crystal on a pillar is hit from far enough away), does not move the player, "
                         + "and shoots at another player only when given by player (a name) or entity_id and the player has allowed "
                         + "it (tools.attackPlayers, off by default). Like attack it goes on when "
                         + "the player is hurt, until health is at or below min_health. Also stops if a screen opens or closes, the game "

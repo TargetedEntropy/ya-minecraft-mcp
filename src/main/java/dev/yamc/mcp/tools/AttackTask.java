@@ -86,6 +86,13 @@ final class AttackTask extends PhasedTask {
     }
 
     @Override
+    @Nullable
+    protected String interruption() {
+        String why = super.interruption();
+        return why == null && Care.cloudAt(player) != null ? Care.IN_CLOUD : why;
+    }
+
+    @Override
     protected Phase begin() {
         ItemStack best = Inventories.main(player.getInventory()).stream().max(Comparator.comparingDouble(AttackTask::damage)).orElse(ItemStack.EMPTY);
         Hands.Brought brought = new Hands.Brought.Selected();

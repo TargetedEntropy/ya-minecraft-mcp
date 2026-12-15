@@ -206,6 +206,10 @@ def mining_in_rock(h):
 def fighting(h):
     x, y, z = h.area()
     h.refuses("attack", "No loaded entity", entity_id=99999999)
+    # A flat world has animals of its own: none of the kind that is asked for must be near.
+    h.do("kill @e[type=minecraft:cow,distance=..128]")
+    h.until("no cow is near", lambda: not h.call("nearby_entities", type="minecraft:cow", radius=128)["items"])
+    h.do("kill @e[type=minecraft:item,distance=..128]")
     h.refuses("attack", "There is no minecraft:cow", type="minecraft:cow")
     h.refuses("attack", "Unknown entity type", type="minecraft:no_such_mob")
     h.do("item replace entity @s inventory.7 with minecraft:iron_sword", f"summon minecraft:pig {x + 4} {y} {z + 3}")

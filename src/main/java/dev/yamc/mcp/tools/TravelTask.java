@@ -107,13 +107,18 @@ final class TravelTask extends PhasedTask {
         nearest = left();
         // Fails here if there is no way at all. From lava there is none: the player swims out of it first.
         // In the air, as after a knock: the first part waits until the player has landed. Under water it comes up first.
-        first = left() <= this.range || inLava() || player.isUnderWater() || !player.onGround() && !player.isInWater() && !player.onClimbable() ? null
+        first = left() <= this.range || inLava() || inFire() || player.isUnderWater() || !player.onGround() && !player.isInWater() && !player.onClimbable() ? null
                 : new WalkTask(guard, goal, this.range, options);
     }
 
     /** Whether the player is in lava and the task may do something about it. */
     private boolean inLava() {
         return care.defend() && player.isInLava();
+    }
+
+    /** Whether the player burns where it stands and the task may do something about it: no way starts in fire. */
+    private boolean inFire() {
+        return care.defend() && player.isOnFire() && unsafeHere();
     }
 
     private double left() {
@@ -138,7 +143,7 @@ final class TravelTask extends PhasedTask {
 
     @Override
     protected Phase begin() {
-        if (inLava()) return outOfLava();
+        if (inLava() || inFire()) return outOfLava();
         return options.portal() != null && WalkableTerrain.isPortal(level.getBlockState(player.blockPosition())) ? stepOut() : part();
     }
 
@@ -233,7 +238,11 @@ final class TravelTask extends PhasedTask {
                 }
                 // Fire that does not hurt, with fire resistance, is nothing to stop for.
                 if (!gone() && !atPortal && care.defend() && player.isOnFire() && !player.hasEffect(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE))
-                    return stop("the player is on fire");
+                {
+                    // Standing still in fire, or beside what set the player alight, is the worst there is to do: away first.
+                    endPart();
+                    return unsafeHere() ? outOfLava() : burning(BURNING_TICKS);
+                }
                 if (!gone() && care.defend() && Care.cloudAt(player) != null) {
                     endPart();
                     return outOfCloud();
@@ -299,7 +308,7 @@ final class TravelTask extends PhasedTask {
             PathFinder.Pos p = new PathFinder.Pos(pos.getX(), pos.getY(), pos.getZ());
             if (terrain.at(p.x(), p.y(), p.z()) == PathFinder.Cell.OPEN && finder.canStand(p) && terrain.risk(p.x(), p.y(), p.z()) == 0) nearest = pos.immutable();
         }
-        if (nearest == null) return stop("the player is in lava, and there is no place to stand near");
+        if (nearest == null) return stop("the player is in lava or fire, and there is no safe place to stand near");
         parts++;
         // In a lake of it the shore is far, and the player may have sunk: swimming, it comes up on the way.
         return swimming(nearest, OUT_OF_LAVA_TICKS + LAVA_TICKS_PER_BLOCK * (int) Math.sqrt(nearest.distSqr(here)));
@@ -432,15 +441,22 @@ final class TravelTask extends PhasedTask {
     }
 
     private Phase swimming(BlockPos to, int ticks) {
-        boolean out = !player.isInLava() && player.onGround();
+        boolean out = !player.isInLava() && player.onGround() && !unsafeHere();
         if (out || ticks <= 0 || gone()) {
             swim(false);
-            return out ? burning(BURNING_TICKS) : stop("the player is in lava, and did not get out of it");
+            return out ? burning(BURNING_TICKS) : stop("the player is in lava or fire, and did not get out of it");
         }
         double dx = to.getX() + 0.5 - player.getX(), dz = to.getZ() + 0.5 - player.getZ();
         if (dx * dx + dz * dz > 0.01) player.setYRot((float) (net.minecraft.util.Mth.atan2(dz, dx) * net.minecraft.util.Mth.RAD_TO_DEG) - 90);
         swim(true);
         return () -> swimming(to, ticks - 1);
+    }
+
+    /** Whether the player stands in fire or beside something that burns or hurts: no place to wait in. */
+    private boolean unsafeHere() {
+        BlockPos feet = BlockPos.containing(player.getX(), player.getY() + 0.2, player.getZ());
+        return level.getBlockState(feet).getBlock() instanceof net.minecraft.world.level.block.BaseFireBlock
+                || new WalkableTerrain(level).risk(feet.getX(), feet.getY(), feet.getZ()) > 0;
     }
 
     /** Out of the lava, the player burns on for some seconds: there is nothing better to do than to stand. */

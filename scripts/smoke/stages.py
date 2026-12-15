@@ -273,13 +273,14 @@ def dig_in(h):
     at = h.call("player_status")["block_position"]
     block = next((b for b in WALLS if carried(h, b) >= 1), None)
     try:
-        for down in (1, 2, 3, 4):
-            h.call("mine_block", x=at["x"], y=at["y"] - down, z=at["z"], timeout_seconds=30)
-            h.ticks(8)
+        for _ in range(4):  # the block under the feet, and again once the player has come down on the next
+            feet = h.call("player_status")["block_position"]
+            h.call("mine_block", x=feet["x"], y=feet["y"] - 1, z=feet["z"], timeout_seconds=30)
+            h.until("the player has come down a block", lambda: h.call("player_status")["flags"]["on_ground"], timeout=20)
         now = h.call("player_status")["block_position"]
         if block is None or now["y"] > at["y"] - 3:
             return False
-        shut = h.call("place_block", item=block, x=at["x"], y=now["y"] + 2, z=at["z"])["confirmed"]
+        shut = h.call("place_block", item=block, x=now["x"], y=now["y"] + 2, z=now["z"])["confirmed"]
         print(f"  dug in at {now}: {'shut' if shut else 'open'}", flush=True)
         return bool(shut)
     except Exception as e:

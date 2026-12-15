@@ -126,6 +126,14 @@ def looking_after(h, x, y, z):
         h.until("the player is in lava", lambda: h.call("block_at", x=x, y=y - 1, z=z)["id"] == "minecraft:lava")
         swum = h.call("travel", x=x, y=y, z=z + 16, range=1, defend=True, timeout_seconds=90)
         h.check("travel with defend swims out of lava and goes on", swum["confirmed"], swum)
+        # On fire, in fire: it walks out of it and waits until the burning is over, instead of stopping there.
+        h.do("effect clear @s minecraft:fire_resistance", f"fill {x - 2} {y - 1} {z - 2} {x + 2} {y - 1} {z + 2} minecraft:netherrack")
+        stand(h, x, y, z)
+        h.do(f"fill {x - 1} {y} {z - 1} {x + 1} {y} {z + 1} minecraft:fire")
+        h.until("the player burns", lambda: h.call("player_status")["flags"]["on_fire"])
+        burnt = h.call("travel", x=x, y=y, z=z + 16, range=1, defend=True, min_health=2, timeout_seconds=90)
+        h.check("travel with defend walks out of fire and goes on", burnt["confirmed"], burnt)
+        h.do(f"fill {x - 1} {y} {z - 1} {x + 1} {y} {z + 1} minecraft:air", "effect give @s minecraft:instant_health 1 4")
         # Under water, as after digging down beside a lake: a walk cannot start there.
         h.do(f"fill {x - 2} {y - 1} {z - 2} {x + 2} {y - 1} {z + 2} minecraft:stone")
         stand(h, x, y, z)

@@ -25,8 +25,17 @@ def safe(h, what, call):
 
 
 def look_after(h):
-    """Between steps: heals if hurt, and sleeps if it is night and there is a bed."""
+    """Between steps: picks up what monsters dropped, eats (rotten flesh if there is nothing better: a hungry player does
+    not heal), heals if hurt, and sleeps or digs in if it is night."""
     status = h.call("player_status")
+    if any("rotten_flesh" in str(i) for i in h.call("nearby_entities", type="minecraft:item", radius=8)["items"]):
+        safe(h, "collect_drops", lambda: h.call("collect_drops", radius=8, item="minecraft:rotten_flesh", timeout_seconds=30))
+    if status["food"] < 14:
+        try:
+            h.call("eat")
+        except Exception:
+            if carried(h, "minecraft:rotten_flesh"):
+                safe(h, "eat", lambda: h.call("eat", item="minecraft:rotten_flesh"))
     if status["health"] <= 12 or (status["health"] < 20 and monsters(h, 8)):
         recover(h, {"monsters_near": [{"type": m["type"], "nearest": m.get("distance", 0)} for m in monsters(h, 8)[:2]]})
     night(h)
@@ -59,6 +68,7 @@ def gather(h, block, item, want, vein=8, tries=24):
         there = safe(h, "travel", lambda: h.call("travel", **at, range=3, timeout_seconds=400, **WAY))
         if there is None or not there["confirmed"]:
             print(f"  to {block} at {at}: {str(there)[:300]}", flush=True)
+            look_after(h)
         mined = safe(h, "mine", lambda: h.call("mine", **at, vein=True, max_blocks=vein, dig=True, timeout_seconds=300))
         if mined is None or not mined.get("mined"):  # out of reach, or in lava: not this one again
             print(f"  mine {block} at {at}: {str(mined)[:300]}", flush=True)
@@ -74,7 +84,7 @@ def hunt(h, want):
         if count(h, "beef", "porkchop", "mutton", "minecraft:chicken") >= want:
             break
         look_after(h)
-        near = [e for e in h.call("nearby_entities", radius=48)["items"] if e.get("type") in MEAT and not e.get("baby")
+        near = [e for e in h.call("nearby_entities", radius=96)["items"] if e.get("type") in MEAT and not e.get("baby")
                 and missed.get(e["entity_id"], 0) < 2]
         if not near:
             explore(h, moved)
@@ -82,7 +92,7 @@ def hunt(h, want):
             continue
         target = min(near, key=lambda e: e["distance"])
         if target["distance"] > 6:
-            safe(h, "to the animal", lambda: h.call("travel", x=round(target["pos"]["x"]), z=round(target["pos"]["z"]), range=3, timeout_seconds=120, **WAY))
+            safe(h, "to the animal", lambda: h.call("travel", x=round(target["pos"]["x"]), z=round(target["pos"]["z"]), range=3, timeout_seconds=240, **WAY))
         killed = safe(h, "attack", lambda: h.call("attack", entity_id=target["entity_id"], timeout_seconds=120))
         if killed is None or not killed.get("killed"):
             print(f"  hunt {target['type']}: {str(killed)[:240]}", flush=True)
@@ -127,12 +137,17 @@ def gear_up(h):
     smelted = use_placed(h, "minecraft:furnace", lambda: h.call("smelt", item="minecraft:raw_iron", count=got, timeout_seconds=got * 11 + 60))
     h.check("smelt makes the iron ingots", carried(h, "minecraft:iron_ingot") >= min(iron, got + have), smelted)
 
+    # The armour at once: it needs nothing else, and all that follows is safer in it.
+    made = {}
+    for recipe in ("minecraft:iron_chestplate", "minecraft:iron_leggings", "minecraft:iron_helmet", "minecraft:iron_boots", "minecraft:iron_sword"):
+        made[recipe] = safe(h, recipe, lambda: craft_at_table(h, recipe))
+    safe(h, "equip", lambda: h.call("equip"))
     planks(h, 10)
     safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
     gather(h, "minecraft:gravel", "minecraft:flint", 1, vein=1, tries=30)  # a flint in ten: for the flint and steel
-    made = {}
     for recipe in need:
-        made[recipe] = safe(h, recipe, lambda: craft_at_table(h, recipe))
+        if not carried(h, recipe) and recipe.split("_")[-1] not in ("helmet", "chestplate", "leggings", "boots"):
+            made[recipe] = safe(h, recipe, lambda: craft_at_table(h, recipe))
     worn = safe(h, "equip", lambda: h.call("equip"))
     safe(h, "shield", lambda: h.call("equip", item="minecraft:shield"))
     armour = h.call("player_inventory")["armor"]

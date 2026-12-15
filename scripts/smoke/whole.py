@@ -71,7 +71,7 @@ def explore(h, step):
     look_after(h)
 
 
-def gather(h, block, item, want, vein=8, tries=24):
+def gather(h, block, item, want, vein=8, tries=24, min_y=None):
     """Mines a kind of block until enough of what it drops is carried: the nearest, then the next. Returns how many."""
     moved = 0
     for _ in range(tries):
@@ -79,7 +79,8 @@ def gather(h, block, item, want, vein=8, tries=24):
         if have >= want:
             break
         look_after(h)
-        found = h.call("find_blocks", block=block, radius_chunks=6, limit=1)["results"]
+        # Near the surface if asked: caves are where the monsters are, by day too.
+        found = h.call("find_blocks", block=block, radius_chunks=6, limit=1, **({} if min_y is None else {"min_y": min_y}))["results"]
         if not found:
             explore(h, moved)
             moved += 1
@@ -149,9 +150,11 @@ def gear_up(h):
             "minecraft:iron_boots": 4, "minecraft:shield": 1, "minecraft:bucket": 3, "minecraft:flint_and_steel": 1}
     iron = sum(need.values())
     # No hunt before the armour: a creeper beside an animal kills a player who wears none.
-    gather(h, "#minecraft:coal_ores", "minecraft:coal", 12)
+    gather(h, "#minecraft:coal_ores", "minecraft:coal", 12, min_y=50)
     have = carried(h, "minecraft:iron_ingot")
-    got = gather(h, "#minecraft:iron_ores", "minecraft:raw_iron", iron - have, vein=10, tries=40)
+    got = gather(h, "#minecraft:iron_ores", "minecraft:raw_iron", iron - have, vein=10, tries=40, min_y=50)
+    if got + have < iron:  # not enough up here: deeper, then
+        got = gather(h, "#minecraft:iron_ores", "minecraft:raw_iron", iron - have, vein=10, tries=20)
     h.check("mine gets the raw iron for a set of armour, a sword, a shield and a bucket", got + have >= iron, h.call("player_inventory"))
     smelted = use_placed(h, "minecraft:furnace", lambda: h.call("smelt", item="minecraft:raw_iron", count=got, timeout_seconds=got * 11 + 60))
     h.check("smelt makes the iron ingots", carried(h, "minecraft:iron_ingot") >= min(iron, got + have), smelted)

@@ -24,9 +24,29 @@ def safe(h, what, call):
         return None
 
 
+def spare_pickaxes(h, want=3):
+    """A pickaxe wears out, and without one there is no way out of a mine: stone ones are made from what is carried
+    until there are enough that still last."""
+    for _ in range(want):
+        inventory = h.call("player_inventory")
+        good = [s for s in inventory["hotbar"] + inventory["main"]
+                if s.get("id", "").endswith("_pickaxe") and s.get("max_damage", 0) - s.get("damage", 0) > 20]
+        if len(good) >= want or carried(h, "minecraft:cobblestone") < 3:
+            return
+        if carried(h, "minecraft:stick") < 2:
+            if count(h, "_planks") < 2 and not count(h, "_log"):
+                return  # no wood down here: what there is has to do
+            planks(h, 2)
+            safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
+        made = safe(h, "stone pickaxe", lambda: craft_at_table(h, "minecraft:stone_pickaxe"))
+        if not made or not made.get("confirmed"):
+            return
+
+
 def look_after(h):
     """Between steps: picks up what monsters dropped, eats (rotten flesh if there is nothing better: a hungry player does
     not heal), heals if hurt, and sleeps or digs in if it is night."""
+    spare_pickaxes(h)
     status = h.call("player_status")
     if any("rotten_flesh" in str(i) for i in h.call("nearby_entities", type="minecraft:item", radius=8)["items"]):
         safe(h, "collect_drops", lambda: h.call("collect_drops", radius=8, item="minecraft:rotten_flesh", timeout_seconds=30))
@@ -125,7 +145,7 @@ def eat_raw_or_cook(h):
 def gear_up(h):
     """From an iron pickaxe to what a player has before going down for diamonds: iron armour, a sword, a shield and a
     bucket; cooked meat; a bed."""
-    need = {"minecraft:iron_sword": 2, "minecraft:iron_helmet": 5, "minecraft:iron_chestplate": 8, "minecraft:iron_leggings": 7,
+    need = {"minecraft:iron_pickaxe": 3, "minecraft:iron_sword": 2, "minecraft:iron_helmet": 5, "minecraft:iron_chestplate": 8, "minecraft:iron_leggings": 7,
             "minecraft:iron_boots": 4, "minecraft:shield": 1, "minecraft:bucket": 3, "minecraft:flint_and_steel": 1}
     iron = sum(need.values())
     # No hunt before the armour: a creeper beside an animal kills a player who wears none.
@@ -145,7 +165,8 @@ def gear_up(h):
     safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
     gather(h, "minecraft:gravel", "minecraft:flint", 1, vein=1, tries=30)  # a flint in ten: for the flint and steel
     for recipe in need:
-        if not carried(h, recipe) and recipe.split("_")[-1] not in ("helmet", "chestplate", "leggings", "boots"):
+        # A second iron pickaxe beside the one that is carried: that one is half worn from the mining.
+        if (not carried(h, recipe) or recipe == "minecraft:iron_pickaxe") and recipe.split("_")[-1] not in ("helmet", "chestplate", "leggings", "boots"):
             made[recipe] = safe(h, recipe, lambda: craft_at_table(h, recipe))
     worn = safe(h, "equip", lambda: h.call("equip"))
     safe(h, "shield", lambda: h.call("equip", item="minecraft:shield"))
@@ -171,6 +192,9 @@ def gear_up(h):
 def diamonds(h):
     """Down to where diamonds are, by stairs; then from one ore to the next until there are enough for a pickaxe, which
     obsidian needs. Cobblestone comes along for the way, and for the lava that is down there."""
+    # Wood comes along: sticks for more pickaxes are not to be had down there.
+    if count(h, "_log") < 6:
+        gather(h, "#minecraft:logs", "_log", 6, vein=6)
     for _ in range(8):  # stairs down in parts: each ends where water, lava or a cave is ahead
         here = h.call("player_status")["block_position"]
         if here["y"] <= -50:

@@ -110,9 +110,20 @@ def gather(h, block, item, want, vein=8, tries=24, min_y=None):
     return carried(h, item) if item.startswith("minecraft:") else count(h, item)
 
 
+def to_surface(h):
+    """Up out of a mine to the nearest grass: animals, trees and the daylight are up there."""
+    here = h.call("player_status")["block_position"]
+    grass = h.call("find_blocks", block="minecraft:grass_block", radius_chunks=3, limit=1, min_y=60)["results"]
+    if not grass or grass[0]["y"] <= here["y"] + 3:
+        return
+    up = safe(h, "to the surface", lambda: h.call("travel", x=grass[0]["x"], y=grass[0]["y"] + 1, z=grass[0]["z"], range=2, timeout_seconds=400, **WAY))
+    print(f"  to the surface: {str(up)[:240]}", flush=True)
+
+
 def hunt(h, want):
     """Kills animals that are near until there is enough raw meat, and picks up what they drop."""
     moved, missed = 0, {}
+    to_surface(h)
     for _ in range(40):
         if count(h, "beef", "porkchop", "mutton", "minecraft:chicken") >= want:
             break
@@ -129,7 +140,13 @@ def hunt(h, want):
             continue
         target = min(near, key=lambda e: e["distance"])
         if target["distance"] > 6:
-            safe(h, "to the animal", lambda: h.call("travel", x=round(target["pos"]["x"]), z=round(target["pos"]["z"]), range=3, timeout_seconds=240, **WAY))
+            at = target["pos"]
+            went = safe(h, "to the animal", lambda: h.call("travel", x=round(at["x"]), y=round(at["y"]), z=round(at["z"]), range=3, timeout_seconds=240, **WAY))
+            if not went or not went.get("confirmed"):
+                print(f"  to the {target['type']} at {at}: {str(went)[:300]}", flush=True)
+                missed[target["entity_id"]] = missed.get(target["entity_id"], 0) + 1
+                look_after(h)
+                continue
         killed = safe(h, "attack", lambda: h.call("attack", entity_id=target["entity_id"], timeout_seconds=120))
         if killed is None or not killed.get("killed"):
             print(f"  hunt {target['type']}: {str(killed)[:240]}", flush=True)

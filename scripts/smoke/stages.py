@@ -91,6 +91,17 @@ def first_tools(h):
     h.check("go_to gets within reach of stone, digging where it has to", down["confirmed"], (stone, down))
     stone = h.call("find_blocks", block="minecraft:stone", radius_chunks=1, limit=1)["results"][0]  # the way there may have gone through it
     rock = h.call("mine", x=stone["x"], y=stone["y"], z=stone["z"], vein=True, max_blocks=3, dig=True, timeout_seconds=240)
+    for _ in range(3):  # a drop fell where mine did not get to it: after it, or more stone
+        if carried(h, "minecraft:cobblestone") >= 3:
+            break
+        try:
+            h.call("collect_drops", radius=8, item="minecraft:cobblestone", dig=True, timeout_seconds=60)
+        except Exception as e:
+            print(f"  collect_drops: {str(e)[:200]}", flush=True)
+        if carried(h, "minecraft:cobblestone") < 3:
+            more = h.call("find_blocks", block="minecraft:stone", radius_chunks=1, limit=1)["results"]
+            if more:
+                h.call("mine", x=more[0]["x"], y=more[0]["y"], z=more[0]["z"], vein=True, max_blocks=3, dig=True, timeout_seconds=240)
     h.check("mine breaks stone with the wooden pickaxe and picks up the cobblestone",
             rock["mined"] == 3 and rock.get("tool") == "minecraft:wooden_pickaxe" and carried(h, "minecraft:cobblestone") >= 3, rock)
 

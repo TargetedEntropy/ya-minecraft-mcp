@@ -216,6 +216,15 @@ def fighting(h):
             pig["killed"] and pig["confirmed"] and pig["weapon"] == "minecraft:iron_sword" and 2 <= pig["hits"] <= 4
             and any(e["item"] == "minecraft:porkchop" for e in pig["picked_up"]) and held(h) == "minecraft:iron_sword", pig)
 
+    # Behind a wall: straight at it gets no closer, so a way around is looked for.
+    h.do(f"tp @s {x + 0.5} {y} {z + 0.5}", f"fill {x + 3} {y} {z - 3} {x + 3} {y + 2} {z + 3} minecraft:stone",
+         f"summon minecraft:cow {x + 6} {y} {z} {{NoAI:1b}}")
+    h.until("the cow is there", lambda: h.call("nearby_entities", type="minecraft:cow", radius=12)["items"]
+            and h.call("block_at", x=x + 3, y=y + 2, z=z + 3)["id"] == "minecraft:stone")
+    cow = h.call("attack", type="minecraft:cow", collect=False, timeout_seconds=60)
+    h.check("attack finds a way around a wall to its target", cow["killed"] and cow["confirmed"], cow)
+    h.do(f"fill {x + 3} {y} {z - 3} {x + 3} {y + 2} {z + 3} minecraft:air", "kill @e[type=minecraft:item,distance=..20]")
+
     h.refuses("attack", "No player named", player="Nobody")
     h.refuses("attack", "Give player (a name) or entity_id", type="minecraft:player")
     h.refuses("attack", "Give only one of", type="minecraft:pig", player="Nobody")

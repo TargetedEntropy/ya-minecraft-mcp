@@ -150,7 +150,7 @@ final class HandTools {
                         + "up to the mob, hits each time the attack has recharged, raises a shield from the off hand in between, and backs "
                         + "away from a creeper that is about to explode. Give entity_id (from nearby_entities), or type for the nearest mob "
                         + "of that kind within " + ATTACK_RANGE + " blocks, or neither for the mob under the crosshair. It walks straight at the "
-                        + "mob (it does not find a way around walls, and will not step into lava, fire or a deep drop), and fights only "
+                        + "mob (where that gets no closer it looks for a way on foot as go_to does, a few times; it will not step into lava, fire or a deep drop), and fights only "
                         + "this one mob: others may join in. Another player is only fought when given by player (a name) or entity_id, "
                         + "and only if the player has allowed it (tools.attackPlayers, off by default): for defence, never to start a fight. Unlike other tasks it goes on when the player is "
                         + "hurt, until health is at or below min_health; then eat or get away. Also stops if a screen opens or closes, the "

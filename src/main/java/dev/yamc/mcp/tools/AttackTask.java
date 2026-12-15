@@ -41,7 +41,9 @@ import java.util.function.BooleanSupplier;
  */
 final class AttackTask extends PhasedTask {
     /** Ticks without getting closer to a target that is out of reach before giving up. */
-    private static final int STUCK_TICKS = 100;
+    private static final int STUCK_TICKS = 60;
+    /** How often a way to the target is looked for when going straight at it gets no closer, and how near it has to lead. */
+    private static final int MAX_WALKS = 4, WALK_RANGE = 2;
     /** Ticks after the kill before the drops are picked up: they fall, and cannot be picked up at once. */
     private static final int DROP_TICKS = 25;
     private static final int COLLECT_RADIUS = 6;
@@ -59,6 +61,7 @@ final class AttackTask extends PhasedTask {
     private boolean shieldUsable;
     private int hits, ticks;
     private double closest = Double.MAX_VALUE;
+    private int walks;
     private int ticksSinceCloser;
     private boolean killed;
     private @Nullable Item weapon;
@@ -120,7 +123,16 @@ final class AttackTask extends PhasedTask {
 
         boolean fleeing = target instanceof Creeper c && c.getSwellDir() > 0;
         boolean forward = !fleeing && distance > reach - 0.8 && safe(1);
-        if (distance > reach && isStuck(distance)) return stop("could not get closer than " + Json.round(closest) + " blocks to the target");
+        if (distance > reach && isStuck(distance)) {
+            // Straight at it does not get there, as around a wall or up a slope: a way is looked for, a few times.
+            String why = "could not get closer than " + Json.round(closest) + " blocks to the target";
+            if (walks >= MAX_WALKS) return stop(why);
+            walks++;
+            releaseKeys();
+            closest = Double.MAX_VALUE;
+            ticksSinceCloser = 0;
+            return walk(() -> new WalkTask(guard, target.blockPosition(), WALK_RANGE), result -> this::fight, noWay -> stop(why + ": " + noWay));
+        }
         mc.options.keyUp.setDown(forward);
         // Not backwards into lava or off a ledge either: a room with a fight in it may have both.
         mc.options.keyDown.setDown((fleeing || distance < 1) && safe(-1));

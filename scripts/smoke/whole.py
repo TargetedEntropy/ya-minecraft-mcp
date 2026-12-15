@@ -128,8 +128,7 @@ def gear_up(h):
     need = {"minecraft:iron_sword": 2, "minecraft:iron_helmet": 5, "minecraft:iron_chestplate": 8, "minecraft:iron_leggings": 7,
             "minecraft:iron_boots": 4, "minecraft:shield": 1, "minecraft:bucket": 3, "minecraft:flint_and_steel": 1}
     iron = sum(need.values())
-    hunt(h, 3)  # something to eat first: mining makes hungry, and a hungry player does not heal
-    eat_raw_or_cook(h)
+    # No hunt before the armour: a creeper beside an animal kills a player who wears none.
     gather(h, "#minecraft:coal_ores", "minecraft:coal", 12)
     have = carried(h, "minecraft:iron_ingot")
     got = gather(h, "#minecraft:iron_ores", "minecraft:raw_iron", iron - have, vein=10, tries=40)

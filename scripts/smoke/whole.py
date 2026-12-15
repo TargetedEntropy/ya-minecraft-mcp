@@ -169,4 +169,38 @@ def gear_up(h):
         print(f"  bed: {str(bed)[:200]}", flush=True)
 
 
-STAGES = {"gear_up": gear_up}
+def diamonds(h):
+    """Down to where diamonds are, by stairs; then from one ore to the next until there are enough for a pickaxe, which
+    obsidian needs. Cobblestone comes along for the way, and for the lava that is down there."""
+    for _ in range(8):  # stairs down in parts: each ends where water, lava or a cave is ahead
+        here = h.call("player_status")["block_position"]
+        if here["y"] <= -50:
+            break
+        look_after(h)
+        down = None
+        for way in ("north", "east", "south", "west"):
+            down = safe(h, "tunnel", lambda: h.call("tunnel", slope="down", direction=way, to_y=-54, length=64, timeout_seconds=600))
+            if down and down.get("steps"):
+                break
+        print(f"  stairs: {str(down)[:300]}", flush=True)
+        if not down or not down.get("steps"):  # shut in by water or lava on all sides: a level tunnel away from here, and again
+            safe(h, "tunnel", lambda: h.call("tunnel", direction="north", length=12, timeout_seconds=300))
+    depth = h.call("player_status")["block_position"]["y"]
+    h.check("tunnel digs stairs down to where diamonds are", depth <= -40, depth)
+
+    got = gather(h, "#minecraft:diamond_ores", "minecraft:diamond", 3, vein=8, tries=30)
+    if got < 3:  # none in the loaded chunks near enough: a long level tunnel shows more of them
+        for way in ("north", "east", "south", "west"):
+            if carried(h, "minecraft:diamond") >= 3:
+                break
+            safe(h, "tunnel", lambda: h.call("tunnel", direction=way, length=48, timeout_seconds=600))
+            gather(h, "#minecraft:diamond_ores", "minecraft:diamond", 3, vein=8, tries=10)
+    h.check("mine gets three diamonds", carried(h, "minecraft:diamond") >= 3, h.call("player_inventory"))
+    if not carried(h, "minecraft:stick"):
+        planks(h, 2)
+        safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
+    pick = safe(h, "diamond pickaxe", lambda: craft_at_table(h, "minecraft:diamond_pickaxe"))
+    h.check("a diamond pickaxe is crafted", carried(h, "minecraft:diamond_pickaxe") == 1, pick)
+
+
+STAGES = {"gear_up": gear_up, "diamonds": diamonds}

@@ -928,6 +928,11 @@ def gear_up(h):
     whole.gear_up(h)
 
 
+def diamonds(h):
+    import whole
+    whole.diamonds(h)
+
+
 STAGES = {
     "first_tools": first_tools,
     "iron_tools": iron_tools,
@@ -938,4 +943,5 @@ STAGES = {
     "end_portal": end_portal,
     "dragon": dragon,
     "gear_up": gear_up,
+    "diamonds": diamonds,
 }

@@ -19,6 +19,8 @@ def crops(h, x, y, z):
     h.do(f"fill {x + 2} {y - 1} {z} {x + 3} {y - 1} {z} minecraft:farmland",
          f"setblock {x + 2} {y} {z} minecraft:wheat[age=7]", f"setblock {x + 3} {y} {z} minecraft:wheat[age=3]",
          f"setblock {x - 2} {y} {z} minecraft:sweet_berry_bush[age=2]")
+    h.until("the crops are there", lambda: h.call("block_at", x=x - 2, y=y, z=z)["id"] == "minecraft:sweet_berry_bush"
+            and h.call("block_at", x=x + 3, y=y, z=z)["id"] == "minecraft:wheat")
     c = h.call("crop_check", radius=6)
     by = {e["crop"]: e for e in c["crops"]}
     wheat, berries = by.get("minecraft:wheat", {}), by.get("minecraft:sweet_berry_bush", {})

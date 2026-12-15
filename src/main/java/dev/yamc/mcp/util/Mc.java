@@ -174,8 +174,10 @@ public final class Mc {
     public static boolean isDay(net.minecraft.world.level.Level l) {
         //? if >=1.21.5 {
         /*return l.isBrightOutside();
-        *///?} else
-        return l.isDay();
+        *///?} else {
+        // A client never works out how dark the sky is, so its isDay is always true: by the clock there.
+        return l.isClientSide() ? !l.dimensionType().hasFixedTime() && Math.floorMod(l.getDayTime(), 24000L) < 12542 : l.isDay();
+        //?}
     }
 
     public static String profileName(com.mojang.authlib.GameProfile g) {

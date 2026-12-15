@@ -273,6 +273,13 @@ def dig_in(h):
     at = h.call("player_status")["block_position"]
     block = next((b for b in WALLS if carried(h, b) >= 1), None)
     try:
+        # Not beside water or lava: the hole fills, and the player is shut in under it.
+        around = [[at["x"] + dx, at["y"] - down, at["z"] + dz] for down in (0, 1, 2, 3, 4, 5)
+                  for dx, dz in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))]
+        wet = [b["id"] for b in h.call("blocks_at", positions=around)["blocks"] if b.get("id") in ("minecraft:water", "minecraft:lava")]
+        if wet or at["y"] <= 64 and h.call("world_info")["dimension"] == "minecraft:overworld" and h.call("find_blocks", block="minecraft:water", radius_chunks=0, limit=1, min_y=at["y"] - 6)["results"]:
+            print(f"  dig in: water or lava is near, at {at}", flush=True)
+            return False
         for _ in range(4):  # the block under the feet, and again once the player has come down on the next
             feet = h.call("player_status")["block_position"]
             h.call("mine_block", x=feet["x"], y=feet["y"] - 1, z=feet["z"], timeout_seconds=30)
@@ -494,7 +501,7 @@ def fortress(h):
     h.check("travel gets onto the platform of the spawner", near[-1]["confirmed"], near[-1])
 
     fights, hidden = [], {}
-    for _ in range(40):
+    for _ in range(90):  # a blaze drops a rod one time in two
         if carried(h, "minecraft:blaze_rod") >= 1:
             break
         status = h.call("player_status")

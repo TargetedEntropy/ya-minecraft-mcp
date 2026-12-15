@@ -133,6 +133,13 @@ def looking_after(h, x, y, z):
         h.until("the player is under water", lambda: h.call("player_status")["block_position"]["y"] <= y - 2)
         up = h.call("travel", x=x, y=y, z=z - 12, range=1, timeout_seconds=90)
         h.check("travel comes up from under water and goes on", up["confirmed"] and up.get("came_up_from_under_water", 0) >= 1, up)
+        # At night monsters come out: with until_night it stops for the caller to sleep.
+        h.do("time set midnight")
+        h.until("it is night", lambda: not h.call("world_info")["is_day"])
+        dark = h.call("travel", x=x, y=y, z=z + 10, range=1, until_night=True, timeout_seconds=30)
+        h.check("travel with until_night stops when it is night", not dark["confirmed"] and "night" in dark.get("stopped", ""), dark)
+        h.do("time set day")
+        h.until("it is day", lambda: h.call("world_info")["is_day"])
         h.do(f"fill {x - 1} {y - 3} {z - 1} {x + 1} {y - 1} {z + 1} minecraft:stone")
         h.do(f"fill {x - 2} {y - 1} {z - 2} {x + 2} {y - 1} {z + 2} minecraft:grass_block", "effect clear @s")
         # A cloud that may hurt, as a dragon breathes: travel runs out of one it stands in, and goes around one on the way.

@@ -23,14 +23,19 @@ def place_beside(h, item):
                 return pos
         except Exception as e:  # something is there, or there is nothing to place it against
             problems.append(str(e))
-    # Shut in, as after digging down: make room on one side, and place it there.
-    room = {"x": feet["x"] + 1, "y": feet["y"], "z": feet["z"]}
-    try:
-        h.call("mine", collect=False, **room)
-        if h.call("place_block", item=item, **room)["confirmed"]:
-            return room
-    except Exception as e:
-        problems.append(str(e))
+    # Shut in, as after digging down: make room on one side, and place it there. Gravel and sand fall in again: more than once.
+    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        room = {"x": feet["x"] + dx, "y": feet["y"], "z": feet["z"] + dz}
+        try:
+            for _ in range(6):
+                if h.call("block_at", **room)["id"] in ("minecraft:air", "minecraft:cave_air"):
+                    break
+                h.call("mine", collect=False, **room)
+                h.ticks(10)
+            if h.call("place_block", item=item, **room)["confirmed"]:
+                return room
+        except Exception as e:
+            problems.append(str(e))
     raise AssertionError(f"no place for {item} beside the player: {problems}")
 
 
@@ -245,7 +250,7 @@ def nether(h):
 
 # In the Nether a player wears a piece of gold, so that piglins leave them alone.
 NETHER_GEAR = tuple(i for i in IRON_GEAR if i not in ("minecraft:iron_boots", "minecraft:iron_sword")) + ("minecraft:diamond_sword",
-    "minecraft:golden_boots", "minecraft:bow", "minecraft:arrow 64", "minecraft:diamond_pickaxe 2", "minecraft:iron_pickaxe 2", "minecraft:cobblestone 64", "minecraft:cobblestone 64",
+    "minecraft:golden_boots", "minecraft:golden_apple 4", "minecraft:bow", "minecraft:arrow 64", "minecraft:diamond_pickaxe 2", "minecraft:iron_pickaxe 2", "minecraft:cobblestone 64", "minecraft:cobblestone 64",
     # Fire resistance, as piglins give for gold: against lava on the way, and the fire of blazes.
     *['minecraft:potion[potion_contents={potion:"minecraft:long_fire_resistance"}]'] * 5)
 # What is dug on the way is picked up when walked over, and can be placed again.
@@ -253,20 +258,114 @@ WAY = dict(dig=True, defend=True, eat=True, place=["minecraft:cobblestone", "min
                                                    "minecraft:cobbled_deepslate", "minecraft:end_stone"])
 
 
-def recover(h, stopped):
-    """What a player does when hurt on the way: fights what is still near, eats, and waits until health is back."""
-    for monster in stopped.get("monsters_near", [])[:2]:
-        if monster["nearest"] <= 12 and h.call("player_status")["health"] > 5:
+MONSTERS = ("zombie", "husk", "drowned", "skeleton", "stray", "spider", "creeper", "witch", "slime", "magma_cube", "blaze", "wither_skeleton",
+            "hoglin", "zoglin", "piglin_brute", "ghast", "silverfish", "phantom", "pillager", "vindicator")
+WALLS = ("minecraft:cobblestone", "minecraft:netherrack", "minecraft:dirt", "minecraft:end_stone")
+
+
+def monsters(h, radius=12):
+    return [e for e in h.call("nearby_entities", radius=radius)["items"] if e.get("type", "").replace("minecraft:", "") in MONSTERS]
+
+
+def dig_in(h):
+    """Down into a hole three deep with a block over the head, as a player in trouble does: nothing reaches in, and
+    there is time to eat or to wait for the day. The way on digs out of it. Returns whether the hole is shut."""
+    at = h.call("player_status")["block_position"]
+    block = next((b for b in WALLS if carried(h, b) >= 1), None)
+    try:
+        for down in (1, 2, 3, 4):
+            h.call("mine_block", x=at["x"], y=at["y"] - down, z=at["z"], timeout_seconds=30)
+            h.ticks(8)
+        now = h.call("player_status")["block_position"]
+        if block is None or now["y"] > at["y"] - 3:
+            return False
+        shut = h.call("place_block", item=block, x=at["x"], y=now["y"] + 2, z=at["z"])["confirmed"]
+        print(f"  dug in at {now}: {'shut' if shut else 'open'}", flush=True)
+        return bool(shut)
+    except Exception as e:
+        print(f"  dig in: {str(e)[:200]}", flush=True)
+        return False
+
+
+def shelter(h):
+    """Digs in, or if that does not work walls the player in with carried blocks. Returns whether something was done."""
+    if dig_in(h):
+        return 9
+    block = next((b for b in WALLS if carried(h, b) >= 9), None)
+    if block is None:
+        return 0
+    at, placed = h.call("player_status")["block_position"], 0
+    sides = ((1, 0), (-1, 0), (0, 1), (0, -1))
+    for dx, dy, dz in [(dx, dy, dz) for dy in (0, 1) for dx, dz in sides] + [(0, 2, 0)]:
+        try:
+            placed += bool(h.call("place_block", item=block, x=at["x"] + dx, y=at["y"] + dy, z=at["z"] + dz)["confirmed"])
+        except Exception:  # something stands there, or a block is there already
+            pass
+    print(f"  shelter: {placed} blocks of {block}", flush=True)
+    return placed
+
+
+def is_night(h):
+    """Whether beds work and monsters come out: by the clock, as travel's until_night and sleep go, not by the light."""
+    world = h.call("world_info")
+    return world["dimension"] == "minecraft:overworld" and world["time_of_day"] % 24000 >= 12542
+
+
+def night(h):
+    """At night in the Overworld: sleeps in a carried bed, or else digs in and waits for the day. Monsters come out at
+    night, and more of them than one player with a sword fights off."""
+    if not is_night(h):
+        return
+    if beds(h):
+        try:
+            kind = beds(h)[0]
+            bed = place_beside(h, kind)
+            slept = h.call("sleep", timeout_seconds=60)
+            print(f"  sleep: {str(slept)[:200]}", flush=True)
+            take_back(h, kind, bed)
+            if slept.get("slept"):
+                return
+        except (Exception, AssertionError) as e:  # no place for it, or monsters are near
+            print(f"  sleep: {str(e)[:200]}", flush=True)
+    shelter(h)
+    for _ in range(80):
+        status = h.call("player_status")
+        if not is_night(h) or status["health"] <= 0:
+            break
+        if status["food"] < 18:
             try:
-                fight = h.call("attack", type=monster["type"], min_health=4, collect=False)
-                print(f"  attack: {str(fight)[:300]}", flush=True)
-            except Exception as e:  # it went away
-                print(f"  attack: {e}", flush=True)
-    for _ in range(12):
+                h.call("eat")
+            except Exception:
+                pass
+        h.ticks(200)
+
+
+def recover(h, stopped):
+    """What a player does when hurt on the way: fights what is still near if there is health for it, or else walls
+    themselves in; eats, and waits until health is back."""
+    status = h.call("player_status")
+    if status["health"] <= 0:
+        return
+    if status["health"] <= 10 and monsters(h):
+        shelter(h)
+    else:
+        for monster in stopped.get("monsters_near", [])[:2]:
+            if monster["nearest"] <= 12 and h.call("player_status")["health"] > 10:
+                try:
+                    fight = h.call("attack", type=monster["type"], min_health=8, collect=False)
+                    print(f"  attack: {str(fight)[:300]}", flush=True)
+                except Exception as e:  # it went away
+                    print(f"  attack: {e}", flush=True)
+    for _ in range(14):
         status = h.call("player_status")
         if status["health"] >= 16 or status["health"] <= 0:
             break
-        if status["food"] < 18:
+        if status["health"] <= 10 and carried(h, "minecraft:golden_apple"):  # heals faster than food does
+            try:
+                h.call("eat", item="minecraft:golden_apple")
+            except Exception:
+                pass
+        elif status["food"] < 18:
             try:
                 h.call("eat")
             except Exception:
@@ -274,16 +373,22 @@ def recover(h, stopped):
         h.ticks(100)
 
 
+def beds(h):
+    inventory = h.call("player_inventory")
+    return [s["id"] for s in inventory["hotbar"] + inventory["main"] if s.get("id", "").endswith("_bed")]
+
+
 def rest(h):
     """Sleeps through the night in a carried bed, as a player on a long way does, and takes the bed along again."""
     world = h.call("world_info")
-    if world["dimension"] != "minecraft:overworld" or world["is_day"] or not carried(h, "minecraft:red_bed"):
+    if world["dimension"] != "minecraft:overworld" or world["is_day"] or not beds(h):
         return
     try:
-        bed = place_beside(h, "minecraft:red_bed")
+        kind = beds(h)[0]
+        bed = place_beside(h, kind)
         slept = h.call("sleep", timeout_seconds=60)
         print(f"  sleep: {str(slept)[:200]}", flush=True)
-        take_back(h, "minecraft:red_bed", bed)
+        take_back(h, kind, bed)
     except (Exception, AssertionError) as e:  # no place for it, or monsters are near: on, then
         print(f"  sleep: {str(e)[:200]}", flush=True)
 
@@ -307,10 +412,10 @@ def journey(h, x, y, z, reach, calls=12):
     for _ in range(calls + 6):
         if h.call("world_info")["dimension"] == "minecraft:the_nether":
             fireproof(h)
-        rest(h)
+        night(h)
         where = dict(x=x, z=z) if y is None else dict(x=x, y=y, z=z)
         try:
-            trip = h.call("travel", range=reach, timeout_seconds=480, **where, **WAY)
+            trip = h.call("travel", range=reach, timeout_seconds=480, min_health=10, until_night=True, **where, **WAY)
         except Exception as e:
             trip = {"confirmed": False, "stopped": "there is no way on from here: " + str(e)[:200]}
         trips.append(trip)
@@ -319,6 +424,9 @@ def journey(h, x, y, z, reach, calls=12):
             break
         if "health" in trip.get("stopped", "") or "damage" in trip.get("stopped", ""):
             recover(h, trip)
+            continue
+        if "night" in trip.get("stopped", ""):
+            night(h)
             continue
         if "no way" in trip.get("stopped", "") and stairs < 6:
             stairs += 1
@@ -345,6 +453,21 @@ def blaze_rods(h):
     pos = fortress["pos"]
     print(f"  fortress: {fortress}", flush=True)
     # The fortress's own height is not known from afar: go by x and z, and look there.
+    # Not through a bastion on the way: its brutes kill in three blows. Around it, as a player who sees one goes.
+    here = h.call("player_status")["block_position"]
+    try:
+        bastion = h.call("locate_structure", structure="minecraft:bastion_remnant", radius_chunks=100)["pos"]
+    except Exception:
+        bastion = None
+    if bastion:
+        ax, az, bx, bz = here["x"], here["z"], pos["x"], pos["z"]
+        t = max(0, min(1, ((bastion["x"] - ax) * (bx - ax) + (bastion["z"] - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)))
+        nx, nz = ax + t * (bx - ax), az + t * (bz - az)  # the nearest the straight way comes to it
+        off = math.hypot(nx - bastion["x"], nz - bastion["z"])
+        print(f"  bastion: {bastion}, {round(off)} blocks from the way", flush=True)
+        if off < 120 and 0 < t < 1:
+            ux, uz = ((nx - bastion["x"]) / off, (nz - bastion["z"]) / off) if off > 1 else ((bz - az) / math.hypot(bx - ax, bz - az), -(bx - ax) / math.hypot(bx - ax, bz - az))
+            journey(h, round(bastion["x"] + 160 * ux), None, round(bastion["z"] + 160 * uz), 16, calls=20)
     trips = journey(h, pos["x"], None, pos["z"], 16, calls=20)
     h.check("travel reaches the fortress, with digging, bridging, fighting and eating on the way", trips[-1]["confirmed"], trips[-1])
 
@@ -369,7 +492,7 @@ def fortress(h):
     near = journey(h, spawner["x"], spawner["y"], spawner["z"], 3)
     h.check("travel gets onto the platform of the spawner", near[-1]["confirmed"], near[-1])
 
-    fights = []
+    fights, hidden = [], {}
     for _ in range(40):
         if carried(h, "minecraft:blaze_rod") >= 1:
             break
@@ -377,8 +500,18 @@ def fortress(h):
         if status["health"] <= 10:
             recover(h, {})
         fireproof(h)
-        blazes = h.call("nearby_entities", type="minecraft:blaze", radius=24)["items"]
-        if not blazes:
+        # Rods lie around from blazes that travel fought on the way, too.
+        if any(i.get("item", i.get("name", "")).endswith("blaze_rod") or "blaze_rod" in str(i)
+               for i in h.call("nearby_entities", type="minecraft:item", radius=24)["items"]):
+            try:
+                got = h.call("collect_drops", radius=24, item="minecraft:blaze_rod", dig=True, timeout_seconds=120)
+                print(f"  collect_drops: {str(got)[:400]}", flush=True)
+                continue
+            except Exception as e:
+                print(f"  collect_drops: {str(e)[:300]}", flush=True)
+        blazes = [b for b in h.call("nearby_entities", type="minecraft:blaze", radius=24)["items"] if hidden.get(b["entity_id"], 0) < 2]
+        if not blazes:  # none, or none that an arrow gets to: they come nearer, and new ones come
+            hidden.clear()
             h.ticks(100)
             continue
         target = min(blazes, key=lambda b: b["distance"])
@@ -389,6 +522,8 @@ def fortress(h):
             fight = {"error": str(e)[:200]}
         fights.append((tool, fight))
         print(f"  {tool}: {str(fight)[:500]}", flush=True)
+        if "does not get to the target" in fight.get("stopped", "") or "error" in fight:
+            hidden[target["entity_id"]] = hidden.get(target["entity_id"], 0) + 1
         if fight.get("killed") or fight.get("target_dead"):
             try:
                 got = h.call("collect_drops", radius=24, item="minecraft:blaze_rod", dig=True, timeout_seconds=120)
@@ -518,7 +653,21 @@ def end_portal(h):
                 except Exception as e2:
                     problems.append(str(e2)[:120])
     fight_off()
-    portal = h.call("find_blocks", block="minecraft:end_portal", radius_chunks=2, limit=1)["results"]
+    portal = []
+    for _ in range(10):  # the portal's blocks come a moment after the last eye
+        portal = h.call("find_blocks", block="minecraft:end_portal", radius_chunks=2, limit=1)["results"]
+        if portal:
+            break
+        h.ticks(20)
+    if not portal:  # what is there, for whoever reads the failure
+        seen = h.call("find_blocks", block="minecraft:end_portal_frame", radius_chunks=3, limit=30)
+        print(f"  frames: {seen['total_found']} {[(f['x'], f['y'], f['z'], f['properties']) for f in seen['results']]}", flush=True)
+        try:
+            server = h.call("blocks_at", source="server", positions=[[f["x"], f["y"], f["z"]] for f in seen["results"]])
+            print(f"  on the server: {[(b.get('id'), b.get('properties')) for b in server['blocks']]}", flush=True)
+        except Exception as e:
+            print(f"  on the server: {str(e)[:200]}", flush=True)
+        print(f"  player: {h.call('player_status')['block_position']}", flush=True)
     h.check("eyes are put in the frames, and the portal opens", bool(portal), (filled, problems, frames))
     if h.call("player_status")["health"] <= 10:
         recover(h, {})
@@ -644,6 +793,13 @@ def dragon(h):
         px, pz = cx + 3 * sx, cz + 3 * sz
         heal()
         go(px + 2 * sx, pz + 2 * sz, reach=1)
+        # Not up while the dragon's breath lies at the foot of the pillar: it rises with the pillar's first blocks.
+        for _ in range(12):
+            if not h.call("nearby_entities", type="minecraft:area_effect_cloud", radius=10)["items"]:
+                break
+            heal(cloud=True)
+            h.ticks(60)
+            go(px + 2 * sx, pz + 2 * sz, reach=1)
         # Up there the dragon flies by, and may throw the player off: with all the health there is, and a golden apple's more.
         for _ in range(10):
             if h.call("player_status")["health"] >= 19:
@@ -659,7 +815,8 @@ def dragon(h):
             print(f"  golden apple and potion: {str(e)[:160]}", flush=True)
         for _ in range(6):
             try:
-                up = h.call("travel", x=px, y=cy, z=pz, range=0, timeout_seconds=240, dig=False, place=["minecraft:cobblestone"])
+                up = h.call("travel", x=px, y=cy, z=pz, range=0, timeout_seconds=240, dig=False, place=["minecraft:cobblestone"],
+                            defend=True, min_health=6)
             except Exception as e:
                 up = {"error": str(e)[:300]}
             print(f"  up the pillar: {str(up)[:300]}", flush=True)
@@ -755,6 +912,11 @@ def dragon(h):
     h.until("the player is back in the Overworld", lambda: h.call("world_info")["dimension"] == "minecraft:overworld", timeout=120)
 
 
+def gear_up(h):
+    import whole  # it uses the helpers of this file
+    whole.gear_up(h)
+
+
 STAGES = {
     "first_tools": first_tools,
     "iron_tools": iron_tools,
@@ -764,4 +926,5 @@ STAGES = {
     "stronghold": stronghold,
     "end_portal": end_portal,
     "dragon": dragon,
+    "gear_up": gear_up,
 }

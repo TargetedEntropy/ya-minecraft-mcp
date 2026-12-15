@@ -120,6 +120,7 @@ final class WalkTask extends PhasedTask {
     /** Whether a part of this task has the hands and the view now: digging or placing. The player is not watched then. */
     private boolean working;
     private boolean inputSent;
+    private @Nullable BlockPos shutAt;
     private int dug, placed;
     /** The sneak key, while a pillar holds it. */
     private @Nullable HeldKeys sneak;
@@ -131,11 +132,16 @@ final class WalkTask extends PhasedTask {
     }
 
     WalkTask(Guard guard, BlockPos goal, double range, Options options) {
+        this(guard, goal, range, options, java.util.Set.of());
+    }
+
+    /** @param avoid places the way must not go through: where an earlier walk of the same trip found it shut */
+    WalkTask(Guard guard, BlockPos goal, double range, Options options, java.util.Set<BlockPos> avoid) {
         super(guard);
         this.goal = goal;
         this.range = range;
         this.options = options;
-        terrain = new WalkableTerrain(level, options.portal, Care.clouds());
+        terrain = new WalkableTerrain(level, options.portal, Care.clouds(), avoid);
         // Without any of the blocks left, the way is one that needs none.
         finder = new PathFinder(terrain, options.dig, options.place.stream().anyMatch(i -> Hands.carries(player, s -> s.is(i))));
         if (McClient.screen(mc) != null) throw new ToolException("A screen is open. Close it first (close_screen).");
@@ -262,6 +268,18 @@ final class WalkTask extends PhasedTask {
         return terrain.at(p.x(), p.y(), p.z());
     }
 
+    /** Stops because the way cannot go on through a place, and keeps the place for whoever plans the next walk. */
+    private Phase shut(Pos at, String why) {
+        shutAt = block(at);
+        return stop(why + place(at));
+    }
+
+    /** Where the way was found shut, if that is why this walk stopped; else null. */
+    @Nullable
+    BlockPos shutAt() {
+        return shutAt;
+    }
+
     /** Runs a job that needs the hands and the view, and goes on with its result. */
     private Phase work(dev.yamc.mcp.client.Ticker.Job<JsonObject> job, java.util.function.Function<JsonObject, Phase> then) {
         releaseKeys();
@@ -279,7 +297,7 @@ final class WalkTask extends PhasedTask {
             for (Pos cell : body(from, to)) {
                 Cell now = at(cell);
                 if (now.passable() || now == Cell.WATER && cell.equals(to)) continue;
-                if (!options.dig || !terrain.canDig(cell.x(), cell.y(), cell.z()) || digs >= MAX_DIGS) return stop("the way changed at " + place(cell));
+                if (!options.dig || !terrain.canDig(cell.x(), cell.y(), cell.z()) || digs >= MAX_DIGS) return shut(cell, "the way changed at ");
                 return work(new DigJob(block(cell), options.minDurability, DIG_SECONDS), result -> {
                     if (!result.get("confirmed").getAsBoolean()) return stop("at " + place(cell) + ": " + result.get("message").getAsString());
                     dug++;
@@ -290,7 +308,7 @@ final class WalkTask extends PhasedTask {
         if (finder.canStand(to)) return then.get();
         boolean up = to.x() == from.x() && to.z() == from.z() && to.y() > from.y();
         Item item = options.place.stream().filter(i -> Hands.carries(player, s -> s.is(i))).findFirst().orElse(null);
-        if (options.place.isEmpty()) return stop("the way changed at " + place(to));
+        if (options.place.isEmpty()) return shut(to, "the way changed at ");
         if (item == null) return stop("there are no blocks left to place, at " + place(to));
         if (up) return new Pillar(from, to, item, then);
         PlaceBlockTask floor;
@@ -420,9 +438,9 @@ final class WalkTask extends PhasedTask {
                 slow(false);
                 return leg(index + 1);
             }
-            if (isStuck(flat + Math.abs(dy))) return stop("something is in the way at " + place(to));
+            if (isStuck(flat + Math.abs(dy))) return shut(to, "something is in the way at ");
             // The world may have changed since the way was found.
-            if (!finder.canStand(to)) return stop("the way changed at " + place(to));
+            if (!finder.canStand(to)) return shut(to, "the way changed at ");
             boolean doorClosed = waitForDoor();
             if (flat > 0.08) player.setYRot((float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90);
             view = View.of(player);

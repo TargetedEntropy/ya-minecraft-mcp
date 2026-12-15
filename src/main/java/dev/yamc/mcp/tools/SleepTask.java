@@ -106,7 +106,7 @@ final class SleepTask extends PhasedTask {
     }
 
     /** Whether a time of day is by day, when beds do not work. */
-    private static boolean isDay(long time) {
+    static boolean isDay(long time) {
         return Math.floorMod(time, 24000L) < 12542;
     }
 

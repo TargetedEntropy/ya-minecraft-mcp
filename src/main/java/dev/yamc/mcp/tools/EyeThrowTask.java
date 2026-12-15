@@ -39,8 +39,9 @@ final class EyeThrowTask extends PhasedTask {
     /** A throw whose direction is known, and the world it was in: not kept alive by this once the player has left it. */
     private record Thrown(java.lang.ref.WeakReference<Level> level, Triangulation.Ray ray) {}
 
-    /** The last throw, to work out the place with the next. Client thread. */
-    private static @Nullable Thrown last;
+    /** The last throws, oldest first, to work out the place with the next. Client thread. */
+    private static final java.util.List<Thrown> THROWS = new java.util.ArrayList<>();
+    private static final int KEPT_THROWS = 6;
 
     private final Minecraft mc = Ctx.mc();
     private final LocalPlayer player = Ctx.player();
@@ -50,7 +51,6 @@ final class EyeThrowTask extends PhasedTask {
     private final JsonObject result = new JsonObject();
     private @Nullable Vec3 from, to;
     private boolean thrown, dropped;
-    private @Nullable Thrown before;
 
     EyeThrowTask(Guard guard, boolean collect) {
         super(guard);
@@ -131,11 +131,21 @@ final class EyeThrowTask extends PhasedTask {
         return Math.hypot(to.x - from.x, to.z - from.z);
     }
 
-    /** Keeps this throw for the next one, if it gave a direction. */
     private Phase remember() {
-        before = last != null && last.level.get() == level ? last : null;
-        if (flown() >= 1) last = new Thrown(new java.lang.ref.WeakReference<>(level), ray());
         return done();
+    }
+
+    /**
+     * The earlier throws in this world, without this one, which is kept for the next: also one that stopped while the
+     * eye flew, since its direction is known. The last few are kept, so that a throw repeated in one place still has the
+     * one from far away to cross.
+     */
+    private java.util.List<Triangulation.Ray> earlierThrows() {
+        THROWS.removeIf(t -> t.level.get() != level);
+        java.util.List<Triangulation.Ray> rays = THROWS.stream().map(Thrown::ray).toList();
+        THROWS.add(new Thrown(new java.lang.ref.WeakReference<>(level), ray()));
+        if (THROWS.size() > KEPT_THROWS) THROWS.remove(0);
+        return rays;
     }
 
     @Override
@@ -178,17 +188,24 @@ final class EyeThrowTask extends PhasedTask {
             result.addProperty("note", "The eye stopped after " + Json.round(flown) + " blocks: the stronghold is about there, below flew_to.");
             return result;
         }
-        if (before == null) {
+        java.util.List<Triangulation.Ray> before = earlierThrows();
+        if (before.isEmpty()) {
             result.addProperty("note", "This is the direction only. Go a few hundred blocks that way and throw again, a little to the side "
                     + "of the line: the second throw gives the place.");
             return result;
         }
-        Triangulation.Ray earlier = before.ray;
-        double apart = Math.hypot(ray.x() - earlier.x(), ray.z() - earlier.z());
-        Triangulation.Fix fix = apart < MIN_APART ? null : Triangulation.cross(earlier, ray);
+        // Of the earlier throws, the one whose direction crosses this one at the widest angle: that is the most exact.
+        Triangulation.Fix fix = null;
+        double apart = 0;
+        for (Triangulation.Ray earlier : before) {
+            double far = Math.hypot(ray.x() - earlier.x(), ray.z() - earlier.z());
+            apart = Math.max(apart, far);
+            Triangulation.Fix f = far < MIN_APART ? null : Triangulation.cross(earlier, ray);
+            if (f != null && (fix == null || f.angle() > fix.angle())) fix = f;
+        }
         if (fix == null || fix.angle() < MIN_ANGLE) {
-            result.addProperty("note", "With the throw before this one, no place can be worked out: they were " + Json.round(apart)
-                    + " blocks apart and their directions " + (fix == null ? "do not cross" : "differ by only " + Json.round(fix.angle()) + " degrees")
+            result.addProperty("note", "With the throws before this one, no place can be worked out: the farthest was " + Json.round(apart)
+                    + " blocks away and their directions " + (fix == null ? "do not cross" : "differ by only " + Json.round(fix.angle()) + " degrees")
                     + ". Throw again from farther to the side of the line.");
             return result;
         }
@@ -198,7 +215,7 @@ final class EyeThrowTask extends PhasedTask {
         estimate.addProperty("distance", Math.round(fix.far()));
         estimate.addProperty("angle_between_throws", Json.round(fix.angle()));
         result.add("stronghold_estimate", estimate);
-        result.addProperty("note", "The estimate is where this throw's direction crosses the one before it; the smaller the angle between them, "
+        result.addProperty("note", "The estimate is where this throw's direction crosses that of an earlier throw; the smaller the angle between them, "
                 + "the less exact. Go there and throw again: near the stronghold the eye goes down.");
         return result;
     }

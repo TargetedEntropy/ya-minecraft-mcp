@@ -27,6 +27,10 @@ final class TravelTask extends PhasedTask {
     private static final int MAX_PARTS = 64;
     /** Parts in a row that do not get nearer before giving up. */
     private static final int MAX_STALLS = 2;
+    /** How often stairs are dug down where no way is found, and how long each may be. */
+    private static final int MAX_STAIRS = 6, STAIRS_LENGTH = 16;
+    /** How many places where the way was shut are gone around before that counts as getting nowhere. */
+    private static final int MAX_AVOIDED = 8;
     private static final int START_TRIES = 6;
     /** Ticks after fighting or eating before walking on: the player may be in the air. */
     private static final int AFTER_CARE_TICKS = 15;
@@ -40,6 +44,8 @@ final class TravelTask extends PhasedTask {
     private static final double CLEAR_OF_CLOUD = 3;
     /** Ticks to swim up for when the player's head is under water. */
     private static final int SURFACE_TICKS = 200;
+    /** Ticks to wait for a player in the air to land: floating down with slow falling takes long. */
+    private static final int LAND_TICKS = 400;
     /** Ticks to wait for the player to stop burning after lava. */
     private static final int BURNING_TICKS = 340; // lava sets the player on fire for 15 seconds
     /** Ticks for chunks to load between parts. */
@@ -56,6 +62,7 @@ final class TravelTask extends PhasedTask {
     private final double range;
     private final WalkTask.Options options;
     private final Care care;
+    private final boolean untilNight;
     /** Monsters that could not be fought: out of reach, or behind something. */
     private final java.util.Set<Integer> leftAlone = new java.util.HashSet<>();
     private final java.util.Map<String, Integer> killed = new java.util.TreeMap<>();
@@ -70,6 +77,12 @@ final class TravelTask extends PhasedTask {
     /** Whether the player started in the portal and found no way out of it. */
     private boolean shutIn;
     /** Running out of clouds: for how many ticks, and from where the last time. */
+    /** Where walks of this trip found the way shut: the next ones go another way. */
+    private final java.util.Set<BlockPos> avoid = new java.util.HashSet<>();
+    /** Whether this part has waited for the player to land already. */
+    private boolean landed;
+    /** Stairs dug down where no way was found, and their steps. */
+    private int stairs, stairSteps;
     private int ranTicks;
     /** How often the player came up from under water. */
     private int surfaced;
@@ -78,7 +91,13 @@ final class TravelTask extends PhasedTask {
 
     /** @param options what the walks may do; with a portal, the way ends in it */
     TravelTask(Guard guard, BlockPos goal, double range, WalkTask.Options options, Care care) {
+        this(guard, goal, range, options, care, false);
+    }
+
+    /** @param untilNight whether to stop when night falls in the Overworld, for the caller to sleep or shelter */
+    TravelTask(Guard guard, BlockPos goal, double range, WalkTask.Options options, Care care, boolean untilNight) {
         super(guard);
+        this.untilNight = untilNight;
         this.care = care;
         this.goal = goal;
         this.range = options.portal() != null ? 0 : range;
@@ -157,20 +176,29 @@ final class TravelTask extends PhasedTask {
     /** @param tries how often the walk is still tried if it cannot start: after a fight the player may be in the air */
     private Phase part(int tries) {
         if (left() <= range) return there();
+        if (untilNight && level.dimension() == Level.OVERWORLD && !SleepTask.isDay(dev.yamc.mcp.util.Mc.dayTime(level)))
+            return stop("night has fallen: sleep (sleep) or shelter, then call again");
         if (player.isUnderWater()) return surfacing(SURFACE_TICKS, tries);
+        if (!held() && !landed) {
+            landed = true; // once for each part: if it does not land in that time, the walk says why it cannot start
+            return landing(LAND_TICKS, tries);
+        }
+        landed = false;
         WalkTask walk = first;
         first = null;
         if (walk == null) {
             try {
-                walk = new WalkTask(guard, goal, range, options);
+                walk = new WalkTask(guard, goal, range, options, avoid);
             } catch (WalkTask.NoWay e) {
-                return stop("there is no way on from here: " + e.getMessage());
+                Phase down = stairsDown();
+                return down != null ? down : stop("there is no way on from here: " + e.getMessage());
             } catch (ToolException e) {
                 if (tries <= 1) return stop("there is no way on from here: " + e.getMessage());
                 return wait(AFTER_CARE_TICKS, () -> part(tries - 1));
             }
         }
         parts++;
+        WalkTask walking = walk;
         return watching(run(walk, result -> {
             if (result.has("blocks_dug")) dug += result.get("blocks_dug").getAsInt();
             if (result.has("blocks_placed")) placed += result.get("blocks_placed").getAsInt();
@@ -180,6 +208,8 @@ final class TravelTask extends PhasedTask {
             if (left() < nearest - 1) {
                 nearest = left();
                 stalls = 0;
+            } else if (walking.shutAt() != null && avoid.size() < MAX_AVOIDED && avoid.add(walking.shutAt())) {
+                // The next way is another one: that is not a stall yet.
             } else if (++stalls >= MAX_STALLS) {
                 return stop(result.has("stopped") ? result.get("stopped").getAsString() : "there is no way on from here");
             }
@@ -310,6 +340,10 @@ final class TravelTask extends PhasedTask {
             for (int up = 0; up <= 1 && way == null; up++)
                 for (int turn : new int[]{0, 45, -45, 90, -90, 135, -135, 180})
                     if (way == null && groundAhead(finder, out + turn, up)) way = out + turn;
+            // Up on a pillar there is none: with slow falling, off it is the way out, where there is ground below.
+            if (way == null && player.hasEffect(net.minecraft.world.effect.MobEffects.SLOW_FALLING))
+                for (int turn : new int[]{0, 45, -45, 90, -90, 135, -135, 180})
+                    if (way == null && groundBelow(out + turn)) way = out + turn;
             if (way == null) {
                 swim(false);
                 return stop(Care.IN_CLOUD + ". There is no ground to run to");
@@ -338,6 +372,63 @@ final class TravelTask extends PhasedTask {
             if (!ground) return false;
         }
         return true;
+    }
+
+    /** Whether there is room to step off in a direction, and something to come down on below it, however far. */
+    private boolean groundBelow(double yaw) {
+        double rad = Math.toRadians(yaw);
+        int bottom = dev.yamc.mcp.util.Mc.minY(level);
+        for (int far = 1; far <= 3; far++) {
+            BlockPos.MutableBlockPos at = BlockPos.containing(player.getX() - Math.sin(rad) * far, player.getY() + 0.2, player.getZ() + Math.cos(rad) * far).mutable();
+            if (!level.getBlockState(at).isAir() || !level.getBlockState(at.above()).isAir()) return false;
+            boolean ground = false;
+            for (int y = at.getY() - 1; y >= bottom && !ground; y--) {
+                net.minecraft.world.level.block.state.BlockState below = level.getBlockState(at.setY(y));
+                if (!below.getFluidState().isEmpty() && !below.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) return false;
+                ground = !below.isAir();
+            }
+            if (!ground) return false;
+        }
+        return true;
+    }
+
+    /**
+     * No way was found from up here, as on a cliff, where the way down is too long to plan: digs stairs down towards the
+     * goal, as a player does, and goes on from where they end. Null if the task may not dig, the goal is not below, or
+     * stairs cannot start here.
+     */
+    @Nullable
+    private Phase stairsDown() {
+        boolean below = options.anyHeight() || goal.getY() < player.getY() - PathFinder.MAX_DROP;
+        if (!options.dig() || !below || stairs >= MAX_STAIRS) return null;
+        int dx = goal.getX() - player.getBlockX(), dz = goal.getZ() - player.getBlockZ();
+        net.minecraft.core.Direction toward = Math.abs(dx) >= Math.abs(dz)
+                ? (dx >= 0 ? net.minecraft.core.Direction.EAST : net.minecraft.core.Direction.WEST)
+                : (dz >= 0 ? net.minecraft.core.Direction.SOUTH : net.minecraft.core.Direction.NORTH);
+        TunnelTask tunnel;
+        try {
+            tunnel = new TunnelTask(guard, toward, TunnelTask.Slope.DOWN, STAIRS_LENGTH, options.anyHeight() ? null : goal.getY(), options.minDurability(), 0);
+        } catch (ToolException e) {
+            return null;
+        }
+        stairs++;
+        return run(tunnel, result -> {
+            int steps = result.has("steps") ? result.get("steps").getAsInt() : 0;
+            stairSteps += steps;
+            if (result.has("blocks_dug")) dug += result.get("blocks_dug").getAsInt();
+            return steps > 0 ? wait(AFTER_CARE_TICKS, this::part)
+                    : stop("there is no way on from here, and stairs down could not be dug: " + (result.has("stopped") ? result.get("stopped").getAsString() : "nothing was dug"));
+        });
+    }
+
+    /** In the air, as after a knock or floating down: nothing can be planned until the player has landed. */
+    private Phase landing(int ticks, int tries) {
+        if (held() || ticks <= 0 || gone()) return part(tries);
+        return () -> landing(ticks - 1, tries);
+    }
+
+    private boolean held() {
+        return player.onGround() || player.isInWater() || player.isInLava() || player.onClimbable() || player.getAbilities().flying || player.isPassenger();
     }
 
     private Phase swimming(BlockPos to, int ticks) {
@@ -451,6 +542,7 @@ final class TravelTask extends PhasedTask {
             o.add("ran_out_of_cloud", ran);
         }
         if (surfaced > 0) o.addProperty("came_up_from_under_water", surfaced);
+        if (stairSteps > 0) o.addProperty("stairs_dug_down", stairSteps);
         if (dug > 0) o.addProperty("blocks_dug", dug);
         if (placed > 0) o.addProperty("blocks_placed", placed);
         return o;

@@ -1,0 +1,157 @@
+"""The whole game in one world, with nothing given: the stages that come after an iron pickaxe, each from what the one
+before left in the inventory. Tools only: no command gives or changes anything."""
+from stages import carried, craft_at_table, monsters, night, recover, use_placed
+
+MEAT = {"minecraft:cow": "minecraft:beef", "minecraft:pig": "minecraft:porkchop", "minecraft:sheep": "minecraft:mutton",
+        "minecraft:chicken": "minecraft:chicken"}
+WAY = dict(dig=True, defend=True, eat=True, min_health=10, until_night=True)
+
+
+def count(h, *suffixes):
+    """How many items are carried whose ids end in one of some endings."""
+    inventory = h.call("player_inventory")
+    return sum(s["count"] for s in inventory["hotbar"] + inventory["main"] if s.get("id", "").endswith(suffixes))
+
+
+def safe(h, what, call):
+    """A step that may fail without ending the stage: the next try, or the check at the end, says what is missing."""
+    try:
+        return call()
+    except Exception as e:
+        print(f"  {what}: {str(e)[:240]}", flush=True)
+        if h.call("player_status")["health"] <= 0:
+            raise
+        return None
+
+
+def look_after(h):
+    """Between steps: heals if hurt, and sleeps if it is night and there is a bed."""
+    status = h.call("player_status")
+    if status["health"] <= 12 or (status["health"] < 20 and monsters(h, 8)):
+        recover(h, {"monsters_near": [{"type": m["type"], "nearest": m.get("distance", 0)} for m in monsters(h, 8)[:2]]})
+    night(h)
+
+
+def explore(h, step):
+    """Nothing of a kind is in the loaded chunks: on, in a square that grows, so that no place is seen twice."""
+    here = h.call("player_status")["block_position"]
+    leg = 96 * (step // 2 + 1)
+    dx, dz = ((leg, 0), (0, leg), (-leg, 0), (0, -leg))[step % 4]
+    trip = safe(h, "explore", lambda: h.call("travel", x=here["x"] + dx, z=here["z"] + dz, range=8, timeout_seconds=400, **WAY))
+    print(f"  explore: {str(trip)[:200]}", flush=True)
+    look_after(h)
+
+
+def gather(h, block, item, want, vein=8, tries=24):
+    """Mines a kind of block until enough of what it drops is carried: the nearest, then the next. Returns how many."""
+    moved = 0
+    for _ in range(tries):
+        have = carried(h, item) if item.startswith("minecraft:") else count(h, item)
+        if have >= want:
+            break
+        look_after(h)
+        found = h.call("find_blocks", block=block, radius_chunks=6, limit=1)["results"]
+        if not found:
+            explore(h, moved)
+            moved += 1
+            continue
+        at = {k: found[0][k] for k in "xyz"}
+        there = safe(h, "travel", lambda: h.call("travel", **at, range=3, timeout_seconds=400, **WAY))
+        if there is None or not there["confirmed"]:
+            print(f"  to {block} at {at}: {str(there)[:300]}", flush=True)
+        mined = safe(h, "mine", lambda: h.call("mine", **at, vein=True, max_blocks=vein, dig=True, timeout_seconds=300))
+        if mined is None or not mined.get("mined"):  # out of reach, or in lava: not this one again
+            print(f"  mine {block} at {at}: {str(mined)[:300]}", flush=True)
+            explore(h, moved)
+            moved += 1
+    return carried(h, item) if item.startswith("minecraft:") else count(h, item)
+
+
+def hunt(h, want):
+    """Kills animals that are near until there is enough raw meat, and picks up what they drop."""
+    moved, missed = 0, {}
+    for _ in range(40):
+        if count(h, "beef", "porkchop", "mutton", "minecraft:chicken") >= want:
+            break
+        look_after(h)
+        near = [e for e in h.call("nearby_entities", radius=48)["items"] if e.get("type") in MEAT and not e.get("baby")
+                and missed.get(e["entity_id"], 0) < 2]
+        if not near:
+            explore(h, moved)
+            moved += 1
+            continue
+        target = min(near, key=lambda e: e["distance"])
+        if target["distance"] > 6:
+            safe(h, "to the animal", lambda: h.call("travel", x=round(target["pos"]["x"]), z=round(target["pos"]["z"]), range=3, timeout_seconds=120, **WAY))
+        killed = safe(h, "attack", lambda: h.call("attack", entity_id=target["entity_id"], timeout_seconds=120))
+        if killed is None or not killed.get("killed"):
+            print(f"  hunt {target['type']}: {str(killed)[:240]}", flush=True)
+            missed[target["entity_id"]] = missed.get(target["entity_id"], 0) + 1
+        safe(h, "collect_drops", lambda: h.call("collect_drops", radius=10, timeout_seconds=60))
+    return count(h, "beef", "porkchop", "mutton", "minecraft:chicken")
+
+
+def planks(h, want):
+    """Planks from carried logs, and more logs if there are too few."""
+    if count(h, "_planks") >= want:
+        return
+    logs = (want - count(h, "_planks") + 3) // 4
+    if count(h, "_log") < logs:
+        gather(h, "#minecraft:logs", "_log", logs, vein=6)
+    inventory = h.call("player_inventory")
+    for s in inventory["hotbar"] + inventory["main"]:
+        if s.get("id", "").endswith("_log") and count(h, "_planks") < want:
+            safe(h, "planks", lambda: h.call("craft", recipe=s["id"].replace("_log", "_planks"), crafts=min(s["count"], logs)))
+
+
+def eat_raw_or_cook(h):
+    """Cooks the raw meat that is carried, in a placed furnace."""
+    for kind in ("minecraft:beef", "minecraft:porkchop", "minecraft:mutton", "minecraft:chicken"):
+        n = carried(h, kind)
+        if n:
+            safe(h, "cook", lambda: use_placed(h, "minecraft:furnace", lambda: h.call("smelt", item=kind, count=n, timeout_seconds=n * 11 + 60)))
+
+
+def gear_up(h):
+    """From an iron pickaxe to what a player has before going down for diamonds: iron armour, a sword, a shield and a
+    bucket; cooked meat; a bed."""
+    need = {"minecraft:iron_sword": 2, "minecraft:iron_helmet": 5, "minecraft:iron_chestplate": 8, "minecraft:iron_leggings": 7,
+            "minecraft:iron_boots": 4, "minecraft:shield": 1, "minecraft:bucket": 3, "minecraft:flint_and_steel": 1}
+    iron = sum(need.values())
+    hunt(h, 3)  # something to eat first: mining makes hungry, and a hungry player does not heal
+    eat_raw_or_cook(h)
+    gather(h, "#minecraft:coal_ores", "minecraft:coal", 12)
+    have = carried(h, "minecraft:iron_ingot")
+    got = gather(h, "#minecraft:iron_ores", "minecraft:raw_iron", iron - have, vein=10, tries=40)
+    h.check("mine gets the raw iron for a set of armour, a sword, a shield and a bucket", got + have >= iron, h.call("player_inventory"))
+    smelted = use_placed(h, "minecraft:furnace", lambda: h.call("smelt", item="minecraft:raw_iron", count=got, timeout_seconds=got * 11 + 60))
+    h.check("smelt makes the iron ingots", carried(h, "minecraft:iron_ingot") >= min(iron, got + have), smelted)
+
+    planks(h, 10)
+    safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
+    gather(h, "minecraft:gravel", "minecraft:flint", 1, vein=1, tries=30)  # a flint in ten: for the flint and steel
+    made = {}
+    for recipe in need:
+        made[recipe] = safe(h, recipe, lambda: craft_at_table(h, recipe))
+    worn = safe(h, "equip", lambda: h.call("equip"))
+    safe(h, "shield", lambda: h.call("equip", item="minecraft:shield"))
+    armour = h.call("player_inventory")["armor"]
+    h.check("the armour is crafted and put on", len(armour) == 4 and all("iron" in str(a) for a in armour.values()), (armour, worn, made))
+    h.check("a sword, a shield and a bucket are crafted", carried(h, "minecraft:iron_sword") + carried(h, "minecraft:bucket") >= 2
+            and "shield" in str(h.call("player_inventory")["offhand"]), h.call("player_inventory"))
+
+    raw = hunt(h, 12)
+    eat_raw_or_cook(h)
+    h.check("attack hunts animals, and smelt cooks the meat", count(h, "cooked_beef", "cooked_porkchop", "cooked_mutton", "cooked_chicken") >= 8,
+            (raw, h.call("player_inventory")))
+
+    # A bed, if sheep were among them: three wool of one colour.
+    inventory = h.call("player_inventory")
+    wool = next((s["id"] for s in inventory["hotbar"] + inventory["main"] if s.get("id", "").endswith("_wool") and s["count"] >= 3), None)
+    if wool:
+        planks(h, 3)
+        bed = safe(h, "bed", lambda: craft_at_table(h, wool.replace("_wool", "_bed")))
+        print(f"  bed: {str(bed)[:200]}", flush=True)
+
+
+STAGES = {"gear_up": gear_up}

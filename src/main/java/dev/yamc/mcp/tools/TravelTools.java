@@ -18,15 +18,18 @@ final class TravelTools {
         r.add(Gates.action(Tool.destructive("travel")).title("Travel")
                 .desc("Goes to a place that may be far away, like go_to but in parts: each part goes as near as there is a way in the "
                         + "chunks that are loaded, and the next goes on from there. It stops when two parts in a row get no nearer; "
-                        + "position and left say where the player is then, and dig and place (as in go_to) may get it further. With "
+                        + "position and left say where the player is then, and dig and place (as in go_to) may get it further. A place where "
+                        + "the way was shut is gone around in the next part; under water it comes up first; with dig, where no way is found "
+                        + "from a height, it digs stairs down towards the place (stairs_dug_down). With "
                         + "into_portal=true, x, y, z is a block of a Nether or End portal: it walks into the portal and waits until "
                         + "the player has arrived in the other dimension (dimension, position). If the player stands in the portal already, it steps out first. Light a Nether portal first; check where "
                         + "it leads with portal_link. After the End's exit portal the credits show: close_screen. With defend=true it fights "
                         + "each monster that comes within 8 blocks (or that hits the player from up to 16) as attack does, then goes on; "
                         + "damage then only stops it at min_health. Endermen, piglins and zombified piglins are left alone unless they "
-                        + "attack, and fire or lava stops it at once. With eat=true it eats as eat does when food is at " + Care.HUNGRY
+                        + "attack. With defend it swims out of lava and runs out of a cloud that hurts (a dragon's breath), then goes on. With eat=true it eats as eat does when food is at " + Care.HUNGRY
                         + " or less, or when hurt and too hungry to heal. killed, ate and "
-                        + "monsters_not_reached say what happened; when it stops, monsters_near lists what is around. It does not sleep, "
+                        + "monsters_not_reached say what happened; when it stops, monsters_near lists what is around. It does not sleep: "
+                        + "with until_night=true it stops at nightfall, when monsters come out, for the caller to sleep; "
                         + "and without defend any damage stops it." + TaskTools.STOPS)
                 .schema(TRAVEL.addTo(TaskTools.way(Schema.of().reqInt("x", "X.").integer("y", "Y of the feet. Leave it out to go by x and z only, at whatever height the way "
                                 + "ends: for a place whose height is not known, such as a structure that was located.").reqInt("z", "Z.")
@@ -34,19 +37,20 @@ final class TravelTools {
                         .bool("into_portal", "Walk into the portal block at x, y, z and wait for the other dimension (default false).")
                         .bool("defend", "Fight monsters that come near, then go on (default false).")
                         .bool("eat", "Eat carried food when hungry (default false).")
+                        .bool("until_night", "Stop when night falls in the Overworld, so that the player can sleep or shelter before going on (default false).")
                         .number("min_health", "With defend: stop when the player's health is at or below this (default 8 = 4 hearts)."))))
                 .anyThread()
                 .handler(a -> TRAVEL.run(a, seconds -> a.bool("defend", false) ? Guard.downTo(seconds, (float) HandTools.minHealth(a)) : new Guard(seconds), () -> {
                     Care care = new Care(a.bool("defend", false), a.bool("eat", false), (float) HandTools.minHealth(a));
                     if (a.has("min_health") && !care.defend()) throw new dev.yamc.mcp.mcp.ToolException("min_health needs defend=true.");
-                    boolean anyHeight = !a.has("y"), intoPortal = a.bool("into_portal", false);
+                    boolean anyHeight = !a.has("y"), intoPortal = a.bool("into_portal", false), untilNight = a.bool("until_night", false);
                     if (anyHeight && intoPortal) throw new dev.yamc.mcp.mcp.ToolException("into_portal needs y: the portal block's position.");
                     int x = a.reqInt("x"), z = a.reqInt("z"), range = a.integer("range", 2, 0, 16);
                     Integer y = anyHeight ? null : a.reqInt("y");
                     return guard -> {
                         BlockPos to = new BlockPos(x, y != null ? y : Ctx.player().blockPosition().getY(), z);
                         WalkTask.Options options = TaskTools.options(a, true, intoPortal ? to : null);
-                        return new TravelTask(guard, to, range, anyHeight ? options.atAnyHeight() : options, care);
+                        return new TravelTask(guard, to, range, anyHeight ? options.atAnyHeight() : options, care, untilNight);
                     };
                 })));
 

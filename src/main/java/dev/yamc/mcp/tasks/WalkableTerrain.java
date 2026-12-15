@@ -26,8 +26,9 @@ import java.util.Set;
  *
  * @param portal a portal block that the way may end in, or null: other portals are never walked into
  * @param clouds clouds that may hurt, as they are when the way is planned: it goes around them if it can
+ * @param avoid  places the way must not go through: where a walk on the same trip found it shut
  */
-public record WalkableTerrain(Level level, @Nullable BlockPos portal, java.util.List<Cloud> clouds) implements PathFinder.World {
+public record WalkableTerrain(Level level, @Nullable BlockPos portal, java.util.List<Cloud> clouds, Set<BlockPos> avoid) implements PathFinder.World {
     /** A cloud on the ground that does something to who stands in it: a dragon's breath, a lingering potion. */
     public record Cloud(double x, double y, double z, double radius) {
         /**
@@ -56,7 +57,7 @@ public record WalkableTerrain(Level level, @Nullable BlockPos portal, java.util.
     }
 
     public WalkableTerrain(Level level, @Nullable BlockPos portal) {
-        this(level, portal, java.util.List.of());
+        this(level, portal, java.util.List.of(), Set.of());
     }
 
     /** Whether this is a portal that takes the player to another dimension by walking into it. */
@@ -67,7 +68,7 @@ public record WalkableTerrain(Level level, @Nullable BlockPos portal, java.util.
     @Override
     public PathFinder.Cell at(int x, int y, int z) {
         BlockPos pos = new BlockPos(x, y, z);
-        if (!level.isLoaded(pos)) return PathFinder.Cell.BLOCKED;
+        if (!level.isLoaded(pos) || avoid.contains(pos)) return PathFinder.Cell.BLOCKED;
         BlockState s = level.getBlockState(pos);
         // The portal that was asked for, and the rest of it: the blocks beside and above it.
         if (portal != null && isPortal(s) && s.is(level.getBlockState(portal).getBlock()) && pos.distManhattan(portal) <= 4) return PathFinder.Cell.PORTAL;
@@ -123,7 +124,7 @@ public record WalkableTerrain(Level level, @Nullable BlockPos portal, java.util.
     @Override
     public boolean canDig(int x, int y, int z) {
         BlockPos pos = new BlockPos(x, y, z);
-        if (!level.isLoaded(pos)) return false;
+        if (!level.isLoaded(pos) || avoid.contains(pos)) return false;
         BlockState s = level.getBlockState(pos);
         if (s.isAir() || !s.getFluidState().isEmpty() || s.hasBlockEntity() || s.getDestroySpeed(level, pos) < 0 || isPortal(s)) return false;
         if (level.getBlockState(pos.above()).getBlock() instanceof FallingBlock) return false;

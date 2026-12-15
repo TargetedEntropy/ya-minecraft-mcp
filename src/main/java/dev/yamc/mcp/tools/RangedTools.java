@@ -76,7 +76,7 @@ final class RangedTools {
 
         r.add(Gates.action(Tool.destructive("eye_throw")).title("Throw an eye of ender")
                 .desc("Throws a carried eye of ender and watches it: yaw, compass and direction say which way the nearest stronghold "
-                        + "is (from, flew_to). With the throw before it in the same world, from another place, stronghold_estimate is "
+                        + "is (from, flew_to). With an earlier throw in the same world, from another place (the last few are kept, and the one that crosses at the widest angle is used), stronghold_estimate is "
                         + "where the two directions cross: throw, go a few hundred blocks that way and a little to the side, and throw "
                         + "again. Near the stronghold the eye stops early or goes down (stronghold_near, stronghold_here): dig down "
                         + "there. An eye breaks one time in five (broke); otherwise it is picked up again. thrown=false means that "

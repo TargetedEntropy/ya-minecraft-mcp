@@ -23,10 +23,11 @@ def main():
     parser = argparse.ArgumentParser(prog="stage-test.sh", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("node")
     parser.add_argument("--keep", action="store_true")
-    parser.add_argument("--only", nargs="+", choices=list(stages.STAGES), default=list(stages.STAGES))
+    parser.add_argument("--only", nargs="+", choices=list(stages.STAGES), default=[n for n in stages.STAGES if n not in stages.WHOLE_GAME])
+    parser.add_argument("--seed", type=int, help="the world's seed (default: 12345, which every stage but the whole game uses)")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[2])
-    game = Game(args.node, ["-PsmokeNormal=true"])
+    game = Game(args.node, ["-PsmokeNormal=true"] + ([f"-PsmokeSeed={args.seed}"] if args.seed is not None else []))
     with cleaning_up(game.stop, keep=args.keep):
         return run(game, args.only)
 

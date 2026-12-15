@@ -84,6 +84,8 @@ loom {
             else vmArg("-Dyamcmcp.devAutoWorld=${smokeWorld ?: "mcptest"}")
             // The stage test wants a normal world instead, with the fixed seed.
             if (smokeWorld != null && providers.gradleProperty("smokeNormal").orNull == null) vmArg("-Dyamcmcp.devFlatWorld=true")
+            // Another seed than the usual one, for a stage test that wants another world.
+            providers.gradleProperty("smokeSeed").orNull?.let { vmArg("-Dyamcmcp.devSeed=$it") }
             programArgs("--width", "854", "--height", "480")
         }
     }

@@ -41,6 +41,8 @@ neoForge {
             else systemProperty("yamcmcp.devAutoWorld", smokeWorld ?: "mcptest")
             // The stage test wants a normal world instead, with the fixed seed.
             if (smokeWorld != null && providers.gradleProperty("smokeNormal").orNull == null) systemProperty("yamcmcp.devFlatWorld", "true")
+            // Another seed than the usual one, for a stage test that wants another world.
+            providers.gradleProperty("smokeSeed").orNull?.let { systemProperty("yamcmcp.devSeed", it) }
             programArguments.addAll("--width", "854", "--height", "480")
         }
     }

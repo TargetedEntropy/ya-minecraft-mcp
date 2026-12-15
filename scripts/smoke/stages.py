@@ -949,6 +949,17 @@ def diamonds(h):
     whole.diamonds(h)
 
 
+def scout(h):
+    import whole
+    whole.scout(h)
+
+
+# The whole game with nothing given, after iron_tools; and a look at a seed's spawn. Not run unless named.
+# Seed 2 for these (--seed 2): a forest with animals at the spawn. On 12345, a dark forest on a mountain, the player
+# starves or is killed while looking for food.
+WHOLE_GAME = ("gear_up", "diamonds", "scout")
+WHOLE_GAME_SEED = 2
+
 STAGES = {
     "first_tools": first_tools,
     "iron_tools": iron_tools,
@@ -960,4 +971,5 @@ STAGES = {
     "dragon": dragon,
     "gear_up": gear_up,
     "diamonds": diamonds,
+    "scout": scout,
 }

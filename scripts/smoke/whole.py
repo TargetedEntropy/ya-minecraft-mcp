@@ -202,4 +202,20 @@ def diamonds(h):
     h.check("a diamond pickaxe is crafted", carried(h, "minecraft:diamond_pickaxe") == 1, pick)
 
 
-STAGES = {"gear_up": gear_up, "diamonds": diamonds}
+def scout(h):
+    """What a world's spawn is like, to choose a seed for the whole game: the biome, and the animals, trees and stone near."""
+    status = h.call("player_status")
+    near = h.call("nearby_entities", radius=96)["items"]
+    animals = {}
+    for e in near:
+        if e.get("type") in MEAT:
+            animals[e["type"]] = animals.get(e["type"], 0) + 1
+    logs = h.call("find_blocks", block="#minecraft:logs", radius_chunks=4, limit=1)
+    stone = h.call("find_blocks", block="minecraft:stone", radius_chunks=3, limit=1)["results"]
+    iron = h.call("find_blocks", block="#minecraft:iron_ores", radius_chunks=6, limit=1)
+    print(f"  scout: biome {status.get('biome')} at {status['block_position']}; animals {animals}; logs {logs['total_found']}"
+          f" (nearest {logs['results'][0]['distance'] if logs['results'] else None}); stone {stone[0]['distance'] if stone else None};"
+          f" iron ores {iron['total_found']}; monsters {len(monsters(h, 64))}", flush=True)
+
+
+STAGES = {"gear_up": gear_up, "diamonds": diamonds, "scout": scout}

@@ -117,6 +117,10 @@ def hunt(h, want):
         if count(h, "beef", "porkchop", "mutton", "minecraft:chicken") >= want:
             break
         look_after(h)
+        # A creeper that is near comes nearer while an animal is chased: it first, face to face.
+        for creeper in [m for m in monsters(h, 16) if m["type"] == "minecraft:creeper"][:2]:
+            fought = safe(h, "attack", lambda: h.call("attack", entity_id=creeper["entity_id"], collect=False, timeout_seconds=60))
+            print(f"  creeper: {str(fought)[:200]}", flush=True)
         near = [e for e in h.call("nearby_entities", radius=96)["items"] if e.get("type") in MEAT and not e.get("baby")
                 and missed.get(e["entity_id"], 0) < 2]
         if not near:

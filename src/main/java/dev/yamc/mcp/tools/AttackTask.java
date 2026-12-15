@@ -42,6 +42,8 @@ import java.util.function.BooleanSupplier;
 final class AttackTask extends PhasedTask {
     /** Ticks without getting closer to a target that is out of reach before giving up. */
     private static final int STUCK_TICKS = 60;
+    /** How near a creeper that swells is run from: its blast hurts that far. */
+    private static final double BLAST = 7;
     /** How often a way to the target is looked for when going straight at it gets no closer, and how near it has to lead. */
     private static final int MAX_WALKS = 4, WALK_RANGE = 2;
     /** Ticks after the kill before the drops are picked up: they fall, and cannot be picked up at once. */
@@ -121,7 +123,17 @@ final class AttackTask extends PhasedTask {
         double reach = player.entityInteractionRange();
         player.lookAt(EntityAnchorArgument.Anchor.EYES, target.getBoundingBox().getCenter());
 
-        boolean fleeing = target instanceof Creeper c && c.getSwellDir() > 0;
+        // A creeper that is about to explode, the target or another that came up during the fight: away from it first.
+        Creeper fuse = swelling();
+        if (fuse != null && fuse != target) {
+            lowerShield();
+            player.lookAt(EntityAnchorArgument.Anchor.EYES, fuse.getBoundingBox().getCenter());
+            mc.options.keyUp.setDown(false);
+            mc.options.keyDown.setDown(safe(-1, fuse));
+            mc.options.keyJump.setDown(player.isInWater());
+            return this::fight;
+        }
+        boolean fleeing = fuse != null;
         boolean forward = !fleeing && distance > reach - 0.8 && safe(1);
         if (distance > reach && isStuck(distance)) {
             // Straight at it does not get there, as around a wall or up a slope: a way is looked for, a few times.
@@ -174,6 +186,19 @@ final class AttackTask extends PhasedTask {
      * @param way 1 for toward the target, -1 for away from it
      */
     private boolean safe(int way) {
+        return safe(way, target);
+    }
+
+    /** The nearest creeper within its blast that has started to swell, or null. */
+    @Nullable
+    private Creeper swelling() {
+        Creeper nearest = null;
+        for (Creeper c : level.getEntitiesOfClass(Creeper.class, player.getBoundingBox().inflate(BLAST)))
+            if (c.getSwellDir() > 0 && (nearest == null || c.distanceToSqr(player) < nearest.distanceToSqr(player))) nearest = c;
+        return nearest;
+    }
+
+    private boolean safe(int way, Entity target) {
         Vec3 to = target.position().subtract(player.position()).scale(way);
         Vec3 flat = new Vec3(to.x, 0, to.z);
         if (flat.lengthSqr() < 0.01) return true;

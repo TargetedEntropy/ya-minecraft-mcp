@@ -354,7 +354,10 @@ def recover(h, stopped):
     status = h.call("player_status")
     if status["health"] <= 0:
         return
-    if status["health"] <= 10 and monsters(h):
+    # Without a sword and armour a fight is lost before it starts: out of the way, then.
+    inventory = h.call("player_inventory")
+    armed = len(inventory["armor"]) >= 3 and any(s.get("id", "").endswith("_sword") for s in inventory["hotbar"] + inventory["main"])
+    if (status["health"] <= 10 or not armed) and monsters(h):
         shelter(h)
     else:
         for monster in stopped.get("monsters_near", [])[:2]:

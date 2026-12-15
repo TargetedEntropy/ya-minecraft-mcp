@@ -324,6 +324,22 @@ def night(h):
     night, and more of them than one player with a sword fights off."""
     if not is_night(h):
         return
+    # Not in the water: nobody waits out a night swimming. To the nearest shore first.
+    for _ in range(3):
+        status = h.call("player_status")
+        if not status["flags"].get("in_water"):
+            break
+        at = status["block_position"]
+        shore = [b for kind in ("minecraft:grass_block", "minecraft:sand", "minecraft:stone", "minecraft:dirt", "minecraft:gravel")
+                 for b in h.call("find_blocks", block=kind, radius_chunks=3, limit=3, min_y=at["y"] + 1)["results"]]
+        if not shore:
+            break
+        to = min(shore, key=lambda b: b["distance"])
+        try:
+            land = h.call("travel", x=to["x"], y=to["y"] + 1, z=to["z"], range=2, timeout_seconds=180, dig=True, defend=True, min_health=4)
+            print(f"  to the shore: {str(land)[:200]}", flush=True)
+        except Exception as e:
+            print(f"  to the shore: {str(e)[:200]}", flush=True)
     if beds(h):
         try:
             kind = beds(h)[0]

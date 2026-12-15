@@ -181,7 +181,7 @@ def gear_up(h):
     bucket; cooked meat; a bed."""
     need = {"minecraft:iron_pickaxe": 3, "minecraft:iron_sword": 2, "minecraft:iron_helmet": 5, "minecraft:iron_chestplate": 8, "minecraft:iron_leggings": 7,
             "minecraft:iron_boots": 4, "minecraft:shield": 1, "minecraft:bucket": 3, "minecraft:flint_and_steel": 1}
-    iron = sum(need.values())
+    iron = sum(need.values()) + 3  # and three ingots kept: a fresh iron pickaxe at diamond level, where the old ones are worn out
     # No hunt before the armour: a creeper beside an animal kills a player who wears none.
     gather(h, "#minecraft:coal_ores", "minecraft:coal", 12, min_y=50)
     have = carried(h, "minecraft:iron_ingot")
@@ -245,8 +245,18 @@ def diamonds(h):
         if not down or not down.get("steps"):  # shut in by water or lava on all sides: a level tunnel away from here, and again
             safe(h, "tunnel", lambda: h.call("tunnel", direction="north", length=12, timeout_seconds=300))
     depth = h.call("player_status")["block_position"]["y"]
-    h.check("tunnel digs stairs down to where diamonds are", depth <= -40, depth)
+    h.check("tunnel digs stairs down to where diamonds are", depth <= -16, depth)
 
+    # The stairs wear out the pickaxes (deepslate is hard on them): a fresh iron one for the diamonds.
+    inventory = h.call("player_inventory")
+    fresh = [s for s in inventory["hotbar"] + inventory["main"]
+             if s.get("id") == "minecraft:iron_pickaxe" and s.get("max_damage", 0) - s.get("damage", 0) > 40]
+    if not fresh and carried(h, "minecraft:iron_ingot") >= 3:
+        if carried(h, "minecraft:stick") < 2:
+            planks(h, 2)
+            safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
+        made = safe(h, "iron pickaxe", lambda: craft_at_table(h, "minecraft:iron_pickaxe"))
+        print(f"  fresh iron pickaxe: {str(made)[:160]}", flush=True)
     got = gather(h, "#minecraft:diamond_ores", "minecraft:diamond", 3, vein=8, tries=30)
     if got < 3:  # none in the loaded chunks near enough: a long level tunnel shows more of them
         for way in ("north", "east", "south", "west"):

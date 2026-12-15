@@ -313,6 +313,26 @@ def shelter(h):
     return placed
 
 
+def to_shore(h):
+    """Out of the water to the nearest land, if the player is in it: nothing is crafted, eaten or waited for swimming,
+    and in armour a swimmer who does nothing sinks."""
+    for _ in range(3):
+        status = h.call("player_status")
+        if not (status["flags"].get("in_water") or status["flags"].get("underwater")):
+            return
+        at = status["block_position"]
+        shore = [b for kind in ("minecraft:grass_block", "minecraft:sand", "minecraft:stone", "minecraft:dirt", "minecraft:gravel")
+                 for b in h.call("find_blocks", block=kind, radius_chunks=3, limit=3, min_y=max(at["y"] + 1, 62))["results"]]
+        if not shore:
+            return
+        to = min(shore, key=lambda b: b["distance"])
+        try:
+            land = h.call("travel", x=to["x"], y=to["y"] + 1, z=to["z"], range=2, timeout_seconds=180, dig=True, defend=True, min_health=4)
+            print(f"  to the shore: {str(land)[:200]}", flush=True)
+        except Exception as e:
+            print(f"  to the shore: {str(e)[:200]}", flush=True)
+
+
 def is_night(h):
     """Whether beds work and monsters come out: by the clock, as travel's until_night and sleep go, not by the light."""
     world = h.call("world_info")
@@ -324,22 +344,7 @@ def night(h):
     night, and more of them than one player with a sword fights off."""
     if not is_night(h):
         return
-    # Not in the water: nobody waits out a night swimming. To the nearest shore first.
-    for _ in range(3):
-        status = h.call("player_status")
-        if not status["flags"].get("in_water"):
-            break
-        at = status["block_position"]
-        shore = [b for kind in ("minecraft:grass_block", "minecraft:sand", "minecraft:stone", "minecraft:dirt", "minecraft:gravel")
-                 for b in h.call("find_blocks", block=kind, radius_chunks=3, limit=3, min_y=at["y"] + 1)["results"]]
-        if not shore:
-            break
-        to = min(shore, key=lambda b: b["distance"])
-        try:
-            land = h.call("travel", x=to["x"], y=to["y"] + 1, z=to["z"], range=2, timeout_seconds=180, dig=True, defend=True, min_health=4)
-            print(f"  to the shore: {str(land)[:200]}", flush=True)
-        except Exception as e:
-            print(f"  to the shore: {str(e)[:200]}", flush=True)
+    to_shore(h)  # not in the water: nobody waits out a night swimming
     if beds(h):
         try:
             kind = beds(h)[0]

@@ -1,10 +1,21 @@
 """The whole game in one world, with nothing given: the stages that come after an iron pickaxe, each from what the one
 before left in the inventory. Tools only: no command gives or changes anything."""
-from stages import carried, craft_at_table, monsters, night, recover, use_placed
+from stages import carried, monsters, night, recover, to_shore, use_placed
+import stages
 
 MEAT = {"minecraft:cow": "minecraft:beef", "minecraft:pig": "minecraft:porkchop", "minecraft:sheep": "minecraft:mutton",
         "minecraft:chicken": "minecraft:chicken"}
 WAY = dict(dig=True, defend=True, eat=True, min_health=10, until_night=True)
+
+
+def craft_at_table(h, recipe):
+    """As the stages craft at a placed table; but on dry land, and with a new table if the last one was left somewhere."""
+    to_shore(h)
+    if not carried(h, "minecraft:crafting_table"):
+        if count(h, "_planks") < 4:
+            planks(h, 4)
+        h.call("craft", recipe="minecraft:crafting_table")
+    return stages.craft_at_table(h, recipe)
 
 
 def count(h, *suffixes):
@@ -46,6 +57,7 @@ def spare_pickaxes(h, want=3):
 def look_after(h):
     """Between steps: picks up what monsters dropped, eats (rotten flesh if there is nothing better: a hungry player does
     not heal), heals if hurt, and sleeps or digs in if it is night."""
+    to_shore(h)
     spare_pickaxes(h)
     status = h.call("player_status")
     if any("rotten_flesh" in str(i) for i in h.call("nearby_entities", type="minecraft:item", radius=8)["items"]):

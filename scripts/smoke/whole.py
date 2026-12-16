@@ -103,7 +103,6 @@ def look_after(h):
     not heal), heals if hurt, and sleeps or digs in if it is night."""
     to_shore(h)
     tidy(h)
-    spare_pickaxes(h)
     status = h.call("player_status")
     if any("rotten_flesh" in str(i) for i in h.call("nearby_entities", type="minecraft:item", radius=8)["items"]):
         safe(h, "collect_drops", lambda: h.call("collect_drops", radius=8, item="minecraft:rotten_flesh", timeout_seconds=30))
@@ -116,6 +115,7 @@ def look_after(h):
     if status["health"] <= 12 or (status["health"] < 20 and monsters(h, 8)):
         recover(h, {"monsters_near": [{"type": m["type"], "nearest": m.get("distance", 0)} for m in monsters(h, 8)[:2]]})
     night(h)
+    spare_pickaxes(h)  # after healing: a craft at a table stands still among the monsters
 
 
 def explore(h, step):
@@ -323,9 +323,9 @@ def diamonds(h):
     h.check("a diamond pickaxe is crafted", carried(h, "minecraft:diamond_pickaxe") == 1, pick)
 
 
-def sources(h, fluid, open_above=False, limit=24):
+def sources(h, fluid, open_above=False, limit=24, radius=3):
     """The nearest still sources of a fluid, nearest first; if asked, only those with air above them."""
-    found = h.call("find_blocks", block=fluid, radius_chunks=3, limit=limit)["results"]
+    found = h.call("find_blocks", block=fluid, radius_chunks=radius, limit=limit)["results"]
     if not found:
         return []
     out = []
@@ -372,7 +372,12 @@ def bucket_at(h, at, bucket):
 def water_bucket(h):
     """A bucket of water from the nearest water: to make obsidian of lava, and against fire."""
     tried = []
-    for at in sources(h, "minecraft:water", limit=200):
+    # A waterfall nearby fills the results with flowing water, which no bucket takes: many results, and further out.
+    found = sources(h, "minecraft:water", limit=500, radius=5)
+    if not found:
+        to_surface(h)  # rivers, lakes and the sea
+        found = sources(h, "minecraft:water", limit=500, radius=5)
+    for at in found:
         if len(tried) >= 6:
             break
         if any(abs(at["x"] - t["x"]) + abs(at["z"] - t["z"]) < 12 for t in tried):

@@ -116,8 +116,14 @@ def tidy(h, free=4):
             junk.remove(swap)
             safe(h, "put down what is held", lambda: h.call("container_click", slot=menu(swap), button=0, click_type="pickup"))
         safe(h, "drop what is held", lambda: h.call("container_click", slot=-999, button=0, click_type="pickup"))
-    for s in junk[:max(0, free - empty)]:
+    thrown = junk[:max(0, free - empty)]
+    if thrown:  # thrown south, and then away north: what lies at the feet is picked up again once its delay is over
+        h.call("look_at", yaw=0, pitch=-20)
+    for s in thrown:
         safe(h, "throw away", lambda: h.call("container_click", slot=menu(s), button=1, click_type="throw"))
+    if thrown:
+        here = h.call("player_status")["block_position"]
+        safe(h, "away from what was thrown", lambda: h.call("travel", x=here["x"], y=here["y"], z=here["z"] - 6, range=1, dig=True, timeout_seconds=60))
     inventory = h.call("player_inventory")  # what was thrown, not what was meant to be
     empty = inventory.get("free_slots", empty)
     if empty < free or inventory.get("carried"):

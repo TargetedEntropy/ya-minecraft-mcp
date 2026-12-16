@@ -35,6 +35,8 @@ final class CraftTask extends SlotTask {
     private int made;
     /** Takes of a result left that the server undid, as it may when it is slow or the grid was out of step. */
     private int retakes = 2;
+    /** Whether the grid held items from before, which were put away first. */
+    private final boolean clearedFirst;
 
     CraftTask(Guard guard, RecipeView recipe, int crafts) {
         super(guard);
@@ -43,8 +45,8 @@ final class CraftTask extends SlotTask {
         grid = menu.slots.stream().filter(s -> s.container instanceof CraftingContainer).toList();
         result = menu.slots.stream().filter(s -> s instanceof ResultSlot).findFirst().orElse(null);
         if (grid.isEmpty() || result == null) throw new ToolException("No crafting grid is open. Open a crafting table, or close the screen to use the 2x2 grid.");
-        if (grid.stream().anyMatch(Slot::hasItem)) throw new ToolException("The crafting grid is not empty. Empty it first (container_click with quick_move).");
         cells = layOut(recipe, ((CraftingContainer) grid.get(0).container).getWidth());
+        clearedFirst = grid.stream().anyMatch(Slot::hasItem);
         before = countResult();
     }
 
@@ -82,7 +84,8 @@ final class CraftTask extends SlotTask {
 
     @Override
     protected Phase begin() {
-        return fill(0);
+        // As a player does: what an earlier craft left in the grid (the 2x2 one stays filled while no screen is open) is put away.
+        return clearedFirst ? clearGrid(clearing(), "the grid held items from before, and there is no room for them in the inventory") : fill(0);
     }
 
     /** Puts one item in each cell, from the given one on. What is held is kept for the next cell if it fits there too. */
@@ -130,15 +133,15 @@ final class CraftTask extends SlotTask {
             }
             made += got;
             done++;
-            return clearGrid(clearing());
+            return clearGrid(clearing(), "what is left in the grid could not be cleared");
         };
     }
 
     /** What stays in the grid, such as empty buckets, would be in the way of the next craft. */
-    private Phase clearGrid(Clearing clearing) {
+    private Phase clearGrid(Clearing clearing, String failed) {
         return () -> {
-            if (clearing.click()) return clearGrid(clearing);
-            if (!menu.getCarried().isEmpty() || grid.stream().anyMatch(Slot::hasItem)) return stop("what is left in the grid could not be cleared");
+            if (clearing.click()) return clearGrid(clearing, failed);
+            if (!menu.getCarried().isEmpty() || grid.stream().anyMatch(Slot::hasItem)) return stop(failed);
             return done == crafts ? done() : fill(0);
         };
     }
@@ -154,6 +157,7 @@ final class CraftTask extends SlotTask {
         o.addProperty("in_inventory_before", before);
         o.addProperty("in_inventory_now", countResult());
         if (grid.stream().anyMatch(Slot::hasItem)) o.addProperty("left_in_grid", true);
+        if (clearedFirst) o.addProperty("cleared_grid_first", true);
         return done == crafts;
     }
 }

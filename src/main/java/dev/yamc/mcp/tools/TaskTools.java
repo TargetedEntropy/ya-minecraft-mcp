@@ -102,7 +102,7 @@ final class TaskTools {
 
         r.add(Gates.action(Tool.destructive("craft")).title("Craft")
                 .desc("Crafts one recipe in the open crafting table, or in the inventory's 2x2 grid when no screen is open, with items from the "
-                        + "inventory, and checks each craft. The grid must be empty. Only takes the result if it is the expected item; what is left over goes "
+                        + "inventory, and checks each craft. What an earlier craft left in the grid is put away first (cleared_grid_first). Only takes the result if it is the expected item; what is left over goes "
                         + "back to the inventory. For ingredients that have to be made first, craft the steps of craft_plan in order." + STOPS)
                 .schema(CRAFT.addTo(Schema.of().reqStr("recipe", "Recipe id (type minecraft:crafting), e.g. minecraft:chest; find it with recipes_search or craft_plan.")
                         .integer("crafts", "How many times to craft it (default 1, max 64). Each makes as many as the recipe's result says.")

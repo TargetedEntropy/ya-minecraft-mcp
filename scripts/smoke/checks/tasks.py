@@ -90,8 +90,8 @@ def restocking(h):
 def crafting(h):
     x, y, z = h.area()
     h.do(f"setblock {x + 1} {y} {z + 1} minecraft:crafting_table", *["give @s minecraft:milk_bucket"] * 6,
-         "give @s minecraft:sugar 4", "give @s minecraft:egg 2", "give @s minecraft:wheat 7", "give @s minecraft:oak_log 3")
-    h.has(**{"minecraft:milk_bucket": 6, "minecraft:oak_log": 3})
+         "give @s minecraft:sugar 4", "give @s minecraft:egg 2", "give @s minecraft:wheat 7", "give @s minecraft:oak_log 4")
+    h.has(**{"minecraft:milk_bucket": 6, "minecraft:oak_log": 4})
 
     def nothing_left(result):
         return "left_in_grid" not in result and "still_held" not in result
@@ -108,6 +108,14 @@ def crafting(h):
     makes("minecraft:oak_planks", 2, 8)
     h.check("craft first puts down what the cursor held",
             h.call("wait_until", condition="item", item="minecraft:sugar", count=4, timeout_seconds=5)["met"])
+    # Something an earlier craft left in the 2x2 grid, which stays filled while no screen is open: put away first.
+    inventory = h.call("player_inventory")
+    sugar = next(s["slot"] for s in inventory["hotbar"] + inventory["main"] if s.get("id") == "minecraft:sugar")
+    h.call("container_click", slot=36 + sugar if sugar < 9 else sugar, button=0, click_type="pickup")
+    h.call("container_click", slot=1, button=0, click_type="pickup")
+    result = h.call("craft", recipe="minecraft:oak_planks")
+    h.check("craft first puts away what the grid held", result["confirmed"] and result.get("cleared_grid_first") and nothing_left(result)
+            and h.call("wait_until", condition="item", item="minecraft:sugar", count=4, timeout_seconds=5)["met"], result)
     h.refuses("craft", "does not fit", recipe="minecraft:cake")
     h.open_block(x + 1, y, z + 1)
     makes("minecraft:cake", 2, 2)

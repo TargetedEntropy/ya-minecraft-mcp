@@ -33,6 +33,8 @@ final class CraftTask extends SlotTask {
     private final int before;
     private int done;
     private int made;
+    /** Takes of a result left that the server undid, as it may when it is slow or the grid was out of step. */
+    private int retakes = 2;
 
     CraftTask(Guard guard, RecipeView recipe, int crafts) {
         super(guard);
@@ -121,7 +123,11 @@ final class CraftTask extends SlotTask {
         return () -> {
             if (ticks > 0) return confirmTake(had, ticks - 1);
             int got = countResult() - had;
-            if (got <= 0) return stop("the result could not be taken (is there room for it?)");
+            if (got <= 0) {
+                if (destination(inventory(), expected) == null) return stop("the result could not be taken: there is no room for it in the inventory");
+                if (retakes-- > 0) return awaitResult(Math.max(RESULT_TICKS, 3 * Effects.settleTicks()));
+                return stop("the result could not be taken: the server put it back in the grid");
+            }
             made += got;
             done++;
             return clearGrid(clearing());

@@ -315,7 +315,11 @@ def diamonds(h):
     if not carried(h, "minecraft:stick"):
         planks(h, 2)
         safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
-    pick = safe(h, "diamond pickaxe", lambda: craft_at_table(h, "minecraft:diamond_pickaxe"))
+    pick = None
+    for _ in range(3):  # a craft the server undid leaves the diamonds in the inventory
+        if carried(h, "minecraft:diamond_pickaxe"):
+            break
+        pick = safe(h, "diamond pickaxe", lambda: craft_at_table(h, "minecraft:diamond_pickaxe"))
     h.check("a diamond pickaxe is crafted", carried(h, "minecraft:diamond_pickaxe") == 1, pick)
 
 

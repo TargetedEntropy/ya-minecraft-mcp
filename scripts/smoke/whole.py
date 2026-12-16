@@ -25,6 +25,14 @@ def count(h, *suffixes):
     return sum(s["count"] for s in inventory["hotbar"] + inventory["main"] if s.get("id", "").endswith(suffixes))
 
 
+def why(h, result):
+    """What a craft did, and why it stopped: with the free slots, since a full inventory is one reason."""
+    inventory = h.call("player_inventory")
+    free = 36 - sum(1 for s in inventory["hotbar"] + inventory["main"] if s.get("id"))
+    keys = ("made", "crafts_done", "confirmed", "stopped", "note", "still_held", "left_in_grid")
+    return {**({k: result[k] for k in keys if k in result} if isinstance(result, dict) else {"result": result}), "free_slots": free}
+
+
 def safe(h, what, call):
     """A step that may fail without ending the stage: the next try, or the check at the end, says what is missing."""
     try:
@@ -303,7 +311,7 @@ def diamonds(h):
             planks(h, 2)
             safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
         made = safe(h, "iron pickaxe", lambda: craft_at_table(h, "minecraft:iron_pickaxe"))
-        print(f"  fresh iron pickaxe: {str(made)[:160]}", flush=True)
+        print(f"  fresh iron pickaxe: {why(h, made)}", flush=True)
     got = gather(h, "#minecraft:diamond_ores", "minecraft:diamond", 3, vein=8, tries=30)
     if got < 3:  # none in the loaded chunks near enough: a long level tunnel shows more of them
         for way in ("north", "east", "south", "west"):
@@ -320,6 +328,7 @@ def diamonds(h):
         if carried(h, "minecraft:diamond_pickaxe"):
             break
         pick = safe(h, "diamond pickaxe", lambda: craft_at_table(h, "minecraft:diamond_pickaxe"))
+        print(f"  diamond pickaxe: {why(h, pick)}", flush=True)
     h.check("a diamond pickaxe is crafted", carried(h, "minecraft:diamond_pickaxe") == 1, pick)
 
 

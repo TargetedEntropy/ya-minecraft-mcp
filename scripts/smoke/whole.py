@@ -35,15 +35,36 @@ def safe(h, what, call):
         return None
 
 
+def pickaxes(h, uses=20):
+    """The carried pickaxes with more than some uses left."""
+    inventory = h.call("player_inventory")
+    return [s for s in inventory["hotbar"] + inventory["main"]
+            if s.get("id", "").endswith("_pickaxe") and s.get("max_damage", 0) - s.get("damage", 0) > uses]
+
+
+_sparing = False
+
+
 def spare_pickaxes(h, want=3):
     """A pickaxe wears out, and without one there is no way out of a mine: stone ones are made from what is carried
-    until there are enough that still last."""
+    until there are enough that still last. Not again while it is at it: getting wood for a table looks after the
+    player too."""
+    global _sparing
+    if _sparing:
+        return
+    _sparing = True
+    try:
+        make_pickaxes(h, want)
+    finally:
+        _sparing = False
+
+
+def make_pickaxes(h, want):
     for _ in range(want):
-        inventory = h.call("player_inventory")
-        good = [s for s in inventory["hotbar"] + inventory["main"]
-                if s.get("id", "").endswith("_pickaxe") and s.get("max_damage", 0) - s.get("damage", 0) > 20]
-        if len(good) >= want or carried(h, "minecraft:cobblestone") < 3:
+        if len(pickaxes(h)) >= want or carried(h, "minecraft:cobblestone") < 3:
             return
+        if not carried(h, "minecraft:crafting_table") and count(h, "_planks") < 4 and not count(h, "_log"):
+            return  # no table, and no wood down here for one
         if carried(h, "minecraft:stick") < 2:
             if count(h, "_planks") < 2 and not count(h, "_log"):
                 return  # no wood down here: what there is has to do
@@ -91,6 +112,9 @@ def gather(h, block, item, want, vein=8, tries=24, min_y=None):
         if have >= want:
             break
         look_after(h)
+        if not pickaxes(h, 2):  # worn out, and nothing to make another from: mining and digging stop here
+            print(f"  gather {block}: no pickaxe left", flush=True)
+            break
         # Near the surface if asked: caves are where the monsters are, by day too.
         found = h.call("find_blocks", block=block, radius_chunks=6, limit=1, **({} if min_y is None else {"min_y": min_y}))["results"]
         if not found:
@@ -248,10 +272,9 @@ def diamonds(h):
     h.check("tunnel digs stairs down to where diamonds are", depth <= -16, depth)
 
     # The stairs wear out the pickaxes (deepslate is hard on them): a fresh iron one for the diamonds.
-    inventory = h.call("player_inventory")
-    fresh = [s for s in inventory["hotbar"] + inventory["main"]
-             if s.get("id") == "minecraft:iron_pickaxe" and s.get("max_damage", 0) - s.get("damage", 0) > 40]
-    if not fresh and carried(h, "minecraft:iron_ingot") >= 3:
+    for _ in range(3):  # a craft that timed out is tried again
+        if any(s["id"] == "minecraft:iron_pickaxe" for s in pickaxes(h, 40)) or carried(h, "minecraft:iron_ingot") < 3:
+            break
         if carried(h, "minecraft:stick") < 2:
             planks(h, 2)
             safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))

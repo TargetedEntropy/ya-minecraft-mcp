@@ -51,10 +51,11 @@ def craft_at_table(h, recipe):
     """Places a crafting table, crafts in it, and takes the table along again."""
     table = place_beside(h, "minecraft:crafting_table")
     h.open_block(**table)
-    made = h.call("craft", recipe=recipe)
-    h.close()
-    take_back(h, "minecraft:crafting_table", table)
-    return made
+    try:  # closed and taken along even if the craft fails: an open screen, or an item left on the cursor, stops every later craft
+        return h.call("craft", recipe=recipe)
+    finally:
+        h.close()
+        take_back(h, "minecraft:crafting_table", table)
 
 
 def first_tools(h):

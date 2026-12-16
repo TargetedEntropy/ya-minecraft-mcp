@@ -126,12 +126,22 @@ def look_after(h):
     spare_pickaxes(h)  # after healing: a craft at a table stands still among the monsters
 
 
+def go(h, what, **args):
+    """travel, and on again after the night if it stopped for nightfall: else every place tried after it is refused too."""
+    for _ in range(2):
+        trip = safe(h, what, lambda: h.call("travel", **args, **WAY))
+        if not trip or "night has fallen" not in trip.get("stopped", ""):
+            return trip
+        night(h)
+    return trip
+
+
 def explore(h, step):
     """Nothing of a kind is in the loaded chunks: on, in a square that grows, so that no place is seen twice."""
     here = h.call("player_status")["block_position"]
     leg = 96 * (step // 2 + 1)
     dx, dz = ((leg, 0), (0, leg), (-leg, 0), (0, -leg))[step % 4]
-    trip = safe(h, "explore", lambda: h.call("travel", x=here["x"] + dx, z=here["z"] + dz, range=8, timeout_seconds=400, **WAY))
+    trip = go(h, "explore", x=here["x"] + dx, z=here["z"] + dz, range=8, timeout_seconds=400)
     print(f"  explore: {str(trip)[:200]}", flush=True)
     look_after(h)
 
@@ -367,7 +377,7 @@ def shore(h, lava, want=6):
 
 def bucket_at(h, at, bucket):
     """Uses a bucket on a fluid's block: an empty one fills, a full one empties. Within reach first."""
-    there = safe(h, "to the bucket's place", lambda: h.call("travel", **at, range=3, timeout_seconds=300, **WAY))
+    there = go(h, "to the bucket's place", **at, range=3, timeout_seconds=300)
     if there is None or not there.get("confirmed"):
         print(f"  bucket at {at}: {str(there)[:240]}", flush=True)
         return False
@@ -416,7 +426,7 @@ def obsidian(h, want=10):
         above = None
         for pool in lava:
             at = {"x": pool["x"], "y": pool["y"] + 1, "z": pool["z"]}
-            safe(h, "to the lava", lambda: h.call("travel", **at, range=3, timeout_seconds=300, **WAY))
+            go(h, "to the lava", **at, range=3, timeout_seconds=300)
             poured = safe(h, "pour water", lambda: h.call("place_block", item="minecraft:water_bucket", **at))
             print(f"  pour water on lava at {pool}: {str(poured)[:200]}", flush=True)
             if poured and poured.get("confirmed"):

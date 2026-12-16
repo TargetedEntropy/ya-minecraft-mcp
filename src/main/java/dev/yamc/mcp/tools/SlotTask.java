@@ -1,6 +1,7 @@
 package dev.yamc.mcp.tools;
 
 import dev.yamc.mcp.util.McClient;
+import dev.yamc.mcp.util.Regs;
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.json.Stacks;
 import dev.yamc.mcp.mcp.ToolException;
@@ -38,7 +39,22 @@ abstract class SlotTask extends PhasedTask {
 
     SlotTask(Guard guard) {
         super(guard);
-        if (!menu.getCarried().isEmpty()) throw new ToolException("The cursor is holding an item. Put it down first (container_click).");
+        putDownLeftOver();
+    }
+
+    /**
+     * Puts down what an earlier task or click left on the cursor, as a player does before anything else: nothing shows it
+     * while no screen is open, and every later inventory task would refuse to start.
+     */
+    private void putDownLeftOver() {
+        for (int i = 0; i < 4 && !menu.getCarried().isEmpty(); i++) {
+            int before = menu.getCarried().getCount();
+            if (!putDown() || menu.getCarried().getCount() == before) break;
+        }
+        ItemStack left = menu.getCarried();
+        if (!left.isEmpty())
+            throw new ToolException("The cursor is holding " + left.getCount() + " " + Regs.name(left.getItem())
+                    + " and there is no room for it in the inventory. Make room, or put it down with container_click.");
     }
 
     /** Slots the task fills for a while, to be emptied into the inventory when it ends. */

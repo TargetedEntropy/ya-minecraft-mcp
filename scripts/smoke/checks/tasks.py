@@ -101,7 +101,13 @@ def crafting(h):
         h.check(f"craft makes {made} with {recipe}", (result["made"], result["crafts_done"], result["confirmed"]) == (made, crafts, True)
                 and nothing_left(result), result)
 
+    # Something left on the cursor, as an interrupted click leaves it: put down first, not refused.
+    inventory = h.call("player_inventory")
+    sugar = next(s["slot"] for s in inventory["hotbar"] + inventory["main"] if s.get("id") == "minecraft:sugar")
+    h.call("container_click", slot=36 + sugar if sugar < 9 else sugar, button=0, click_type="pickup")
     makes("minecraft:oak_planks", 2, 8)
+    h.check("craft first puts down what the cursor held",
+            h.call("wait_until", condition="item", item="minecraft:sugar", count=4, timeout_seconds=5)["met"])
     h.refuses("craft", "does not fit", recipe="minecraft:cake")
     h.open_block(x + 1, y, z + 1)
     makes("minecraft:cake", 2, 2)

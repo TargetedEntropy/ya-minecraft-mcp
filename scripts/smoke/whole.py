@@ -319,6 +319,97 @@ def diamonds(h):
     h.check("a diamond pickaxe is crafted", carried(h, "minecraft:diamond_pickaxe") == 1, pick)
 
 
+def sources(h, fluid, open_above=False, limit=24):
+    """The nearest still sources of a fluid, nearest first; if asked, only those with air above them."""
+    found = h.call("find_blocks", block=fluid, radius_chunks=3, limit=limit)["results"]
+    if not found:
+        return []
+    positions = [[b["x"], b["y"], b["z"]] for b in found] + [[b["x"], b["y"] + 1, b["z"]] for b in found]
+    blocks = h.call("blocks_at", positions=positions)["blocks"]
+    out = []
+    for b, here, above in zip(found, blocks[:len(found)], blocks[len(found):]):
+        if str(here.get("properties", {}).get("level", "0")) != "0":
+            continue
+        if open_above and above.get("id") not in ("minecraft:air", "minecraft:cave_air"):
+            continue
+        out.append({k: b[k] for k in "xyz"})
+    return out
+
+
+def bucket_at(h, at, bucket):
+    """Uses a bucket on a fluid's block: an empty one fills, a full one empties. Within reach first."""
+    there = safe(h, "to the bucket's place", lambda: h.call("travel", **at, range=3, timeout_seconds=300, **WAY))
+    if there is None or not there.get("confirmed"):
+        return False
+    h.call("equip", item=bucket, slot="main_hand")
+    h.call("look_at", **at)
+    used = safe(h, "use the bucket", lambda: h.call("use_item"))
+    return bool(used)
+
+
+def water_bucket(h):
+    """A bucket of water from the nearest water: to make obsidian of lava, and against fire."""
+    for at in sources(h, "minecraft:water")[:6]:
+        if carried(h, "minecraft:water_bucket"):
+            break
+        bucket_at(h, at, "minecraft:bucket")
+    return carried(h, "minecraft:water_bucket") > 0
+
+
+def obsidian(h, want=10):
+    """Obsidian for a portal, as a player gets it with nothing given: water poured on a lava pool turns the top of it to
+    obsidian, the water is taken back, and the obsidian mined with the diamond pickaxe. Then the next pool."""
+    for _ in range(12):
+        if carried(h, "minecraft:obsidian") >= want:
+            break
+        look_after(h)
+        if not carried(h, "minecraft:water_bucket") and not water_bucket(h):
+            print("  obsidian: no water for the bucket", flush=True)
+            explore(h, _)
+            continue
+        lava = sources(h, "minecraft:lava", open_above=True)
+        if not lava:
+            explore(h, _)
+            continue
+        above = None
+        for pool in lava[:6]:  # water is poured against a block beside it: in the middle of a lake there is none
+            at = {"x": pool["x"], "y": pool["y"] + 1, "z": pool["z"]}
+            safe(h, "to the lava", lambda: h.call("travel", **at, range=3, timeout_seconds=300, **WAY))
+            poured = safe(h, "pour water", lambda: h.call("place_block", item="minecraft:water_bucket", **at))
+            print(f"  pour water on lava at {pool}: {str(poured)[:200]}", flush=True)
+            if poured and poured.get("confirmed"):
+                above = at
+                break
+        if above is None:
+            explore(h, _)
+            continue
+        h.ticks(40)  # the water spreads over the pool
+        if carried(h, "minecraft:bucket"):
+            bucket_at(h, above, "minecraft:bucket")  # the water back, where it was poured
+        made = h.call("find_blocks", block="minecraft:obsidian", radius_chunks=1, limit=16)["results"]
+        for b in made:
+            if carried(h, "minecraft:obsidian") >= want:
+                break
+            got = safe(h, "mine obsidian", lambda: h.call("mine", x=b["x"], y=b["y"], z=b["z"], dig=True, timeout_seconds=120))
+            if got is None or not got.get("mined"):
+                print(f"  mine obsidian at {b}: {str(got)[:200]}", flush=True)
+    return carried(h, "minecraft:obsidian")
+
+
+def portal(h):
+    """From a diamond pickaxe to the Nether: obsidian from lava, up to the surface, a portal, lit with the flint and
+    steel made with the gear, and through it."""
+    got = obsidian(h)
+    h.check("water on lava makes obsidian, and mine gets ten of it", got >= 10, h.call("player_inventory"))
+    if not carried(h, "minecraft:flint_and_steel"):
+        safe(h, "flint and steel", lambda: h.call("craft", recipe="minecraft:flint_and_steel"))
+    if carried(h, "minecraft:cobblestone") < 4:
+        gather(h, "minecraft:stone", "minecraft:cobblestone", 8, vein=8)
+    to_surface(h)
+    look_after(h)
+    stages.into_the_nether(h)
+
+
 def scout(h):
     """What a world's spawn is like, to choose a seed for the whole game: the biome, and the animals, trees and stone near."""
     status = h.call("player_status")

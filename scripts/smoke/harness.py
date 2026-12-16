@@ -20,6 +20,7 @@ class Harness:
         self.mcp = mcp
         self.call = mcp.call
         self.failed = 0
+        self.peaceful = False  # set by the stage test: no monsters, so the night needs nothing
         self._sync = itertools.count(1)
         self._areas = itertools.count()
 

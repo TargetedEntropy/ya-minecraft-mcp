@@ -64,10 +64,7 @@ final class TravelTask extends PhasedTask {
     private final Care care;
     private final boolean untilNight;
     /** Monsters that could not be fought: out of reach, or behind something. */
-    private final java.util.Set<Integer> leftAlone = new java.util.HashSet<>();
-    private final java.util.Map<String, Integer> killed = new java.util.TreeMap<>();
-    private int ate;
-    private boolean noFood;
+    private final Caring caring;
     private final Vec3 start = player.position();
     private final String from = Regs.id(level.dimension()).toString();
     private WalkTask first;
@@ -99,6 +96,7 @@ final class TravelTask extends PhasedTask {
         super(guard);
         this.untilNight = untilNight;
         this.care = care;
+        caring = new Caring(care, guard);
         this.goal = goal;
         this.range = options.portal() != null ? 0 : range;
         this.options = options;
@@ -261,40 +259,7 @@ final class TravelTask extends PhasedTask {
     /** Fighting or eating, if it is time to; else null. */
     @Nullable
     private Phase lookAfter() {
-        net.minecraft.world.entity.Entity monster = care.defend() ? Care.threat(player, e -> leftAlone.contains(e.getId())) : null;
-        if (monster != null) return fight(monster);
-        if (care.eat() && !noFood && !player.isUsingItem() && Care.hungry(player)) return eat();
-        return null;
-    }
-
-    private Phase fight(net.minecraft.world.entity.Entity monster) {
-        String name = Regs.name(monster.getType());
-        AttackTask attack;
-        try {
-            attack = new AttackTask(guard, monster, care.minHealth(), false);
-        } catch (ToolException e) {
-            return stop("a monster is near (" + name + "), and it is not fought: " + e.getMessage());
-        }
-        return run(attack, result -> {
-            if (result.get("killed").getAsBoolean()) killed.merge(name, 1, Integer::sum);
-            else leftAlone.add(monster.getId());
-            return wait(AFTER_CARE_TICKS, this::part);
-        });
-    }
-
-    private Phase eat() {
-        EatTask meal;
-        try {
-            meal = new EatTask(guard, null, EatTask.FULL);
-        } catch (ToolException e) {
-            noFood = true;
-            return wait(AFTER_CARE_TICKS, this::part);
-        }
-        return run(meal, result -> {
-            for (com.google.gson.JsonElement e : result.getAsJsonArray("eaten")) ate += e.getAsJsonObject().get("count").getAsInt();
-            if (!result.get("confirmed").getAsBoolean() && Care.hungry(player)) noFood = true;
-            return wait(AFTER_CARE_TICKS, this::part);
-        });
+        return caring.due(this::run, this::stop, () -> wait(AFTER_CARE_TICKS, this::part));
     }
 
     /** Swims straight to the nearest place to stand that is not beside lava, up to the shore of a lake: stopping in lava is the worst there is to do. */
@@ -416,7 +381,7 @@ final class TravelTask extends PhasedTask {
                 : (dz >= 0 ? net.minecraft.core.Direction.SOUTH : net.minecraft.core.Direction.NORTH);
         TunnelTask tunnel;
         try {
-            tunnel = new TunnelTask(guard, toward, TunnelTask.Slope.DOWN, STAIRS_LENGTH, options.anyHeight() ? null : goal.getY(), options.minDurability(), 0);
+            tunnel = new TunnelTask(guard, toward, TunnelTask.Slope.DOWN, STAIRS_LENGTH, options.anyHeight() ? null : goal.getY(), options.minDurability(), 0, care);
         } catch (ToolException e) {
             return null;
         }
@@ -539,18 +504,7 @@ final class TravelTask extends PhasedTask {
             o.addProperty("left", Json.round(left()));
         }
         o.addProperty("parts", parts);
-        if (!killed.isEmpty()) {
-            JsonObject k = new JsonObject();
-            killed.forEach(k::addProperty);
-            o.add("killed", k);
-        }
-        if (!leftAlone.isEmpty()) o.addProperty("monsters_not_reached", leftAlone.size());
-        if (ate > 0) o.addProperty("ate", ate);
-        if (noFood) o.addProperty("food_note", "The player is hungry and carries no food that eat takes by itself.");
-        if (stopped != null && now == player) {
-            com.google.gson.JsonArray near = Care.monstersNear(player);
-            if (!near.isEmpty()) o.add("monsters_near", near);
-        }
+        caring.report(o, stopped != null && now == player);
         if (ranTicks > 0) {
             JsonObject ran = new JsonObject();
             ran.addProperty("ticks", ranTicks);

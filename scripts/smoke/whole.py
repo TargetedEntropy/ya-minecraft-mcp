@@ -6,6 +6,7 @@ import stages
 MEAT = {"minecraft:cow": "minecraft:beef", "minecraft:pig": "minecraft:porkchop", "minecraft:sheep": "minecraft:mutton",
         "minecraft:chicken": "minecraft:chicken"}
 WAY = dict(dig=True, defend=True, eat=True, min_health=10, until_night=True)
+DIG = dict(defend=True, eat=True, min_health=10)  # tunnel: a monster that comes up behind is fought
 
 
 def craft_at_table(h, recipe):
@@ -311,12 +312,12 @@ def diamonds(h):
         look_after(h)
         down = None
         for way in ("north", "east", "south", "west"):
-            down = safe(h, "tunnel", lambda: h.call("tunnel", slope="down", direction=way, to_y=-54, length=64, timeout_seconds=600))
+            down = safe(h, "tunnel", lambda: h.call("tunnel", slope="down", direction=way, to_y=-54, length=64, timeout_seconds=600, **DIG))
             if down and down.get("steps"):
                 break
         print(f"  stairs: {str(down)[:300]}", flush=True)
         if not down or not down.get("steps"):  # shut in by water or lava on all sides: a level tunnel away from here, and again
-            safe(h, "tunnel", lambda: h.call("tunnel", direction="north", length=12, timeout_seconds=300))
+            safe(h, "tunnel", lambda: h.call("tunnel", direction="north", length=12, timeout_seconds=300, **DIG))
     depth = h.call("player_status")["block_position"]["y"]
     h.check("tunnel digs stairs down to where diamonds are", depth <= -16, depth)
 
@@ -334,7 +335,7 @@ def diamonds(h):
         for way in ("north", "east", "south", "west"):
             if carried(h, "minecraft:diamond") >= 3:
                 break
-            safe(h, "tunnel", lambda: h.call("tunnel", direction=way, length=48, timeout_seconds=600))
+            safe(h, "tunnel", lambda: h.call("tunnel", direction=way, length=48, timeout_seconds=600, **DIG))
             gather(h, "#minecraft:diamond_ores", "minecraft:diamond", 3, vein=8, tries=10)
     h.check("mine gets three diamonds", carried(h, "minecraft:diamond") >= 3, h.call("player_inventory"))
     if not carried(h, "minecraft:stick"):

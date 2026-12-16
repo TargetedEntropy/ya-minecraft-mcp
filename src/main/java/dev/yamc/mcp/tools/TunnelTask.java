@@ -30,7 +30,8 @@ import java.util.function.BooleanSupplier;
 /**
  * Digs a tunnel one block wide and two high, straight ahead: level, or as stairs down or up. Before each step it looks
  * at what it would open: it stops at water, lava, a missing floor, open space and blocks that hold things, and says
- * which. Blocks that fall into the tunnel are dug again. Places torches behind it. Client thread.
+ * which. Blocks that fall into the tunnel are dug again. Places torches behind it. If asked to, it fights the monsters
+ * that come near and eats between blocks, then goes back to where it was and digs on. Client thread.
  */
 final class TunnelTask extends PhasedTask {
     enum Slope { LEVEL, DOWN, UP }
@@ -41,6 +42,8 @@ final class TunnelTask extends PhasedTask {
     private static final int MAX_FALLS = 16;
     /** Ticks for a block above a dug one to fall into its place. */
     private static final int FALL_TICKS = 15;
+    /** Ticks after a fight or a meal before going back: what was killed drops its things. */
+    private static final int AFTER_CARE_TICKS = 15;
 
     /** The ways a tunnel can go. */
     enum Way {
@@ -63,11 +66,13 @@ final class TunnelTask extends PhasedTask {
     private final @Nullable Integer toY;
     private final BlockPos start;
     private final Map<Item, Integer> before = Inventories.counts(player.getInventory(), false);
+    private final Caring caring;
     private BlockPos feet;
     private int steps, dug, torches;
 
-    TunnelTask(Guard guard, Direction direction, Slope slope, int length, @Nullable Integer toY, int minDurability, int torchEvery) {
+    TunnelTask(Guard guard, Direction direction, Slope slope, int length, @Nullable Integer toY, int minDurability, int torchEvery, Care care) {
         super(guard);
+        caring = new Caring(care, guard);
         this.direction = direction;
         this.slope = slope;
         this.length = length;
@@ -112,6 +117,8 @@ final class TunnelTask extends PhasedTask {
 
     private Phase advance() {
         if (steps >= length || toY != null && feet.getY() == toY) return done();
+        Phase first = lookAfter();
+        if (first != null) return first;
         List<BlockPos> cells = cells();
         BlockPos to = next();
         String danger = danger(cells, to);
@@ -159,6 +166,8 @@ final class TunnelTask extends PhasedTask {
         if (index >= cells.size()) return walk();
         BlockPos cell = cells.get(index);
         if (open(cell)) return dig(cells, index + 1, 0);
+        Phase first = lookAfter();
+        if (first != null) return first;
         if (falls > MAX_FALLS) return stop("blocks keep falling into the tunnel at " + cell.toShortString());
         if (!MineJob.inReach(player, cell)) return stop("the block at " + cell.toShortString() + " is out of reach");
         boolean falling = level.getBlockState(cell.above()).getBlock() instanceof FallingBlock;
@@ -170,6 +179,26 @@ final class TunnelTask extends PhasedTask {
             // Sand or gravel above takes a moment to come down.
             return wait(falling ? FALL_TICKS : 0, () -> dig(cells, index, falls + 1));
         });
+    }
+
+    /** Fighting or eating, if it is time to, and then back to where the tunnel goes on; else null. */
+    @Nullable
+    private Phase lookAfter() {
+        return caring.due(this::run, this::stop, () -> wait(AFTER_CARE_TICKS, this::back));
+    }
+
+    /** Back to the tunnel after a fight, which may have led the player out of it: the next step starts from there. */
+    private Phase back() {
+        if (BlockPos.containing(player.getX(), player.getY() + 0.2, player.getZ()).equals(feet) && player.onGround()) return advance();
+        WalkTask walk;
+        try {
+            walk = new WalkTask(guard, feet, 0);
+        } catch (ToolException e) {
+            return stop("the player cannot get back into the tunnel at " + feet.toShortString() + ": " + e.getMessage());
+        }
+        return run(walk, result -> result.get("confirmed").getAsBoolean() ? advance()
+                : stop("the player did not get back into the tunnel at " + feet.toShortString()
+                        + (result.has("stopped") ? ": " + result.get("stopped").getAsString() : "")));
     }
 
     private Phase wait(int ticks, Phase then) {
@@ -229,6 +258,7 @@ final class TunnelTask extends PhasedTask {
         o.addProperty("input_sent", dug > 0 || steps > 0);
         boolean reached = toY != null ? feet.getY() == toY : steps >= length;
         o.addProperty("confirmed", stopped == null && reached);
+        caring.report(o, stopped != null);
         if (stopped != null) o.addProperty("stopped", stopped);
         else if (toY != null && !reached) o.addProperty("note", "length was reached before to_y: call again.");
         return o;

@@ -79,15 +79,23 @@ final class TravelTools {
                         + "chest, a spawner), a block that cannot be broken, and when no carried tool gets a block's drops or the tools "
                         + "are worn. Sand and gravel that fall in are dug again. It places a carried torch every torch_every steps, and "
                         + "picks up what it walks over. It does not look for ore: use find_blocks, and mine for veins. end is where the "
-                        + "player stands afterwards." + TaskTools.STOPS)
+                        + "player stands afterwards. With defend=true it fights monsters that come near as travel does, then goes back "
+                        + "into the tunnel and digs on; damage then only stops it at min_health. With eat=true it eats when hungry, as "
+                        + "travel does. killed and ate say what happened; when it stops, monsters_near lists what is around. Without "
+                        + "defend any damage stops it." + TaskTools.STOPS)
                 .schema(TUNNEL.addTo(Schema.of().choice("direction", "Which way (default: the way the player faces).", TunnelTask.Way.class)
                         .choice("slope", "level (default), or stairs down or up.", TunnelTask.Slope.class)
                         .integer("length", "How many steps (default 16, max " + TunnelTask.MAX_LENGTH + ").")
                         .integer("to_y", "With slope down or up: stop when the feet are at this Y.")
                         .integer("min_durability", "Stop when the tool has this many uses left or fewer (default 2; 0 = use it until it breaks).")
-                        .integer("torch_every", "Place a torch every this many steps, if carried (default 8; 0 = none).")))
+                        .integer("torch_every", "Place a torch every this many steps, if carried (default 8; 0 = none).")
+                        .bool("defend", "Fight monsters that come near, then dig on (default false).")
+                        .bool("eat", "Eat carried food when hungry (default false).")
+                        .number("min_health", "With defend: stop when the player's health is at or below this (default 8 = 4 hearts).")))
                 .anyThread()
-                .handler(a -> TUNNEL.run(a, () -> {
+                .handler(a -> TUNNEL.run(a, seconds -> a.bool("defend", false) ? Guard.downTo(seconds, (float) HandTools.minHealth(a)) : new Guard(seconds), () -> {
+                    Care care = new Care(a.bool("defend", false), a.bool("eat", false), (float) HandTools.minHealth(a));
+                    if (a.has("min_health") && !care.defend()) throw new dev.yamc.mcp.mcp.ToolException("min_health needs defend=true.");
                     TunnelTask.Way way = a.optChoice("direction", TunnelTask.Way.class);
                     TunnelTask.Slope slope = a.choice("slope", TunnelTask.Slope.LEVEL);
                     int length = a.integer("length", 16, 1, TunnelTask.MAX_LENGTH), minDurability = a.integer("min_durability", 2, 0, 100000),
@@ -95,7 +103,7 @@ final class TravelTools {
                     Integer toY = a.has("to_y") ? a.integer("to_y", 0, -2048, 2048) : null;
                     return guard -> {
                         Direction direction = way != null ? way.direction : Ctx.player().getDirection();
-                        return new TunnelTask(guard, direction, slope, length, toY, minDurability, torchEvery);
+                        return new TunnelTask(guard, direction, slope, length, toY, minDurability, torchEvery, care);
                     };
                 })));
     }

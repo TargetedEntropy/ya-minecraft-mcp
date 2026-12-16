@@ -98,6 +98,24 @@ def tunnelling(h):
     stairs = h.call("tunnel", direction="east", slope="down", to_y=y + 3, torch_every=0)
     h.check("tunnel digs stairs down to a level",
             stairs["confirmed"] and stairs["steps"] == 3 and stairs["blocks_dug"] == 6 and stairs["end"] == {"x": x + 4, "y": y + 3, "z": z}, stairs)
+
+    # A husk comes up behind the player while they dig: with defend it is fought, and the tunnel goes on from where it was.
+    h.refuses("tunnel", "needs defend", direction="east", min_health=4)
+    h.do(f"fill {x + 1} {y} {z - 1} {x + 12} {y + 5} {z + 1} minecraft:stone", "kill @e[type=minecraft:item,distance=..30]")
+    h.until("the stone is back", lambda: h.call("block_at", x=x + 2, y=y + 1, z=z)["id"] == "minecraft:stone")
+    stand(h, x, y, z)
+    try:  # monsters only exist above peaceful
+        h.spawning(False)
+        h.do("difficulty easy", "time set day", "item replace entity @s armor.chest with minecraft:iron_chestplate",
+             "give @s minecraft:iron_sword", f"summon minecraft:husk {x - 5} {y} {z}")
+        h.until("the husk is there", lambda: h.call("nearby_entities", type="minecraft:husk", radius=12)["items"])
+        dug = h.call("tunnel", direction="east", length=4, torch_every=0, defend=True, timeout_seconds=120)
+        h.check("tunnel with defend kills the husk behind the player, goes back and digs on",
+                dug["confirmed"] and dug["steps"] == 4 and dug.get("killed", {}).get("minecraft:husk") == 1
+                and dug["end"] == {"x": x + 4, "y": y, "z": z}, dug)
+    finally:
+        h.do("difficulty peaceful", "kill @e[type=!minecraft:player,distance=..60]", "effect clear @s")
+        h.spawning(True)
     h.do("clear @s", f"fill {x + 1} {y} {z - 1} {x + 12} {y + 5} {z + 2} minecraft:air", "kill @e[type=minecraft:item,distance=..30]")
 
 

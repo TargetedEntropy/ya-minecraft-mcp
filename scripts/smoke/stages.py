@@ -346,7 +346,10 @@ def to_shore(h):
 
 
 def is_night(h):
-    """Whether beds work and monsters come out: by the clock, as travel's until_night and sleep go, not by the light."""
+    """Whether beds work and monsters come out: by the clock, as travel's until_night and sleep go, not by the light.
+    On peaceful no monsters come out, and the night is like the day."""
+    if h.peaceful:
+        return False
     world = h.call("world_info")
     return world["dimension"] == "minecraft:overworld" and world["time_of_day"] % 24000 >= 12542
 
@@ -459,7 +462,7 @@ def journey(h, x, y, z, reach, calls=12):
         night(h)
         where = dict(x=x, z=z) if y is None else dict(x=x, y=y, z=z)
         try:
-            trip = h.call("travel", range=reach, timeout_seconds=480, min_health=10, until_night=True, **where, **WAY)
+            trip = h.call("travel", range=reach, timeout_seconds=480, min_health=10, until_night=not h.peaceful, **where, **WAY)
         except Exception as e:
             trip = {"confirmed": False, "stopped": "there is no way on from here: " + str(e)[:200]}
         trips.append(trip)
@@ -980,7 +983,7 @@ def obsidian(h):
     for way in ("north", "east", "south", "west"):
         if h.call("player_status")["block_position"]["y"] <= -20:
             break
-        whole.safe(h, "tunnel", lambda: h.call("tunnel", slope="down", direction=way, to_y=-40, length=64, timeout_seconds=600))
+        whole.safe(h, "tunnel", lambda: h.call("tunnel", slope="down", direction=way, to_y=-40, length=64, timeout_seconds=600, **whole.DIG))
     whole.portal(h)
 
 
@@ -994,6 +997,20 @@ def scout(h):
 # starves or is killed while looking for food.
 WHOLE_GAME = ("gear_up", "diamonds", "portal", "obsidian", "scout")
 WHOLE_GAME_SEED = 2
+
+# The stages that are about monsters (blazes and endermen are not there on peaceful), or played among them: the rest
+# runs on peaceful, where nothing but the stage itself can end it.
+MONSTERS = {"blaze_rods", "fortress", "dragon"}
+
+
+def difficulty(h, stage):
+    """Peaceful, unless the stage needs monsters: then normal, as the world was made."""
+    import whole
+    h.peaceful = stage not in MONSTERS
+    h.call("run_command", command=f"difficulty {'peaceful' if h.peaceful else 'normal'}")
+    whole.WAY["until_night"] = not h.peaceful
+    print(f"  {stage}: {'peaceful' if h.peaceful else 'normal'}", flush=True)
+
 
 STAGES = {
     "first_tools": first_tools,

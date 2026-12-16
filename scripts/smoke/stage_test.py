@@ -1,5 +1,6 @@
-"""Starts one build's test client in a new normal world (survival, normal difficulty, a fixed seed) and plays stages of the
-game through the tools only, as a model would: no commands that give items or change the world.
+"""Starts one build's test client in a new normal world (survival, a fixed seed) and plays stages of the game through
+the tools only, as a model would: no commands that give items or change the world. Each stage runs on peaceful, unless
+it needs monsters (stages.MONSTERS): then on normal.
 
   scripts/stage-test.sh 1.21.1-fabric [--keep] [--only STAGE ...]
 
@@ -46,6 +47,7 @@ def run(game, names):
         h.spawn = h.call("player_status")["block_position"]  # dry land, for stages that start again from the surface
         for name in names:
             try:
+                stages.difficulty(h, name)
                 stages.STAGES[name](h)
             except PlayerDied:
                 raise

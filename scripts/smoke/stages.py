@@ -971,6 +971,19 @@ def portal(h):
     whole.portal(h)
 
 
+def obsidian(h):
+    """The portal step by itself, prepared with what diamonds leaves: gear, a diamond pickaxe, a bucket, a flint and
+    steel and wood; down by stairs, then as in the whole game."""
+    import whole
+    prepare(h, *IRON_GEAR, "minecraft:diamond_pickaxe", "minecraft:iron_pickaxe", "minecraft:bucket", "minecraft:flint_and_steel",
+            "minecraft:oak_log 6", surface=True)
+    for way in ("north", "east", "south", "west"):
+        if h.call("player_status")["block_position"]["y"] <= -20:
+            break
+        whole.safe(h, "tunnel", lambda: h.call("tunnel", slope="down", direction=way, to_y=-40, length=64, timeout_seconds=600))
+    whole.portal(h)
+
+
 def scout(h):
     import whole
     whole.scout(h)
@@ -979,7 +992,7 @@ def scout(h):
 # The whole game with nothing given, after iron_tools; and a look at a seed's spawn. Not run unless named.
 # Seed 2 for these (--seed 2): a forest with animals at the spawn. On 12345, a dark forest on a mountain, the player
 # starves or is killed while looking for food.
-WHOLE_GAME = ("gear_up", "diamonds", "portal", "scout")
+WHOLE_GAME = ("gear_up", "diamonds", "portal", "obsidian", "scout")
 WHOLE_GAME_SEED = 2
 
 STAGES = {
@@ -994,5 +1007,6 @@ STAGES = {
     "gear_up": gear_up,
     "diamonds": diamonds,
     "portal": portal,
+    "obsidian": obsidian,
     "scout": scout,
 }

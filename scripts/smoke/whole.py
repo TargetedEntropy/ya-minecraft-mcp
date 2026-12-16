@@ -324,24 +324,42 @@ def sources(h, fluid, open_above=False, limit=24):
     found = h.call("find_blocks", block=fluid, radius_chunks=3, limit=limit)["results"]
     if not found:
         return []
-    positions = [[b["x"], b["y"], b["z"]] for b in found] + [[b["x"], b["y"] + 1, b["z"]] for b in found]
-    blocks = h.call("blocks_at", positions=positions)["blocks"]
     out = []
-    for b, here, above in zip(found, blocks[:len(found)], blocks[len(found):]):
-        if str(here.get("properties", {}).get("level", "0")) != "0":
-            continue
-        if open_above and above.get("id") not in ("minecraft:air", "minecraft:cave_air"):
-            continue
-        out.append({k: b[k] for k in "xyz"})
+    for b in found:  # find_blocks gives the level: 0 is a source
+        if str(b.get("properties", {}).get("level", "0")) == "0":
+            out.append({k: b[k] for k in "xyz"})
+    if open_above:
+        above = []
+        for i in range(0, len(out), 200):  # blocks_at takes 256 at a time
+            above += h.call("blocks_at", positions=[[b["x"], b["y"] + 1, b["z"]] for b in out[i:i + 200]])["blocks"]
+        out = [b for b, a in zip(out, above) if a.get("id") in ("minecraft:air", "minecraft:cave_air")]
     return out
+
+
+def shore(h, lava, want=6):
+    """Of lava sources with air above, those at the edge of their pool: a solid block beside the air above, for water
+    to be poured against. In the middle of a pool there is nothing to place it against."""
+    sides = ((1, 0), (-1, 0), (0, 1), (0, -1))
+    out = []
+    for i in range(0, len(lava), 60):  # four blocks each, and blocks_at takes 256 at a time
+        part = lava[i:i + 60]
+        blocks = h.call("blocks_at", positions=[[b["x"] + dx, b["y"] + 1, b["z"] + dz] for b in part for dx, dz in sides])["blocks"]
+        for n, b in enumerate(part):
+            if any(x.get("solid") for x in blocks[4 * n:4 * n + 4]):
+                out.append(b)
+        if len(out) >= want:
+            break
+    return out[:want]
 
 
 def bucket_at(h, at, bucket):
     """Uses a bucket on a fluid's block: an empty one fills, a full one empties. Within reach first."""
     there = safe(h, "to the bucket's place", lambda: h.call("travel", **at, range=3, timeout_seconds=300, **WAY))
     if there is None or not there.get("confirmed"):
+        print(f"  bucket at {at}: {str(there)[:240]}", flush=True)
         return False
-    h.call("equip", item=bucket, slot="main_hand")
+    if h.call("player_status").get("main_hand", {}).get("id") != bucket:
+        safe(h, "take the bucket", lambda: h.call("equip", item=bucket, slot="main_hand"))
     h.call("look_at", **at)
     used = safe(h, "use the bucket", lambda: h.call("use_item"))
     return bool(used)
@@ -349,7 +367,13 @@ def bucket_at(h, at, bucket):
 
 def water_bucket(h):
     """A bucket of water from the nearest water: to make obsidian of lava, and against fire."""
-    for at in sources(h, "minecraft:water")[:6]:
+    tried = []
+    for at in sources(h, "minecraft:water", limit=200):
+        if len(tried) >= 6:
+            break
+        if any(abs(at["x"] - t["x"]) + abs(at["z"] - t["z"]) < 12 for t in tried):
+            continue  # the same pool: the way there is shut as it was
+        tried.append(at)
         if carried(h, "minecraft:water_bucket"):
             break
         bucket_at(h, at, "minecraft:bucket")
@@ -367,12 +391,12 @@ def obsidian(h, want=10):
             print("  obsidian: no water for the bucket", flush=True)
             explore(h, _)
             continue
-        lava = sources(h, "minecraft:lava", open_above=True)
+        lava = shore(h, sources(h, "minecraft:lava", open_above=True, limit=200))
         if not lava:
             explore(h, _)
             continue
         above = None
-        for pool in lava[:6]:  # water is poured against a block beside it: in the middle of a lake there is none
+        for pool in lava:
             at = {"x": pool["x"], "y": pool["y"] + 1, "z": pool["z"]}
             safe(h, "to the lava", lambda: h.call("travel", **at, range=3, timeout_seconds=300, **WAY))
             poured = safe(h, "pour water", lambda: h.call("place_block", item="minecraft:water_bucket", **at))
@@ -387,13 +411,33 @@ def obsidian(h, want=10):
         if carried(h, "minecraft:bucket"):
             bucket_at(h, above, "minecraft:bucket")  # the water back, where it was poured
         made = h.call("find_blocks", block="minecraft:obsidian", radius_chunks=1, limit=16)["results"]
-        for b in made:
+        # Not one with lava under it: a pool is often two deep, and the hole lets the lava up, or the player down into it.
+        below = h.call("blocks_at", positions=[[b["x"], b["y"] - 1, b["z"]] for b in made])["blocks"] if made else []
+        spot = h.call("player_status")["block_position"]
+        for b, under in zip(made, below):
             if carried(h, "minecraft:obsidian") >= want:
                 break
+            if under.get("id") == "minecraft:lava":
+                continue
+            out_of_lava(h, spot)
+            spot = h.call("player_status")["block_position"]  # dry land: where to go back to from a misstep
             got = safe(h, "mine obsidian", lambda: h.call("mine", x=b["x"], y=b["y"], z=b["z"], dig=True, timeout_seconds=120))
             if got is None or not got.get("mined"):
                 print(f"  mine obsidian at {b}: {str(got)[:200]}", flush=True)
+                out_of_lava(h, spot)
+                if got and "damage" in got.get("stopped", ""):
+                    stages.recover(h, got)
     return carried(h, "minecraft:obsidian")
+
+
+def out_of_lava(h, spot):
+    """In lava or on fire, by a misstep beside a pool: travel with defend swims out, back to where the player last stood
+    on dry land."""
+    status = h.call("player_status")
+    if not (status["flags"].get("in_lava") or status["flags"].get("on_fire")):
+        return
+    out = safe(h, "out of the lava", lambda: h.call("travel", **spot, range=1, timeout_seconds=60, **WAY))
+    print(f"  out of the lava: {str(out)[:200]}", flush=True)
 
 
 def portal(h):

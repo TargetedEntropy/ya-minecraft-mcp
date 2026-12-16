@@ -11,6 +11,7 @@ WAY = dict(dig=True, defend=True, eat=True, min_health=10, until_night=True)
 def craft_at_table(h, recipe):
     """As the stages craft at a placed table; but on dry land, and with a new table if the last one was left somewhere."""
     to_shore(h)
+    tidy(h)
     if not carried(h, "minecraft:crafting_table"):
         if count(h, "_planks") < 4:
             planks(h, 4)
@@ -75,10 +76,33 @@ def make_pickaxes(h, want):
             return
 
 
+JUNK = ("minecraft:dirt", "minecraft:leaf_litter", "minecraft:gravel", "minecraft:granite", "minecraft:diorite", "minecraft:andesite",
+        "minecraft:tuff", "minecraft:calcite", "minecraft:sand", "minecraft:pointed_dripstone", "minecraft:dripstone_block",
+        "minecraft:moss_block", "minecraft:clay_ball", "minecraft:cobbled_deepslate", "minecraft:wheat_seeds", "minecraft:bone",
+        "minecraft:arrow", "minecraft:string", "minecraft:spider_eye", "minecraft:gunpowder")
+
+
+def tidy(h, free=4):
+    """Throws away what is only in the way, as a player does with a full inventory: a craft puts what does not fit back
+    on the cursor, and then nothing more is crafted. Saplings, stone and the rest that is dug up on the way."""
+    inventory = h.call("player_inventory")
+    slots = inventory["hotbar"] + inventory["main"]
+    empty = 36 - sum(1 for s in slots if s.get("id"))
+    for s in sorted(slots, key=lambda s: -s.get("count", 0)):
+        if empty >= free:
+            return
+        if s.get("id") in JUNK or s.get("id", "").endswith("_sapling"):
+            slot = s["slot"]
+            safe(h, "throw away", lambda: h.call("container_click", slot=36 + slot if slot < 9 else slot, button=1, click_type="throw"))
+            empty += 1
+    print(f"  tidy: {empty} slots free", flush=True)
+
+
 def look_after(h):
     """Between steps: picks up what monsters dropped, eats (rotten flesh if there is nothing better: a hungry player does
     not heal), heals if hurt, and sleeps or digs in if it is night."""
     to_shore(h)
+    tidy(h)
     spare_pickaxes(h)
     status = h.call("player_status")
     if any("rotten_flesh" in str(i) for i in h.call("nearby_entities", type="minecraft:item", radius=8)["items"]):

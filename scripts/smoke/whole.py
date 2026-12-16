@@ -100,16 +100,28 @@ def tidy(h, free=4):
     inventory = h.call("player_inventory")
     slots = inventory["hotbar"] + inventory["main"]
     empty = 36 - sum(1 for s in slots if s.get("id"))
-    stacks = {}
-    for s in sorted(slots, key=lambda s: -s.get("count", 0)):
-        if empty >= free:
-            return
-        stacks[s.get("id")] = stacks.get(s.get("id"), 0) + 1
-        if s.get("id") in JUNK or s.get("id", "").endswith("_sapling") or stacks[s.get("id")] > KEEP_STACKS.get(s.get("id"), 99):
-            slot = s["slot"]
-            safe(h, "throw away", lambda: h.call("container_click", slot=36 + slot if slot < 9 else slot, button=1, click_type="throw"))
-            empty += 1
-    print(f"  tidy: {empty} slots free", flush=True)
+    held = (inventory.get("carried") or {}).get("id")
+    if empty >= free and not held:
+        return
+    stacks, junk = {}, []
+    for s in sorted((s for s in slots if s.get("id")), key=lambda s: -s.get("count", 0)):
+        stacks[s["id"]] = stacks.get(s["id"], 0) + 1
+        if s["id"] in JUNK or s["id"].endswith("_sapling") or stacks[s["id"]] > KEEP_STACKS.get(s["id"], 99):
+            junk.append(s)
+    menu = lambda s: 36 + s["slot"] if s["slot"] < 9 else s["slot"]
+    # A throw does nothing while the cursor holds something: what is held goes where junk was, and the junk is dropped.
+    if held:
+        swap = next((s for s in junk if s["id"] != held), None)
+        if swap:
+            junk.remove(swap)
+            safe(h, "put down what is held", lambda: h.call("container_click", slot=menu(swap), button=0, click_type="pickup"))
+        safe(h, "drop what is held", lambda: h.call("container_click", slot=-999, button=0, click_type="pickup"))
+    for s in junk[:max(0, free - empty)]:
+        safe(h, "throw away", lambda: h.call("container_click", slot=menu(s), button=1, click_type="throw"))
+    inventory = h.call("player_inventory")  # what was thrown, not what was meant to be
+    empty = inventory.get("free_slots", empty)
+    if empty < free or inventory.get("carried"):
+        print(f"  tidy: {empty} slots free, holding {inventory.get('carried')}", flush=True)
 
 
 def look_after(h):

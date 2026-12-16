@@ -87,8 +87,11 @@ def make_pickaxes(h, want):
 
 JUNK = ("minecraft:dirt", "minecraft:leaf_litter", "minecraft:gravel", "minecraft:granite", "minecraft:diorite", "minecraft:andesite",
         "minecraft:tuff", "minecraft:calcite", "minecraft:sand", "minecraft:pointed_dripstone", "minecraft:dripstone_block",
-        "minecraft:moss_block", "minecraft:clay_ball", "minecraft:cobbled_deepslate", "minecraft:wheat_seeds", "minecraft:bone",
-        "minecraft:arrow", "minecraft:string", "minecraft:spider_eye", "minecraft:gunpowder")
+        "minecraft:moss_block", "minecraft:clay_ball", "minecraft:wheat_seeds", "minecraft:bone",
+        "minecraft:arrow", "minecraft:string", "minecraft:spider_eye", "minecraft:gunpowder", "minecraft:raw_copper",
+        "minecraft:egg", "minecraft:feather", "minecraft:flint")
+# Of these, so many stacks are kept: cobblestone pillars, bridges and shuts the way in, but stairs dig up a dozen stacks.
+KEEP_STACKS = {"minecraft:cobblestone": 3, "minecraft:cobbled_deepslate": 0}
 
 
 def tidy(h, free=4):
@@ -97,10 +100,12 @@ def tidy(h, free=4):
     inventory = h.call("player_inventory")
     slots = inventory["hotbar"] + inventory["main"]
     empty = 36 - sum(1 for s in slots if s.get("id"))
+    stacks = {}
     for s in sorted(slots, key=lambda s: -s.get("count", 0)):
         if empty >= free:
             return
-        if s.get("id") in JUNK or s.get("id", "").endswith("_sapling"):
+        stacks[s.get("id")] = stacks.get(s.get("id"), 0) + 1
+        if s.get("id") in JUNK or s.get("id", "").endswith("_sapling") or stacks[s.get("id")] > KEEP_STACKS.get(s.get("id"), 99):
             slot = s["slot"]
             safe(h, "throw away", lambda: h.call("container_click", slot=36 + slot if slot < 9 else slot, button=1, click_type="throw"))
             empty += 1
@@ -317,7 +322,12 @@ def diamonds(h):
                 break
         print(f"  stairs: {str(down)[:300]}", flush=True)
         if not down or not down.get("steps"):  # shut in by water or lava on all sides: a level tunnel away from here, and again
-            safe(h, "tunnel", lambda: h.call("tunnel", direction="north", length=12, timeout_seconds=300, **DIG))
+            for way in ("north", "east", "south", "west"):
+                level = safe(h, "tunnel", lambda: h.call("tunnel", direction=way, length=12, timeout_seconds=300, **DIG))
+                if level and level.get("steps"):
+                    break
+            else:  # the water is beside the feet: away over the top, where the next stairs start in dry rock
+                go(h, "away from the water", x=here["x"] + 16, z=here["z"] + 16, range=4, timeout_seconds=300)
     depth = h.call("player_status")["block_position"]["y"]
     h.check("tunnel digs stairs down to where diamonds are", depth <= -16, depth)
 
@@ -391,7 +401,19 @@ def bucket_at(h, at, bucket):
         return False
     if h.call("player_status").get("main_hand", {}).get("id") != bucket:
         safe(h, "take the bucket", lambda: h.call("equip", item=bucket, slot="main_hand"))
-    h.call("look_at", **at)
+    for _ in range(4):  # a walk ends within reach, not always in sight: a block between is mined
+        look = h.call("look_at", **at)["target"]
+        block = look.get("block") or {}
+        far = sum((look["eye"][k] - at[k] - 0.5) ** 2 for k in "xyz") ** 0.5
+        if block.get("air", True) or block.get("pos") == at or block.get("distance", 99) >= far - 0.9:
+            break
+        cleared = safe(h, "clear the view", lambda: h.call("mine", **block["pos"], timeout_seconds=60))  # with the right tool
+        if not cleared or not cleared.get("mined"):
+            print(f"  bucket at {at}: {block.get('id')} in the way, {str(cleared)[:160]}", flush=True)
+            break
+    if h.call("player_status").get("main_hand", {}).get("id") != bucket:
+        safe(h, "take the bucket", lambda: h.call("equip", item=bucket, slot="main_hand"))
+        h.call("look_at", **at)
     used = safe(h, "use the bucket", lambda: h.call("use_item"))
     return bool(used)
 
@@ -400,10 +422,11 @@ def water_bucket(h):
     """A bucket of water from the nearest water: to make obsidian of lava, and against fire."""
     tried = []
     # A waterfall nearby fills the results with flowing water, which no bucket takes: many results, and further out.
-    found = sources(h, "minecraft:water", limit=500, radius=5)
+    # Sources open above first: under a cave's roof a walk ends beside the water, not where it is in sight.
+    found = sources(h, "minecraft:water", open_above=True, limit=500, radius=5) or sources(h, "minecraft:water", limit=500, radius=5)
     if not found:
         to_surface(h)  # rivers, lakes and the sea
-        found = sources(h, "minecraft:water", limit=500, radius=5)
+        found = sources(h, "minecraft:water", open_above=True, limit=500, radius=5) or sources(h, "minecraft:water", limit=500, radius=5)
     for at in found:
         if len(tried) >= 6:
             break
@@ -413,6 +436,8 @@ def water_bucket(h):
         if carried(h, "minecraft:water_bucket"):
             break
         bucket_at(h, at, "minecraft:bucket")
+    if not carried(h, "minecraft:water_bucket"):
+        print(f"  water: tried {tried} of {len(found)}", flush=True)
     return carried(h, "minecraft:water_bucket") > 0
 
 

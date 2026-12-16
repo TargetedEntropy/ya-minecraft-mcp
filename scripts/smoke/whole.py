@@ -127,12 +127,17 @@ def look_after(h):
 
 
 def go(h, what, **args):
-    """travel, and on again after the night if it stopped for nightfall: else every place tried after it is refused too."""
-    for _ in range(2):
+    """travel, and on again after the night if it stopped for nightfall, or after healing if it stopped because the
+    player was hurt: else every place tried after it is refused too, or the player goes on hurt among the monsters."""
+    for _ in range(3):
         trip = safe(h, what, lambda: h.call("travel", **args, **WAY))
-        if not trip or "night has fallen" not in trip.get("stopped", ""):
+        stopped = trip.get("stopped", "") if trip else ""
+        if "night has fallen" in stopped:
+            night(h)
+        elif "health fell" in stopped:
+            recover(h, trip)
+        else:
             return trip
-        night(h)
     return trip
 
 
@@ -275,7 +280,9 @@ def gear_up(h):
     armour = h.call("player_inventory")["armor"]
     h.check("the armour is crafted and put on", len(armour) == 4 and all("iron" in str(a) for a in armour.values()), (armour, worn, made))
     h.check("a sword, a shield and a bucket are crafted", carried(h, "minecraft:iron_sword") + carried(h, "minecraft:bucket") >= 2
-            and "shield" in str(h.call("player_inventory")["offhand"]), h.call("player_inventory"))
+            and "shield" in str(h.call("player_inventory")["offhand"]),
+            {"carried": {i: carried(h, i) for i in ("minecraft:iron_sword", "minecraft:bucket", "minecraft:shield", "minecraft:iron_ingot", "minecraft:stick")},
+             "offhand": h.call("player_inventory")["offhand"], "made": {r: why(h, m) for r, m in made.items() if "helmet" not in r}})
 
     raw = hunt(h, 12)
     eat_raw_or_cook(h)

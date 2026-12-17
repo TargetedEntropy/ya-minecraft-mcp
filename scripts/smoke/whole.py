@@ -356,7 +356,7 @@ def diamonds(h):
     # Wood comes along: sticks for more pickaxes are not to be had down there.
     if count(h, "_log") < 6:
         gather(h, "#minecraft:logs", "_log", 6, vein=6)
-    for _ in range(8):  # stairs down in parts: each ends where water, lava or a cave is ahead
+    for _ in range(14):  # stairs down in parts: each ends where water, lava or a cave is ahead
         here = h.call("player_status")["block_position"]
         if here["y"] <= -50:
             break

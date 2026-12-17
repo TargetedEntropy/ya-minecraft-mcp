@@ -40,6 +40,12 @@ def safe(h, what, call):
         return call()
     except Exception as e:
         print(f"  {what}: {str(e)[:240]}", flush=True)
+        if "no way there on foot" in str(e) and MAPS[0] > 0:
+            MAPS[0] -= 1
+            try:
+                where(h)
+            except Exception as m:  # only a help to read the run: never what ends it
+                print(f"  where: {m}", flush=True)
         status = h.call("player_status")
         if status["health"] <= 0:
             print(f"  dead at {status.get('block_position')}; the trip before: {str(LAST)[:500]}", flush=True)
@@ -153,6 +159,20 @@ def look_after(h):
 
 
 LAST = {}  # the last trip, said when the player dies on the next one
+MAPS = [3]  # how many more maps of the player's surroundings may be printed
+
+
+def where(h):
+    """A map of what is around the player, layer by layer from below the feet up: where it stands when no way is found."""
+    p = h.call("player_status")["block_position"]
+    codes = {"air": ".", "cave_air": ".", "water": "w", "lava": "L", "obsidian": "O", "stone": "#", "deepslate": "#", "cobblestone": "c"}
+    rows = []
+    for dy in (-1, 0, 1, 2):
+        pos = [[p["x"] + dx, p["y"] + dy, p["z"] + dz] for dz in range(-3, 4) for dx in range(-3, 4)]
+        blocks = h.call("blocks_at", positions=pos)["blocks"]
+        ids = [b.get("id", "?").split(":")[-1] for b in blocks]
+        rows.append(f"y{dy:+d} " + " ".join("".join(codes.get(i, i[0]) for i in ids[r * 7:r * 7 + 7]) for r in range(7)))
+    print(f"  where: at {p}, x across, z down, the player in the middle\n    " + "\n    ".join(rows), flush=True)
 
 
 def go(h, what, **args):

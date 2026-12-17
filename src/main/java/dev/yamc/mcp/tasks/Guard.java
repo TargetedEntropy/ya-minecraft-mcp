@@ -63,6 +63,16 @@ public final class Guard {
         return player.getHealth() + player.getAbsorptionAmount();
     }
 
+    private java.util.function.BooleanSupplier escaping = () -> false;
+
+    /**
+     * While this holds, health below the limit does not stop the task: it is getting the player out of what hurts, as
+     * out of lava, and stopping there would leave the player in it.
+     */
+    public void escaping(java.util.function.BooleanSupplier escaping) {
+        this.escaping = escaping;
+    }
+
     /** Why the task must stop now, or null if it can go on. */
     @Nullable
     public String stop() {
@@ -80,7 +90,7 @@ public final class Guard {
         health = health(); // healing first does not hide damage
         hurtTime = player.hurtTime;
         if (damaged && Float.isNaN(healthLimit)) return "the player took damage";
-        if (damaged && health <= healthLimit) return "the player's health fell to " + Math.round(health * 10) / 10.0;
+        if (damaged && health <= healthLimit && !escaping.getAsBoolean()) return "the player's health fell to " + Math.round(health * 10) / 10.0;
         if (mc.isPaused()) return "the game was paused";
         if (System.currentTimeMillis() > deadline) return "it ran out of time";
         return null;

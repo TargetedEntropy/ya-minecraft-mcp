@@ -105,6 +105,7 @@ final class TravelTask extends PhasedTask {
         this.untilNight = untilNight;
         this.care = care;
         caring = new Caring(care, guard);
+        guard.escaping(() -> inLava() || inFire());
         this.goal = goal;
         this.range = options.portal() != null ? 0 : range;
         this.options = options;

@@ -482,7 +482,7 @@ def bucket_at(h, at, bucket, clear=True):
             break
     if h.call("player_status").get("main_hand", {}).get("id") != bucket:
         safe(h, "take the bucket", lambda: h.call("equip", item=bucket, slot="main_hand"))
-        h.call("look_at", **at)
+    h.call("look_at", **at)  # always: the walk leaves the player looking along the way
     used = safe(h, "use the bucket", lambda: h.call("use_item"))
     return bool(used)
 
@@ -550,11 +550,14 @@ def lava_bucket(h):
         print(f"  lava: no empty bucket, {bucket_counts(h)}", flush=True)
         return False
     # Any source in reach from where the player can stand, not only those at the edge: that is for pouring water.
-    for at in sources(h, "minecraft:lava", open_above=True, limit=200)[:6]:
-        bucket_at(h, at, "minecraft:bucket", clear=False)
+    lava = sources(h, "minecraft:lava", open_above=True, limit=200)
+    print(f"  lava: {len(lava)} sources open above, nearest {lava[:1]}", flush=True)
+    for at in lava[:6]:
+        used = bucket_at(h, at, "minecraft:bucket", clear=False)
         out_of_lava(h, h.call("player_status")["block_position"])
         if carried(h, "minecraft:lava_bucket"):
             return True
+        print(f"  lava at {at}: not taken (bucket used: {used})", flush=True)
     return False
 
 

@@ -487,7 +487,98 @@ def water_bucket(h):
     return carried(h, "minecraft:water_bucket") > 0
 
 
+AIR = ("minecraft:air", "minecraft:cave_air")
+SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+
+def buckets(h):
+    return sum(carried(h, b) for b in ("minecraft:bucket", "minecraft:water_bucket", "minecraft:lava_bucket"))
+
+
+def pit(h):
+    """A pit one block deep in the floor two blocks from the player, with solid blocks all round and under it, where a
+    bucket of lava stays put: dug, and returned with where the player stands."""
+    here = h.call("player_status")["block_position"]
+    x, y, z = here["x"], here["y"], here["z"]
+    for dx, dz in SIDES:
+        a = (x + 2 * dx, y - 1, z + 2 * dz)
+        near = (x + dx, y, z + dz)  # between the player and the pit: air, for the view
+        cells = [a, (a[0], a[1] - 1, a[2])] + [(a[0] + sx, a[1], a[2] + sz) for sx, sz in SIDES] + [(a[0], y, a[2]), near]
+        blocks = h.call("blocks_at", positions=[list(c) for c in cells])["blocks"]
+        solid = [b.get("solid") and not b.get("fluid") for b in blocks]
+        if not all(solid[:6]) or blocks[6].get("id") not in AIR or blocks[7].get("id") not in AIR:
+            continue
+        dug = safe(h, "dig the pit", lambda: h.call("mine", x=a[0], y=a[1], z=a[2], timeout_seconds=60))
+        if dug and dug.get("mined"):
+            return {"x": a[0], "y": a[1], "z": a[2]}, here
+    return None, here
+
+
+def lava_bucket(h):
+    """A bucket of lava from the nearest pool, taken from its shore."""
+    for at in shore(h, sources(h, "minecraft:lava", open_above=True, limit=200), want=4):
+        bucket_at(h, at, "minecraft:bucket")
+        out_of_lava(h, h.call("player_status")["block_position"])
+        if carried(h, "minecraft:lava_bucket"):
+            return True
+    return False
+
+
 def obsidian(h, want=10):
+    """Obsidian for a portal, one block at a time where nothing goes wrong: lava carried in a bucket to a pit in the
+    rock, water poured over it and taken back, and the obsidian mined with nothing but rock under it. Two buckets: a
+    second is made of the iron kept. Else water on the lava pools themselves."""
+    if buckets(h) < 2 and carried(h, "minecraft:iron_ingot") >= 3:
+        safe(h, "second bucket", lambda: craft_at_table(h, "minecraft:bucket"))
+    if buckets(h) < 2:
+        return obsidian_from_pools(h, want)
+    spot, stand = None, None
+    for step in range(want * 4):
+        if carried(h, "minecraft:obsidian") >= want:
+            break
+        look_after(h)
+        if not carried(h, "minecraft:water_bucket") and not water_bucket(h):
+            print("  obsidian: no water for the bucket", flush=True)
+            explore(h, step)
+            continue
+        if not carried(h, "minecraft:lava_bucket") and not lava_bucket(h):
+            print("  obsidian: no lava for the bucket", flush=True)
+            explore(h, step)
+            spot = None
+            continue
+        if spot is None:
+            spot, stand = pit(h)
+            if spot is None:  # no rock all round here: a few blocks on, and again
+                go(h, "away from the pool", x=stand["x"] + 6 * (step % 2 * 2 - 1), z=stand["z"] + 6, range=2, timeout_seconds=120)
+                continue
+        else:
+            go(h, "back to the pit", **stand, range=1, timeout_seconds=120)
+        above = {"x": spot["x"], "y": spot["y"] + 1, "z": spot["z"]}
+        lava = safe(h, "lava into the pit", lambda: h.call("place_block", item="minecraft:lava_bucket", **spot))
+        if carried(h, "minecraft:lava_bucket"):
+            print(f"  lava into the pit at {spot}: {str(lava)[:300]}", flush=True)
+            spot = None
+            continue
+        water = safe(h, "water over the lava", lambda: h.call("place_block", item="minecraft:water_bucket", **above))
+        if carried(h, "minecraft:water_bucket"):
+            print(f"  water over the lava at {above}: {str(water)[:300]}", flush=True)
+            continue
+        h.ticks(20)
+        # The water back, from where the player stands: bucket_at would clear the view of the obsidian under it.
+        safe(h, "take the bucket", lambda: h.call("equip", item="minecraft:bucket", slot="main_hand"))
+        h.call("look_at", **above)
+        safe(h, "water back", lambda: h.call("use_item"))
+        made = h.call("blocks_at", positions=[[spot["x"], spot["y"], spot["z"]]])["blocks"][0].get("id")
+        if made != "minecraft:obsidian":
+            print(f"  the pit at {spot} holds {made}", flush=True)
+            continue
+        got = safe(h, "mine obsidian", lambda: h.call("mine", **spot, timeout_seconds=120))
+        if not got or not got.get("mined"):
+            print(f"  mine obsidian at {spot}: {str(got)[:200]}", flush=True)
+    return carried(h, "minecraft:obsidian")
+
+
+def obsidian_from_pools(h, want=10):
     """Obsidian for a portal, as a player gets it with nothing given: water poured on a lava pool turns the top of it to
     obsidian, the water is taken back, and the obsidian mined with the diamond pickaxe. Then the next pool."""
     for _ in range(12):

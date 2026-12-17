@@ -496,6 +496,11 @@ def blaze_rods(h):
     """Prepared with gear for the Nether: goes through a portal, finds a fortress and goes there."""
     prepare(h, *NETHER_GEAR, *PORTAL_GEAR, surface=True)
     into_the_nether(h)
+    to_fortress(h)
+
+
+def to_fortress(h):
+    """From where the player is in the Nether to the nearest fortress, around a bastion on the way. Returns the trips."""
     fortress = h.call("locate_structure", structure="minecraft:fortress", radius_chunks=100)
     pos = fortress["pos"]
     print(f"  fortress: {fortress}", flush=True)
@@ -517,6 +522,7 @@ def blaze_rods(h):
             journey(h, round(bastion["x"] + 160 * ux), None, round(bastion["z"] + 160 * uz), 16, calls=20)
     trips = journey(h, pos["x"], None, pos["z"], 16, calls=20)
     h.check("travel reaches the fortress, with digging, bridging, fighting and eating on the way", trips[-1]["confirmed"], trips[-1])
+    return trips
 
 
 def fortress(h):
@@ -532,16 +538,29 @@ def fortress(h):
     h.call("equip")
     h.call("equip", item="minecraft:shield")
 
+    to_spawner(h)
+    fights = blaze_fight(h, 1)
+    h.check("attack and shoot kill a blaze, and collect_drops picks up a blaze rod", carried(h, "minecraft:blaze_rod") >= 1, fights[-3:])
+
+
+def to_spawner(h):
+    """Onto the platform of the nearest blaze spawner, beside it: from below, its fences are in the way of every arrow."""
     spawners = h.call("find_blocks", block="minecraft:spawner", radius_chunks=8, limit=4)["results"]
-    h.check("find_blocks finds a blaze spawner in the fortress", bool(spawners), pos)
+    h.check("find_blocks finds a blaze spawner in the fortress", bool(spawners), h.call("player_status")["block_position"])
+    if not spawners:
+        return False
     spawner = spawners[0]
-    # Up on the spawner's platform, beside it: from below, its fences are in the way of every arrow.
     near = journey(h, spawner["x"], spawner["y"], spawner["z"], 3)
     h.check("travel gets onto the platform of the spawner", near[-1]["confirmed"], near[-1])
+    return near[-1]["confirmed"]
 
+
+def blaze_fight(h, want, rounds=90):
+    """Fights the blazes that come until this many rods are carried: with the sword when one is near, else with a bow
+    if there is one and arrows. Returns the fights."""
     fights, hidden = [], {}
-    for _ in range(90):  # a blaze drops a rod one time in two
-        if carried(h, "minecraft:blaze_rod") >= 1:
+    for _ in range(rounds):  # a blaze drops a rod one time in two
+        if carried(h, "minecraft:blaze_rod") >= want:
             break
         status = h.call("player_status")
         if status["health"] <= 10:
@@ -562,7 +581,8 @@ def fortress(h):
             h.ticks(100)
             continue
         target = min(blazes, key=lambda b: b["distance"])
-        tool = "attack" if target["distance"] < 6 else "shoot"
+        bow = carried(h, "minecraft:bow") and carried(h, "minecraft:arrow")
+        tool = "attack" if target["distance"] < 6 or not bow else "shoot"
         try:
             fight = h.call(tool, entity_id=target["entity_id"], min_health=6, **({"shots": 6} if tool == "shoot" else {}))
         except Exception as e:
@@ -578,7 +598,7 @@ def fortress(h):
             except Exception as e:
                 print(f"  collect_drops: {str(e)[:300]}", flush=True)
                 print(f"  items: {str(h.call('nearby_entities', type='minecraft:item', radius=32)['items'])[:500]}", flush=True)
-    h.check("attack and shoot kill a blaze, and collect_drops picks up a blaze rod", carried(h, "minecraft:blaze_rod") >= 1, fights[-3:])
+    return fights
 
 
 def flat_distance(a, b):
@@ -959,59 +979,6 @@ def dragon(h):
     h.until("the player is back in the Overworld", lambda: h.call("world_info")["dimension"] == "minecraft:overworld", timeout=120)
 
 
-def gear_up(h):
-    import whole  # it uses the helpers of this file
-    whole.gear_up(h)
-
-
-def diamonds(h):
-    import whole
-    whole.diamonds(h)
-
-
-def portal(h):
-    import whole
-    whole.portal(h)
-
-
-def obsidian(h):
-    """The portal step by itself, prepared with what diamonds leaves: gear, a diamond pickaxe, a bucket, a flint and
-    steel and wood; down by stairs, then as in the whole game."""
-    import whole
-    prepare(h, *IRON_GEAR, "minecraft:diamond_pickaxe", "minecraft:iron_pickaxe", "minecraft:bucket", "minecraft:flint_and_steel",
-            "minecraft:oak_log 6", surface=True)
-    for way in ("north", "east", "south", "west"):
-        if h.call("player_status")["block_position"]["y"] <= -20:
-            break
-        whole.safe(h, "tunnel", lambda: h.call("tunnel", slope="down", direction=way, to_y=-40, length=64, timeout_seconds=600, **whole.DIG))
-    whole.portal(h)
-
-
-def scout(h):
-    import whole
-    whole.scout(h)
-
-
-# The whole game with nothing given, after iron_tools; and a look at a seed's spawn. Not run unless named.
-# Seed 2 for these (--seed 2): a forest with animals at the spawn. On 12345, a dark forest on a mountain, the player
-# starves or is killed while looking for food.
-WHOLE_GAME = ("gear_up", "diamonds", "portal", "obsidian", "scout")
-WHOLE_GAME_SEED = 2
-
-# The stages that are about monsters (blazes and endermen are not there on peaceful), or played among them: the rest
-# runs on peaceful, where nothing but the stage itself can end it.
-MONSTERS = {"blaze_rods", "fortress", "dragon"}
-
-
-def difficulty(h, stage):
-    """Peaceful, unless the stage needs monsters: then normal, as the world was made."""
-    import whole
-    h.peaceful = stage not in MONSTERS
-    h.call("run_command", command=f"difficulty {'peaceful' if h.peaceful else 'normal'}")
-    whole.WAY["until_night"] = not h.peaceful
-    print(f"  {stage}: {'peaceful' if h.peaceful else 'normal'}", flush=True)
-
-
 STAGES = {
     "first_tools": first_tools,
     "iron_tools": iron_tools,
@@ -1021,9 +988,4 @@ STAGES = {
     "stronghold": stronghold,
     "end_portal": end_portal,
     "dragon": dragon,
-    "gear_up": gear_up,
-    "diamonds": diamonds,
-    "portal": portal,
-    "obsidian": obsidian,
-    "scout": scout,
 }

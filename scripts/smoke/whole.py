@@ -691,6 +691,7 @@ def portal(h):
         return
     got = obsidian(h)
     h.check("water on lava makes obsidian, and mine gets ten of it", got >= 10, h.call("player_inventory"))
+    golden_boots(h)
     if not carried(h, "minecraft:flint_and_steel"):
         safe(h, "flint and steel", lambda: h.call("craft", recipe="minecraft:flint_and_steel"))
     if carried(h, "minecraft:cobblestone") < 4:
@@ -698,6 +699,37 @@ def portal(h):
     to_surface(h)
     look_after(h)
     stages.into_the_nether(h)
+
+
+def golden_boots(h):
+    """Gold boots for the Nether, made down here where gold ore is: piglins leave a player alone who wears gold."""
+    if carried(h, "minecraft:golden_boots"):
+        return
+    have = carried(h, "minecraft:gold_ingot")
+    if have < 4:
+        got = gather(h, "#minecraft:gold_ores", "minecraft:raw_gold", 4 - have, vein=8, tries=16)
+        smelted = use_placed(h, "minecraft:furnace", lambda: h.call("smelt", item="minecraft:raw_gold", count=got, timeout_seconds=got * 11 + 60)) if got else None
+        print(f"  gold: {got} raw, smelted {why(h, smelted)}", flush=True)
+    boots = safe(h, "golden boots", lambda: craft_at_table(h, "minecraft:golden_boots")) if carried(h, "minecraft:gold_ingot") >= 4 else None
+    print(f"  golden boots: {why(h, boots)}", flush=True)
+
+
+def blazes(h):
+    """From the portal into the Nether to blaze rods, with what was made on the way: gold boots on against the piglins,
+    to the nearest fortress, onto a blaze spawner's platform, and the blazes fought with the sword (or a bow, if one was
+    made) until there are rods for the eyes of ender."""
+    h.check("the player is in the Nether", h.call("world_info")["dimension"] == "minecraft:the_nether", h.call("player_status")["block_position"])
+    if carried(h, "minecraft:golden_boots"):
+        worn = safe(h, "golden boots on", lambda: h.call("equip", item="minecraft:golden_boots"))
+        print(f"  golden boots on: {str(worn)[:200]}", flush=True)
+    stages.to_fortress(h)
+    look_after(h)
+    if stages.to_spawner(h):
+        fights = stages.blaze_fight(h, 6, rounds=120)
+        print(f"  blaze rods: {carried(h, 'minecraft:blaze_rod')}", flush=True)
+    else:
+        fights = []
+    h.check("the sword kills blazes, and collect_drops picks up blaze rods", carried(h, "minecraft:blaze_rod") >= 1, fights[-3:])
 
 
 def scout(h):
@@ -716,4 +748,19 @@ def scout(h):
           f" iron ores {iron['total_found']}; monsters {len(monsters(h, 64))}", flush=True)
 
 
-STAGES = {"gear_up": gear_up, "diamonds": diamonds, "scout": scout}
+def obsidian_stage(h):
+    """The portal step by itself, prepared with what diamonds leaves: gear, a diamond pickaxe, a bucket, a flint and
+    steel and wood; down by stairs, then as in the whole game."""
+    stages.prepare(h, *stages.IRON_GEAR, "minecraft:diamond_pickaxe", "minecraft:iron_pickaxe", "minecraft:bucket", "minecraft:flint_and_steel",
+                   "minecraft:oak_log 6", surface=True)
+    for way in ("north", "east", "south", "west"):
+        if h.call("player_status")["block_position"]["y"] <= -20:
+            break
+        safe(h, "tunnel", lambda: h.call("tunnel", slope="down", direction=way, to_y=-40, length=64, timeout_seconds=600, **DIG))
+    portal(h)
+
+
+# The whole game with nothing given, after the stages first_tools and iron_tools; and a look at a seed's spawn. Not run
+# unless named. Seed 2 for these (--seed 2): a forest with animals at the spawn. On 12345, a dark forest on a mountain,
+# the player starves or is killed while looking for food.
+STAGES = {"gear_up": gear_up, "diamonds": diamonds, "portal": portal, "obsidian": obsidian_stage, "blazes": blazes, "scout": scout}

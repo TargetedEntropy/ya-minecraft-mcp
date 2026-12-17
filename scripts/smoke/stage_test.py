@@ -1,6 +1,6 @@
 """Starts one build's test client in a new normal world (survival, a fixed seed) and plays stages of the game through
 the tools only, as a model would: no commands that give items or change the world. Each stage runs on peaceful, unless
-it needs monsters (stages.MONSTERS): then on normal.
+it needs monsters (MONSTER_STAGES): then on normal. The whole game's stages (whole.STAGES) run only when named.
 
   scripts/stage-test.sh 1.21.1-fabric [--keep] [--only STAGE ...]
 
@@ -18,13 +18,28 @@ from game import PORT, Game, StartError  # noqa: E402
 from harness import Harness, PlayerDied  # noqa: E402
 from launcher import cleaning_up  # noqa: E402
 from mcp import Client  # noqa: E402
+import whole  # noqa: E402
+
+ALL = {**stages.STAGES, **whole.STAGES}
+
+# The stages that are about monsters (blazes and endermen are not there on peaceful), or played among them: the rest
+# runs on peaceful, where nothing but the stage itself can end it.
+MONSTER_STAGES = {"blaze_rods", "fortress", "dragon", "blazes"}
+
+
+def difficulty(h, stage):
+    """Peaceful, unless the stage needs monsters: then normal, as the world was made."""
+    h.peaceful = stage not in MONSTER_STAGES
+    h.call("run_command", command=f"difficulty {'peaceful' if h.peaceful else 'normal'}")
+    whole.WAY["until_night"] = not h.peaceful
+    print(f"  {stage}: {'peaceful' if h.peaceful else 'normal'}", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(prog="stage-test.sh", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("node")
     parser.add_argument("--keep", action="store_true")
-    parser.add_argument("--only", nargs="+", choices=list(stages.STAGES), default=[n for n in stages.STAGES if n not in stages.WHOLE_GAME])
+    parser.add_argument("--only", nargs="+", choices=list(ALL), default=list(stages.STAGES))
     parser.add_argument("--seed", type=int, help="the world's seed (default: 12345, which every stage but the whole game uses)")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[2])
@@ -47,8 +62,8 @@ def run(game, names):
         h.spawn = h.call("player_status")["block_position"]  # dry land, for stages that start again from the surface
         for name in names:
             try:
-                stages.difficulty(h, name)
-                stages.STAGES[name](h)
+                difficulty(h, name)
+                ALL[name](h)
             except PlayerDied:
                 raise
             except Exception as e:  # a later stage needs this one, so the rest is not run

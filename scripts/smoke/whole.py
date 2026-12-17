@@ -410,15 +410,17 @@ def diamonds(h):
             safe(h, "tunnel", lambda: h.call("tunnel", direction=way, length=48, timeout_seconds=600, **DIG))
             gather(h, "#minecraft:diamond_ores", "minecraft:diamond", 3, vein=8, tries=10)
     h.check("mine gets three diamonds", carried(h, "minecraft:diamond") >= 3, h.call("player_inventory"))
-    if carried(h, "minecraft:stick") < 2:  # a pickaxe takes two: one left over is not enough
-        planks(h, 2)
-        safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
     pick = None
     for _ in range(3):  # a craft the server undid leaves the diamonds in the inventory
         if carried(h, "minecraft:diamond_pickaxe"):
             break
+        tidy(h)  # room first: with a full inventory the planks and sticks are not made
+        if carried(h, "minecraft:stick") < 2:  # a pickaxe takes two: one left over is not enough
+            planks(h, 2)
+            safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
         pick = safe(h, "diamond pickaxe", lambda: craft_at_table(h, "minecraft:diamond_pickaxe"))
-        print(f"  diamond pickaxe: {why(h, pick)}", flush=True)
+        have = {i: count(h, i) for i in ("diamond", "stick", "_planks", "_log")}
+        print(f"  diamond pickaxe: {why(h, pick)}, carried {have}", flush=True)
     h.check("a diamond pickaxe is crafted", carried(h, "minecraft:diamond_pickaxe") == 1, pick)
 
 

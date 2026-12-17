@@ -450,15 +450,16 @@ def shore(h, lava, want=6):
     return out[:want]
 
 
-def bucket_at(h, at, bucket):
-    """Uses a bucket on a fluid's block: an empty one fills, a full one empties. Within reach first."""
+def bucket_at(h, at, bucket, clear=True):
+    """Uses a bucket on a fluid's block: an empty one fills, a full one empties. Within reach first; and if asked, a
+    block between is mined (not beside lava: the next block may be lava)."""
     there = go(h, "to the bucket's place", **at, range=3, timeout_seconds=300)
     if there is None or not there.get("confirmed"):
         print(f"  bucket at {at}: {str(there)[:240]}", flush=True)
         return False
     if h.call("player_status").get("main_hand", {}).get("id") != bucket:
         safe(h, "take the bucket", lambda: h.call("equip", item=bucket, slot="main_hand"))
-    for _ in range(4):  # a walk ends within reach, not always in sight: a block between is mined
+    for _ in range(4 if clear else 0):  # a walk ends within reach, not always in sight: a block between is mined
         look = h.call("look_at", **at)["target"]
         block = look.get("block") or {}
         far = sum((look["eye"][k] - at[k] - 0.5) ** 2 for k in "xyz") ** 0.5
@@ -502,8 +503,15 @@ AIR = ("minecraft:air", "minecraft:cave_air")
 SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 
+BUCKETS = ("minecraft:bucket", "minecraft:water_bucket", "minecraft:lava_bucket")
+
+
+def bucket_counts(h):
+    return {b.split(":")[1]: carried(h, b) for b in BUCKETS}
+
+
 def buckets(h):
-    return sum(carried(h, b) for b in ("minecraft:bucket", "minecraft:water_bucket", "minecraft:lava_bucket"))
+    return sum(bucket_counts(h).values())
 
 
 def pit(h):
@@ -527,8 +535,11 @@ def pit(h):
 
 def lava_bucket(h):
     """A bucket of lava from the nearest pool, taken from its shore."""
+    if not carried(h, "minecraft:bucket"):
+        print(f"  lava: no empty bucket, {bucket_counts(h)}", flush=True)
+        return False
     for at in shore(h, sources(h, "minecraft:lava", open_above=True, limit=200), want=4):
-        bucket_at(h, at, "minecraft:bucket")
+        bucket_at(h, at, "minecraft:bucket", clear=False)
         out_of_lava(h, h.call("player_status")["block_position"])
         if carried(h, "minecraft:lava_bucket"):
             return True
@@ -541,6 +552,7 @@ def obsidian(h, want=10):
     second is made of the iron kept. Else water on the lava pools themselves."""
     if buckets(h) < 2 and carried(h, "minecraft:iron_ingot") >= 3:
         safe(h, "second bucket", lambda: craft_at_table(h, "minecraft:bucket"))
+    print(f"  obsidian: buckets {bucket_counts(h)}, iron {carried(h, 'minecraft:iron_ingot')}", flush=True)
     if buckets(h) < 2:
         return obsidian_from_pools(h, want)
     spot, stand = None, None
@@ -548,6 +560,7 @@ def obsidian(h, want=10):
         if carried(h, "minecraft:obsidian") >= want:
             break
         look_after(h)
+        print(f"  obsidian {carried(h, 'minecraft:obsidian')}: buckets {bucket_counts(h)}", flush=True)
         if not carried(h, "minecraft:water_bucket") and not water_bucket(h):
             print("  obsidian: no water for the bucket", flush=True)
             explore(h, step)

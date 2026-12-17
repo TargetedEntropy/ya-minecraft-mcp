@@ -306,7 +306,7 @@ def gear_up(h):
     """From an iron pickaxe to what a player has before going down for diamonds: iron armour, a sword, a shield and a
     bucket; cooked meat; a bed."""
     need = {"minecraft:iron_pickaxe": 3, "minecraft:iron_sword": 2, "minecraft:iron_helmet": 5, "minecraft:iron_chestplate": 8, "minecraft:iron_leggings": 7,
-            "minecraft:iron_boots": 4, "minecraft:shield": 1, "minecraft:bucket": 3, "minecraft:flint_and_steel": 1}
+            "minecraft:iron_boots": 4, "minecraft:shield": 1, "minecraft:bucket": 6, "minecraft:flint_and_steel": 1}
     iron = sum(need.values()) + 3  # and three ingots kept: a fresh iron pickaxe at diamond level, where the old ones are worn out
     # No hunt before the armour: a creeper beside an animal kills a player who wears none.
     gather(h, "#minecraft:coal_ores", "minecraft:coal", 12, min_y=50)
@@ -330,6 +330,8 @@ def gear_up(h):
         # A second iron pickaxe beside the one that is carried: that one is half worn from the mining.
         if (not carried(h, recipe) or recipe == "minecraft:iron_pickaxe") and recipe.split("_")[-1] not in ("helmet", "chestplate", "leggings", "boots"):
             made[recipe] = safe(h, recipe, lambda: craft_at_table(h, recipe))
+    if carried(h, "minecraft:bucket") < 2:  # two: lava for obsidian in one, water to pour over it in the other
+        made["second bucket"] = safe(h, "second bucket", lambda: craft_at_table(h, "minecraft:bucket"))
     worn = safe(h, "equip", lambda: h.call("equip"))
     safe(h, "shield", lambda: h.call("equip", item="minecraft:shield"))
     armour = h.call("player_inventory")["armor"]
@@ -341,6 +343,9 @@ def gear_up(h):
 
     raw = hunt(h, 12)
     eat_raw_or_cook(h)
+    # Water up here, where rivers and lakes are open to the sky: down by the lava, the water is in shut caves and aquifers.
+    water_bucket(h)
+    print(f"  buckets: {bucket_counts(h)}", flush=True)
     h.check("attack hunts animals, and smelt cooks the meat", count(h, "cooked_beef", "cooked_porkchop", "cooked_mutton", "cooked_chicken") >= 8,
             (raw, h.call("player_inventory")))
 

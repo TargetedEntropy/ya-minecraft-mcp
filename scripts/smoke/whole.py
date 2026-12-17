@@ -199,8 +199,12 @@ def explore(h, step):
     here = h.call("player_status")["block_position"]
     leg = 96 * (step // 2 + 1)
     dx, dz = ((leg, 0), (0, leg), (-leg, 0), (0, -leg))[step % 4]
-    trip = go(h, "explore", x=here["x"] + dx, z=here["z"] + dz, range=8, timeout_seconds=400)
+    there = {"x": here["x"] + dx, "z": here["z"] + dz}
+    trip = go(h, "explore", **there, range=8, timeout_seconds=400)
     print(f"  explore: {str(trip)[:200]}", flush=True)
+    if trip is None:  # shut in, as by gravel that a walk does not dig under: a tunnel digs it again as it falls
+        dug = safe(h, "tunnel out", lambda: h.call("tunnel", direction=stages.toward(here, there), length=16, timeout_seconds=300, **DIG))
+        print(f"  tunnel out: {str(dug)[:200]}", flush=True)
     look_after(h)
 
 
@@ -545,7 +549,8 @@ def lava_bucket(h):
     if not carried(h, "minecraft:bucket"):
         print(f"  lava: no empty bucket, {bucket_counts(h)}", flush=True)
         return False
-    for at in shore(h, sources(h, "minecraft:lava", open_above=True, limit=200), want=4):
+    # Any source in reach from where the player can stand, not only those at the edge: that is for pouring water.
+    for at in sources(h, "minecraft:lava", open_above=True, limit=200)[:6]:
         bucket_at(h, at, "minecraft:bucket", clear=False)
         out_of_lava(h, h.call("player_status")["block_position"])
         if carried(h, "minecraft:lava_bucket"):

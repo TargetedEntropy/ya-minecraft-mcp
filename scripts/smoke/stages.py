@@ -293,7 +293,11 @@ def dig_in(h):
             print(f"  dig in: water or lava is near, at {at}", flush=True)
             return False
         for _ in range(4):  # the block under the feet, and again once the player has come down on the next
+            h.until("the player stands", lambda: h.call("player_status")["flags"]["on_ground"], timeout=20)
             feet = h.call("player_status")["block_position"]
+            under = h.call("block_at", x=feet["x"], y=feet["y"] - 1, z=feet["z"])
+            if under.get("id") in ("minecraft:air", "minecraft:cave_air") or not under.get("solid", True):
+                break  # on the edge of a block, over air or a fence: nothing to dig down into here
             h.call("mine_block", x=feet["x"], y=feet["y"] - 1, z=feet["z"], timeout_seconds=30)
             h.until("the player has come down a block", lambda: h.call("player_status")["flags"]["on_ground"], timeout=20)
         now = h.call("player_status")["block_position"]
@@ -562,10 +566,12 @@ def blaze_fight(h, want, rounds=90):
     for _ in range(rounds):  # a blaze drops a rod one time in two
         if carried(h, "minecraft:blaze_rod") >= want:
             break
-        status = h.call("player_status")
-        if status["health"] <= 10:
-            recover(h, {})
         fireproof(h)
+        status = h.call("player_status")
+        # Without fire resistance a blaze's fire burns on through armour: stop well before it can kill.
+        fireproofed = "fire_resistance" in str(status.get("effects"))
+        if status["health"] <= (10 if fireproofed else 15):
+            recover(h, {})
         # Rods lie around from blazes that travel fought on the way, too.
         if any(i.get("item", i.get("name", "")).endswith("blaze_rod") or "blaze_rod" in str(i)
                for i in h.call("nearby_entities", type="minecraft:item", radius=24)["items"]):
@@ -575,16 +581,17 @@ def blaze_fight(h, want, rounds=90):
                 continue
             except Exception as e:
                 print(f"  collect_drops: {str(e)[:300]}", flush=True)
-        blazes = [b for b in h.call("nearby_entities", type="minecraft:blaze", radius=24)["items"] if hidden.get(b["entity_id"], 0) < 2]
+        bow = carried(h, "minecraft:bow") and carried(h, "minecraft:arrow")
+        # With the sword only: those that come near. Going out to a far one is walking into its fireballs.
+        blazes = [b for b in h.call("nearby_entities", type="minecraft:blaze", radius=24 if bow else 7)["items"] if hidden.get(b["entity_id"], 0) < 2]
         if not blazes:  # none, or none that an arrow gets to: they come nearer, and new ones come
             hidden.clear()
             h.ticks(100)
             continue
         target = min(blazes, key=lambda b: b["distance"])
-        bow = carried(h, "minecraft:bow") and carried(h, "minecraft:arrow")
         tool = "attack" if target["distance"] < 6 or not bow else "shoot"
         try:
-            fight = h.call(tool, entity_id=target["entity_id"], min_health=6, **({"shots": 6} if tool == "shoot" else {}))
+            fight = h.call(tool, entity_id=target["entity_id"], min_health=6 if fireproofed else 12, **({"shots": 6} if tool == "shoot" else {}))
         except Exception as e:
             fight = {"error": str(e)[:200]}
         fights.append((tool, fight))

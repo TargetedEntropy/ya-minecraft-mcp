@@ -40,7 +40,9 @@ def safe(h, what, call):
         return call()
     except Exception as e:
         print(f"  {what}: {str(e)[:240]}", flush=True)
-        if h.call("player_status")["health"] <= 0:
+        status = h.call("player_status")
+        if status["health"] <= 0:
+            print(f"  dead at {status.get('block_position')}; the trip before: {str(LAST)[:500]}", flush=True)
             raise
         return None
 
@@ -150,11 +152,17 @@ def look_after(h):
     spare_pickaxes(h)  # after healing: a craft at a table stands still among the monsters
 
 
+LAST = {}  # the last trip, said when the player dies on the next one
+
+
 def go(h, what, **args):
     """travel, and on again after the night if it stopped for nightfall, or after healing if it stopped because the
     player was hurt: else every place tried after it is refused too, or the player goes on hurt among the monsters."""
     for _ in range(3):
         trip = safe(h, what, lambda: h.call("travel", **args, **WAY))
+        LAST.update(what=what, args=args, trip=trip)
+        if trip and not trip.get("confirmed"):
+            print(f"  {what}: {str(trip)[:300]}", flush=True)
         stopped = trip.get("stopped", "") if trip else ""
         if "night has fallen" in stopped:
             night(h)

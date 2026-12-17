@@ -44,6 +44,8 @@ final class TravelTask extends PhasedTask {
     private static final double CLEAR_OF_CLOUD = 3;
     /** Ticks to swim up for when the player's head is under water. */
     private static final int SURFACE_TICKS = 200;
+    /** How often the player goes back to where it had air, before the task gives up the way under water. */
+    private static final int MAX_AIR_RETURNS = 3;
     /** Ticks to wait for a player in the air to land: floating down with slow falling takes long. */
     private static final int LAND_TICKS = 400;
     /** Ticks to wait for the player to stop burning after lava. */
@@ -83,6 +85,9 @@ final class TravelTask extends PhasedTask {
     private int ranTicks;
     /** How often the player came up from under water. */
     private int surfaced;
+    /** Where the player last stood with its head out of water: back to there when the air runs low. */
+    private @Nullable BlockPos lastAir;
+    private int airReturns;
     private double ranBlocks;
     private @Nullable Vec3 ranFrom;
 
@@ -245,6 +250,14 @@ final class TravelTask extends PhasedTask {
                     endPart();
                     return outOfCloud();
                 }
+                if (!gone() && care.defend() && player.isUnderWater()) {
+                    if (player.getAirSupply() < player.getMaxAirSupply() / 3) {
+                        endPart();
+                        return backToAir();
+                    }
+                } else if (!gone() && player.onGround()) {
+                    lastAir = player.blockPosition();
+                }
                 Phase first = gone() ? null : lookAfter();
                 if (first != null) {
                     endPart();
@@ -254,6 +267,22 @@ final class TravelTask extends PhasedTask {
                 return next == walking ? this : next;
             }
         };
+    }
+
+    /**
+     * The air runs low under water, as in a flooded cave or a tunnel dug into an aquifer: back to where the player last
+     * had air, and on by another way than this one.
+     */
+    private Phase backToAir() {
+        if (avoid.size() < MAX_AVOIDED) avoid.add(player.blockPosition());
+        if (lastAir == null || airReturns++ >= MAX_AIR_RETURNS) return stop("the air ran low under water, and there is no way on above it");
+        WalkTask back;
+        try {
+            back = new WalkTask(guard, lastAir, 0);
+        } catch (ToolException e) {
+            return surfacing(SURFACE_TICKS, START_TRIES);
+        }
+        return run(back, result -> player.isUnderWater() ? surfacing(SURFACE_TICKS, START_TRIES) : wait(AFTER_CARE_TICKS, this::part));
     }
 
     /** Fighting or eating, if it is time to; else null. */
@@ -512,6 +541,7 @@ final class TravelTask extends PhasedTask {
             o.add("ran_out_of_cloud", ran);
         }
         if (surfaced > 0) o.addProperty("came_up_from_under_water", surfaced);
+        if (airReturns > 0) o.addProperty("went_back_for_air", airReturns);
         if (stairSteps > 0) o.addProperty("stairs_dug_down", stairSteps);
         if (dug > 0) o.addProperty("blocks_dug", dug);
         if (placed > 0) o.addProperty("blocks_placed", placed);

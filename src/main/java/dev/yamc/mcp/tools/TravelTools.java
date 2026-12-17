@@ -19,7 +19,7 @@ final class TravelTools {
                 .desc("Goes to a place that may be far away, like go_to but in parts: each part goes as near as there is a way in the "
                         + "chunks that are loaded, and the next goes on from there. It stops when two parts in a row get no nearer; "
                         + "position and left say where the player is then, and dig and place (as in go_to) may get it further. A place where "
-                        + "the way was shut is gone around in the next part; under water it comes up first; with dig, where no way is found "
+                        + "the way was shut is gone around in the next part; under water it comes up first, and with defend goes back to where it had air when the air runs low (went_back_for_air); with dig, where no way is found "
                         + "from a height, it digs stairs down towards the place (stairs_dug_down). With "
                         + "into_portal=true, x, y, z is a block of a Nether or End portal: it walks into the portal and waits until "
                         + "the player has arrived in the other dimension (dimension, position). If the player stands in the portal already, it steps out first. Light a Nether portal first; check where "

@@ -88,6 +88,9 @@ final class TravelTask extends PhasedTask {
     /** Where the player last stood with its head out of water: back to there when the air runs low. */
     private @Nullable BlockPos lastAir;
     private int airReturns;
+    /** Blocks dug out of a roof over water that the player could not swim up through. */
+    private int roofsDug;
+    private static final int MAX_ROOF_DIGS = 3, ROOF_SEARCH = 4, ROOF_DIG_SECONDS = 20;
     private double ranBlocks;
     private @Nullable Vec3 ranFrom;
 
@@ -462,12 +465,39 @@ final class TravelTask extends PhasedTask {
     private Phase surfacing(int ticks, int tries) {
         if (!player.isUnderWater() || ticks <= 0 || gone()) {
             mc.options.keyJump.setDown(false);
-            if (player.isUnderWater()) return stop("the player's head is under water, and it did not get up to the surface");
+            if (player.isUnderWater()) return outFromUnderWater(tries);
             surfaced++;
             return part(tries);
         }
         mc.options.keyJump.setDown(true);
         return () -> surfacing(ticks - 1, tries);
+    }
+
+    /**
+     * The player could not swim up: a roof over the water, as in a flooded cave. Digs through the roof if it may, else
+     * goes back to where it last had air.
+     */
+    private Phase outFromUnderWater(int tries) {
+        BlockPos roof = roof();
+        if (roof != null && options.dig() && roofsDug < MAX_ROOF_DIGS && MineJob.inReach(player, roof)
+                && new WalkableTerrain(level).canDig(roof.getX(), roof.getY(), roof.getZ())) {
+            roofsDug++;
+            return run(new DigJob(roof, options.minDurability(), ROOF_DIG_SECONDS),
+                    result -> result.get("confirmed").getAsBoolean() ? surfacing(SURFACE_TICKS, tries) : outFromUnderWater(tries));
+        }
+        if (lastAir != null && airReturns < MAX_AIR_RETURNS) return backToAir();
+        return stop("the player's head is under water, and it did not get up to the surface");
+    }
+
+    /** The first block over the water above the player's head that is not water, if it is solid and near. */
+    @Nullable
+    private BlockPos roof() {
+        BlockPos pos = BlockPos.containing(player.getEyePosition());
+        for (int up = 0; up <= ROOF_SEARCH; up++, pos = pos.above()) {
+            if (!level.getFluidState(pos).isEmpty()) continue;
+            return level.getBlockState(pos).isAir() ? null : pos;
+        }
+        return null;
     }
 
     private void swim(boolean on) {
@@ -542,6 +572,7 @@ final class TravelTask extends PhasedTask {
         }
         if (surfaced > 0) o.addProperty("came_up_from_under_water", surfaced);
         if (airReturns > 0) o.addProperty("went_back_for_air", airReturns);
+        if (roofsDug > 0) o.addProperty("dug_up_out_of_water", roofsDug);
         if (stairSteps > 0) o.addProperty("stairs_dug_down", stairSteps);
         if (dug > 0) o.addProperty("blocks_dug", dug);
         if (placed > 0) o.addProperty("blocks_placed", placed);

@@ -507,8 +507,9 @@ def obsidian(h, want=10):
             at = {"x": pool["x"], "y": pool["y"] + 1, "z": pool["z"]}
             go(h, "to the lava", **at, range=3, timeout_seconds=300)
             poured = safe(h, "pour water", lambda: h.call("place_block", item="minecraft:water_bucket", **at))
-            print(f"  pour water on lava at {pool}: {str(poured)[:200]}", flush=True)
-            if poured and poured.get("confirmed"):
+            print(f"  pour water on lava at {pool}: {str(poured)[:500]}", flush=True)
+            # The water turns the lava to obsidian at once, so the block is often not seen as water: an empty bucket says it.
+            if poured and (poured.get("confirmed") or not carried(h, "minecraft:water_bucket")):
                 above = at
                 break
         if above is None:

@@ -394,7 +394,7 @@ def diamonds(h):
             safe(h, "tunnel", lambda: h.call("tunnel", direction=way, length=48, timeout_seconds=600, **DIG))
             gather(h, "#minecraft:diamond_ores", "minecraft:diamond", 3, vein=8, tries=10)
     h.check("mine gets three diamonds", carried(h, "minecraft:diamond") >= 3, h.call("player_inventory"))
-    if not carried(h, "minecraft:stick"):
+    if carried(h, "minecraft:stick") < 2:  # a pickaxe takes two: one left over is not enough
         planks(h, 2)
         safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
     pick = None
@@ -550,6 +550,10 @@ def out_of_lava(h, spot):
 def portal(h):
     """From a diamond pickaxe to the Nether: obsidian from lava, up to the surface, a portal, lit with the flint and
     steel made with the gear, and through it."""
+    pick = carried(h, "minecraft:diamond_pickaxe")
+    h.check("there is a diamond pickaxe for the obsidian", pick, h.call("player_inventory"))
+    if not pick:
+        return
     got = obsidian(h)
     h.check("water on lava makes obsidian, and mine gets ten of it", got >= 10, h.call("player_inventory"))
     if not carried(h, "minecraft:flint_and_steel"):

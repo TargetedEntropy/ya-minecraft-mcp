@@ -530,6 +530,7 @@ def pit(h):
     bucket of lava stays put: dug, and returned with where the player stands."""
     here = h.call("player_status")["block_position"]
     x, y, z = here["x"], here["y"], here["z"]
+    why = []
     for dx, dz in SIDES:
         a = (x + 2 * dx, y - 1, z + 2 * dz)
         near = (x + dx, y, z + dz)  # between the player and the pit: air, for the view
@@ -537,10 +538,13 @@ def pit(h):
         blocks = h.call("blocks_at", positions=[list(c) for c in cells])["blocks"]
         solid = [b.get("solid") and not b.get("fluid") for b in blocks]
         if not all(solid[:6]) or blocks[6].get("id") not in AIR or blocks[7].get("id") not in AIR:
+            why.append("".join("#" if s else "." for s in solid[:6]) + f" {blocks[6].get('id', '?')[10:]} {blocks[7].get('id', '?')[10:]}")
             continue
         dug = safe(h, "dig the pit", lambda: h.call("mine", x=a[0], y=a[1], z=a[2], timeout_seconds=60))
         if dug and dug.get("mined"):
             return {"x": a[0], "y": a[1], "z": a[2]}, here
+        why.append(f"not dug: {str(dug)[:80]}")
+    print(f"  no pit beside {here}: {why}", flush=True)
     return None, here
 
 
@@ -590,8 +594,8 @@ def obsidian(h, want=10):
             if spot is None:  # no rock all round here: a few blocks on, and again
                 go(h, "away from the pool", x=stand["x"] + 6 * (step % 2 * 2 - 1), z=stand["z"] + 6, range=2, timeout_seconds=120)
                 continue
-        else:
-            go(h, "back to the pit", **stand, range=1, timeout_seconds=120)
+        # Also just after the pit is dug: mine walks to the block and picks up what it drops.
+        go(h, "back to the pit", **stand, range=1, timeout_seconds=120)
         above = {"x": spot["x"], "y": spot["y"] + 1, "z": spot["z"]}
         lava = safe(h, "lava into the pit", lambda: h.call("place_block", item="minecraft:lava_bucket", **spot))
         if carried(h, "minecraft:lava_bucket"):

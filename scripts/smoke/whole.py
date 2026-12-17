@@ -114,7 +114,8 @@ def tidy(h, free=4):
     stacks, junk = {}, []
     for s in sorted((s for s in slots if s.get("id")), key=lambda s: -s.get("count", 0)):
         stacks[s["id"]] = stacks.get(s["id"], 0) + 1
-        if s["id"] in JUNK or s["id"].endswith("_sapling") or stacks[s["id"]] > KEEP_STACKS.get(s["id"], 99):
+        worn = s["id"].endswith("_pickaxe") and s.get("max_damage", 0) - s.get("damage", 0) <= 2  # mine leaves these be
+        if worn or s["id"] in JUNK or s["id"].endswith("_sapling") or stacks[s["id"]] > KEEP_STACKS.get(s["id"], 99):
             junk.append(s)
     menu = lambda s: 36 + s["slot"] if s["slot"] < 9 else s["slot"]
     # A throw does nothing while the cursor holds something: what is held goes where junk was, and the junk is dropped.
@@ -228,6 +229,8 @@ def gather(h, block, item, want, vein=8, tries=24, min_y=None):
         mined = safe(h, "mine", lambda: h.call("mine", **at, vein=True, max_blocks=vein, dig=True, timeout_seconds=300))
         if mined is None or not mined.get("mined"):  # out of reach, or in lava: not this one again
             print(f"  mine {block} at {at}: {str(mined)[:300]}", flush=True)
+            if mined and "about to break" in mined.get("stopped", "") and iron_pickaxe(h):
+                continue  # the same ore, with a new pickaxe
             explore(h, moved)
             moved += 1
     return carried(h, item) if item.startswith("minecraft:") else count(h, item)
@@ -350,6 +353,21 @@ def gear_up(h):
         print(f"  bed: {str(bed)[:200]}", flush=True)
 
 
+def iron_pickaxe(h, uses=40):
+    """An iron pickaxe with some uses left, made of the iron kept if there is none. Returns whether there is one."""
+    for _ in range(3):  # a craft that timed out is tried again
+        if any(s["id"] == "minecraft:iron_pickaxe" for s in pickaxes(h, uses)):
+            return True
+        if carried(h, "minecraft:iron_ingot") < 3:
+            return False
+        if carried(h, "minecraft:stick") < 2:
+            planks(h, 2)
+            safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
+        made = safe(h, "iron pickaxe", lambda: craft_at_table(h, "minecraft:iron_pickaxe"))
+        print(f"  fresh iron pickaxe: {why(h, made)}", flush=True)
+    return any(s["id"] == "minecraft:iron_pickaxe" for s in pickaxes(h, uses))
+
+
 def diamonds(h):
     """Down to where diamonds are, by stairs; then from one ore to the next until there are enough for a pickaxe, which
     obsidian needs. Cobblestone comes along for the way, and for the lava that is down there."""
@@ -378,14 +396,7 @@ def diamonds(h):
     h.check("tunnel digs stairs down to where diamonds are", depth <= -16, depth)
 
     # The stairs wear out the pickaxes (deepslate is hard on them): a fresh iron one for the diamonds.
-    for _ in range(3):  # a craft that timed out is tried again
-        if any(s["id"] == "minecraft:iron_pickaxe" for s in pickaxes(h, 40)) or carried(h, "minecraft:iron_ingot") < 3:
-            break
-        if carried(h, "minecraft:stick") < 2:
-            planks(h, 2)
-            safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
-        made = safe(h, "iron pickaxe", lambda: craft_at_table(h, "minecraft:iron_pickaxe"))
-        print(f"  fresh iron pickaxe: {why(h, made)}", flush=True)
+    iron_pickaxe(h)
     got = gather(h, "#minecraft:diamond_ores", "minecraft:diamond", 3, vein=8, tries=30)
     if got < 3:  # none in the loaded chunks near enough: a long level tunnel shows more of them
         for way in ("north", "east", "south", "west"):

@@ -2,6 +2,7 @@ package dev.yamc.mcp.tools;
 
 import com.google.gson.JsonObject;
 import dev.yamc.mcp.mcp.ToolException;
+import dev.yamc.mcp.tasks.AirPocket;
 import dev.yamc.mcp.tasks.Guard;
 import dev.yamc.mcp.tasks.PathFinder;
 import dev.yamc.mcp.tasks.WalkableTerrain;
@@ -91,6 +92,9 @@ final class TravelTask extends PhasedTask {
     /** Blocks dug out of a roof over water that the player could not swim up through. */
     private int roofsDug;
     private static final int MAX_ROOF_DIGS = 3, ROOF_SEARCH = 4, ROOF_DIG_SECONDS = 20;
+    /** Swims through the water around to the nearest air, where there is no way up and no air known from before. */
+    private int pocketSwims;
+    private static final int MAX_POCKET_SWIMS = 3, POCKET_RADIUS = 8, POCKET_TICKS_PER_BLOCK = 20;
     private double ranBlocks;
     private @Nullable Vec3 ranFrom;
 
@@ -487,7 +491,42 @@ final class TravelTask extends PhasedTask {
                     result -> result.get("confirmed").getAsBoolean() ? surfacing(SURFACE_TICKS, tries) : outFromUnderWater(tries));
         }
         if (lastAir != null && airReturns < MAX_AIR_RETURNS) return backToAir();
+        java.util.List<PathFinder.Pos> way = pocketSwims < MAX_POCKET_SWIMS ? airPocket() : null;
+        if (way != null) {
+            pocketSwims++;
+            return toPocket(way, 0, POCKET_TICKS_PER_BLOCK * (way.size() + 2), tries);
+        }
         return stop("the player's head is under water, and it did not get up to the surface");
+    }
+
+    /** The way through the water around to the nearest place where the head is out of it; null if there is none near. */
+    @Nullable
+    private java.util.List<PathFinder.Pos> airPocket() {
+        BlockPos eye = BlockPos.containing(player.getEyePosition());
+        return AirPocket.way((x, y, z) -> {
+            BlockPos pos = new BlockPos(x, y, z);
+            if (!level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()) return AirPocket.Cell.SOLID;
+            if (level.getFluidState(pos).is(net.minecraft.tags.FluidTags.WATER)) return AirPocket.Cell.WATER;
+            return level.getFluidState(pos).isEmpty() ? AirPocket.Cell.AIR : AirPocket.Cell.SOLID;
+        }, new PathFinder.Pos(eye.getX(), eye.getY(), eye.getZ()), POCKET_RADIUS);
+    }
+
+    /** Swims along the way, cell by cell with the head, until the head is out of the water. */
+    private Phase toPocket(java.util.List<PathFinder.Pos> way, int at, int ticks, int tries) {
+        if (!player.isUnderWater() || ticks <= 0 || gone()) {
+            swim(false);
+            if (player.isUnderWater()) return outFromUnderWater(tries);
+            surfaced++;
+            return wait(AFTER_CARE_TICKS, () -> part(tries));
+        }
+        Vec3 eye = player.getEyePosition();
+        PathFinder.Pos cell = way.get(at);
+        double dx = cell.x() + 0.5 - eye.x, dy = cell.y() + 0.5 - eye.y, dz = cell.z() + 0.5 - eye.z;
+        if (at < way.size() - 1 && dx * dx + dy * dy + dz * dz < 0.36) return toPocket(way, at + 1, ticks, tries);
+        if (dx * dx + dz * dz > 0.04) player.setYRot((float) (net.minecraft.util.Mth.atan2(dz, dx) * net.minecraft.util.Mth.RAD_TO_DEG) - 90);
+        mc.options.keyUp.setDown(dx * dx + dz * dz > 0.04);
+        mc.options.keyJump.setDown(dy > -0.3 || at == way.size() - 1); // up, or held level against sinking
+        return () -> toPocket(way, at, ticks - 1, tries);
     }
 
     /** The first block over the water above the player's head that is not water, if it is solid and near. */
@@ -574,6 +613,7 @@ final class TravelTask extends PhasedTask {
         if (surfaced > 0) o.addProperty("came_up_from_under_water", surfaced);
         if (airReturns > 0) o.addProperty("went_back_for_air", airReturns);
         if (roofsDug > 0) o.addProperty("dug_up_out_of_water", roofsDug);
+        if (pocketSwims > 0) o.addProperty("swam_to_air", pocketSwims);
         if (stairSteps > 0) o.addProperty("stairs_dug_down", stairSteps);
         if (dug > 0) o.addProperty("blocks_dug", dug);
         if (placed > 0) o.addProperty("blocks_placed", placed);

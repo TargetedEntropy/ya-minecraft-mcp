@@ -759,7 +759,8 @@ def golden_boots(h):
         return
     have = carried(h, "minecraft:gold_ingot")
     if have < 4:
-        got = gather(h, "#minecraft:gold_ores", "minecraft:raw_gold", 4 - have, vein=8, tries=16)
+        got = min(gather(h, "#minecraft:gold_ores", "minecraft:raw_gold", 4 - have, vein=8, tries=16), 4 - have)
+        tidy(h)  # room for the ingots: with none, smelt stops at once
         smelted = use_placed(h, "minecraft:furnace", lambda: h.call("smelt", item="minecraft:raw_gold", count=got, timeout_seconds=got * 11 + 60)) if got else None
         print(f"  gold: {got} raw, smelted {why(h, smelted)}", flush=True)
     boots = safe(h, "golden boots", lambda: craft_at_table(h, "minecraft:golden_boots")) if carried(h, "minecraft:gold_ingot") >= 4 else None

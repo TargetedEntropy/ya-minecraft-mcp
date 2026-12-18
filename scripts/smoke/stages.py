@@ -246,8 +246,13 @@ def into_the_nether(h):
     h.until("the portal is lit", lambda: h.call("block_at", x=x + 1, y=y + 1, z=z)["id"] == "minecraft:nether_portal")
     h.check("a flint and steel lights the portal", True, lit)
 
-    there = h.call("travel", x=x + 1, y=y + 1, z=z, into_portal=True, timeout_seconds=120)
-    h.check("travel goes through the portal to the Nether", there["confirmed"] and there["dimension"] == "minecraft:the_nether", there)
+    there = {"confirmed": False}
+    for inside, dig in ((x + 1, False), (x + 2, False), (x + 1, True)):  # with dig only last: the walk could take the frame apart
+        there = h.attempt("travel", x=inside, y=y + 1, z=z, into_portal=True, dig=dig, timeout_seconds=120)
+        if there["confirmed"]:
+            break
+        print(f"  into the portal at {inside}: {str(there)[:300]}", flush=True)
+    h.check("travel goes through the portal to the Nether", there["confirmed"] and there.get("dimension") == "minecraft:the_nether", there)
     return x + 1, y + 1, z
 
 

@@ -560,7 +560,7 @@ def lava_bucket(h):
     for at in lava[:6]:
         used = bucket_at(h, at, "minecraft:bucket", clear=False)
         out_of_lava(h, h.call("player_status")["block_position"])
-        if carried(h, "minecraft:lava_bucket"):
+        if h.call("wait_until", condition="item", item="minecraft:lava_bucket", count=1, timeout_seconds=3)["met"]:  # the server may be late
             return True
         print(f"  lava at {at}: not taken (bucket used: {used})", flush=True)
     return False

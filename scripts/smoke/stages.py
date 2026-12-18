@@ -236,9 +236,10 @@ def into_the_nether(h):
     frame = ([(x, y, "minecraft:cobblestone"), (x + 3, y, "minecraft:cobblestone"), (x + 1, y, "minecraft:obsidian"), (x + 2, y, "minecraft:obsidian")]
              + [(side, y + up, "minecraft:obsidian") for side in (x, x + 3) for up in (1, 2, 3)]
              + [(x, y + 4, "minecraft:cobblestone"), (x + 3, y + 4, "minecraft:cobblestone"), (x + 1, y + 4, "minecraft:obsidian"), (x + 2, y + 4, "minecraft:obsidian")])
+    before = carried(h, "minecraft:obsidian")  # one more than ten may have been picked up
     placed = [h.call("place_block", x=bx, y=by, z=z, item=item) for bx, by, item in frame]
-    h.check("place_block builds a portal frame of ten obsidian", all(p["confirmed"] for p in placed) and carried(h, "minecraft:obsidian") == 0,
-            (near, [p for p in placed if not p["confirmed"]]))
+    h.check("place_block builds a portal frame of ten obsidian", all(p["confirmed"] for p in placed) and before - carried(h, "minecraft:obsidian") == 10,
+            (near, before, [p for p in placed if not p["confirmed"]]))
 
     h.call("equip", item="minecraft:flint_and_steel", slot="main_hand")
     lit = h.call("interact", action="use_on_block", x=x + 1, y=y, z=z, face="up")
@@ -578,8 +579,7 @@ def blaze_fight(h, want, rounds=90):
         if status["health"] <= (10 if fireproofed else 15):
             recover(h, {})
         # Rods lie around from blazes that travel fought on the way, too.
-        if any(i.get("item", i.get("name", "")).endswith("blaze_rod") or "blaze_rod" in str(i)
-               for i in h.call("nearby_entities", type="minecraft:item", radius=24)["items"]):
+        if "blaze_rod" in str(h.call("nearby_entities", type="minecraft:item", radius=24)["items"]):
             try:
                 got = h.call("collect_drops", radius=24, item="minecraft:blaze_rod", dig=True, timeout_seconds=120)
                 print(f"  collect_drops: {str(got)[:400]}", flush=True)

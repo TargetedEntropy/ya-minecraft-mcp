@@ -610,7 +610,7 @@ def obsidian(h, want=10):
     print(f"  obsidian: buckets {bucket_counts(h)}, iron {carried(h, 'minecraft:iron_ingot')}", flush=True)
     if buckets(h) < 2:
         return obsidian_from_pools(h, want)
-    spot, stand = None, None
+    spot, stand, misses = None, None, 0
     for step in range(want * 4):
         if carried(h, "minecraft:obsidian") >= want:
             break
@@ -627,8 +627,9 @@ def obsidian(h, want=10):
             continue
         if spot is None:
             spot, stand = pit(h)
-            if spot is None:  # no rock all round here: a few blocks on, and again
-                go(h, "away from the pool", x=stand["x"] + 6 * (step % 2 * 2 - 1), z=stand["z"] + 6, range=2, timeout_seconds=120)
+            if spot is None:  # no rock all round here, or lava near: away from the lava, further each time, and again
+                misses += 1
+                go(h, "away from the lava", **away_from_lava(h, stand, 6 + 4 * misses), range=2, timeout_seconds=120)
                 continue
         # Also just after the pit is dug: mine walks to the block and picks up what it drops.
         go(h, "back to the pit", **stand, range=1, timeout_seconds=120)
@@ -660,6 +661,18 @@ def obsidian(h, want=10):
         if not got or not got.get("mined"):
             print(f"  mine obsidian at {spot}: {str(got)[:200]}", flush=True)
     return carried(h, "minecraft:obsidian")
+
+
+def away_from_lava(h, here, distance):
+    """A place the distance off, straight away from the middle of the lava near: a pool is often wider than a few blocks."""
+    lava = h.call("find_blocks", block="minecraft:lava", radius_chunks=1, limit=64)["results"]
+    near = [b for b in lava if abs(b["x"] - here["x"]) + abs(b["z"] - here["z"]) <= 16]
+    if not near:
+        return {"x": here["x"] + distance, "z": here["z"]}
+    mx, mz = sum(b["x"] for b in near) / len(near), sum(b["z"] for b in near) / len(near)
+    dx, dz = here["x"] - mx, here["z"] - mz
+    length = (dx * dx + dz * dz) ** 0.5 or 1.0
+    return {"x": round(here["x"] + dx / length * distance), "z": round(here["z"] + dz / length * distance)}
 
 
 def water_back(h, at, stand):

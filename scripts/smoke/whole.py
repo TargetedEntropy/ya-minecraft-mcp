@@ -1,5 +1,7 @@
 """The whole game in one world, with nothing given: the stages that come after an iron pickaxe, each from what the one
 before left in the inventory. Tools only: no command gives or changes anything."""
+import re
+
 from stages import carried, monsters, night, recover, to_shore, use_placed
 import stages
 from geometry import toward
@@ -378,6 +380,24 @@ def iron_pickaxe(h, uses=40):
     return any(s["id"] == "minecraft:iron_pickaxe" for s in pickaxes(h, uses))
 
 
+def cave_floor(h, stopped):
+    """Where stairs stopped at a drop or a cave ("no floor ahead, at x, y, z"): goes to the floor under that place, if
+    there is one within 24 blocks down. Returns whether the player got lower."""
+    m = re.search(r"no floor ahead, at (-?\d+), (-?\d+), (-?\d+)", str((stopped or {}).get("stopped", "")))
+    if not m:
+        return False
+    x, y, z = map(int, m.groups())
+    column = h.call("blocks_at", positions=[[x, y - d, z] for d in range(25)])["blocks"]
+    for d in range(1, 25):
+        if column[d].get("fluid") or column[d - 1].get("fluid"):
+            return False  # water or lava down there: not into that
+        if column[d].get("solid"):
+            before = h.call("player_status")["block_position"]["y"]
+            go(h, "down into the cave", x=x, y=y - d + 1, z=z, range=2, timeout_seconds=300)
+            return h.call("player_status")["block_position"]["y"] < before
+    return False
+
+
 def diamonds(h):
     """Down to where diamonds are, by stairs; then from one ore to the next until there are enough for a pickaxe, which
     obsidian needs. Cobblestone comes along for the way, and for the lava that is down there."""
@@ -395,7 +415,9 @@ def diamonds(h):
             if down and down.get("steps"):
                 break
         print(f"  stairs: {str(down)[:300]}", flush=True)
-        if not down or not down.get("steps"):  # shut in by water or lava on all sides: a level tunnel away from here, and again
+        if not down or not down.get("steps"):
+            if cave_floor(h, down):  # stairs stop at the edge of a cave: down into it, as a player climbs down, and on from there
+                continue  # shut in by water or lava on all sides: a level tunnel away from here, and again
             for way in ("north", "east", "south", "west"):
                 level = safe(h, "tunnel", lambda: h.call("tunnel", direction=way, length=12, timeout_seconds=300, **DIG))
                 if level and level.get("steps"):
@@ -464,7 +486,7 @@ def shore(h, lava, want=6):
 
 def bucket_at(h, at, bucket, clear=True):
     """Uses a bucket on a fluid's block: an empty one fills, a full one empties. Within reach first; and if asked, a
-    block between is mined (not beside lava: the next block may be lava)."""
+    block between is mined (with clear="dry", only one with no lava beside it)."""
     there = go(h, "to the bucket's place", **at, range=3, timeout_seconds=300)
     if there is None or not there.get("confirmed"):
         print(f"  bucket at {at}: {str(there)[:240]}", flush=True)
@@ -477,6 +499,13 @@ def bucket_at(h, at, bucket, clear=True):
         far = sum((look["eye"][k] - at[k] - 0.5) ** 2 for k in "xyz") ** 0.5
         if block.get("air", True) or block.get("pos") == at or block.get("distance", 99) >= far - 0.9:
             break
+        if clear == "dry":  # only a block with no lava beside it: the next one may be lava
+            p = block["pos"]
+            beside = h.call("blocks_at", positions=[[p["x"] + a, p["y"] + b, p["z"] + c] for a, b, c in
+                                                     ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))])["blocks"]
+            if any(b.get("id") == "minecraft:lava" for b in beside):
+                print(f"  bucket at {at}: {block.get('id')} in the way, beside lava", flush=True)
+                break
         cleared = safe(h, "clear the view", lambda: h.call("mine", **block["pos"], timeout_seconds=60))  # with the right tool
         if not cleared or not cleared.get("mined"):
             print(f"  bucket at {at}: {block.get('id')} in the way, {str(cleared)[:160]}", flush=True)
@@ -558,7 +587,7 @@ def lava_bucket(h):
     lava = sources(h, "minecraft:lava", open_above=True, limit=200)
     print(f"  lava: {len(lava)} sources open above, nearest {lava[:1]}", flush=True)
     for at in lava[:6]:
-        used = bucket_at(h, at, "minecraft:bucket", clear=False)
+        used = bucket_at(h, at, "minecraft:bucket", clear="dry")
         out_of_lava(h, h.call("player_status")["block_position"])
         if h.call("wait_until", condition="item", item="minecraft:lava_bucket", count=1, timeout_seconds=3)["met"]:  # the server may be late
             return True

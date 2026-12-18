@@ -3,6 +3,7 @@ ones are prepared: they start by giving the gear a player would have by then (pr
 import math
 import time
 
+from geometry import flat_distance, toward
 
 
 def carried(h, item):
@@ -87,8 +88,10 @@ def first_tools(h):
     h.check("a wooden pickaxe is crafted at a placed table, and the table is taken along",
             pick["confirmed"] and carried(h, "minecraft:wooden_pickaxe") == 1 and carried(h, "minecraft:crafting_table") == 1, pick)
 
-    stone = h.call("find_blocks", block="minecraft:stone", radius_chunks=3, limit=1)["results"][0]
-    down = h.call("go_to", x=stone["x"], y=stone["y"] + 1, z=stone["z"], range=3, dig=True, timeout_seconds=240)
+    for stone in h.call("find_blocks", block="minecraft:stone", radius_chunks=3, limit=4)["results"]:
+        down = h.attempt("go_to", x=stone["x"], y=stone["y"] + 1, z=stone["z"], range=3, dig=True, timeout_seconds=240)
+        if down["confirmed"]:
+            break  # else the next nearest: there may be no way to one (under water, past what is loaded)
     h.check("go_to gets within reach of stone, digging where it has to", down["confirmed"], (stone, down))
     stone = h.call("find_blocks", block="minecraft:stone", radius_chunks=1, limit=1)["results"][0]  # the way there may have gone through it
     rock = h.call("mine", x=stone["x"], y=stone["y"], z=stone["z"], vein=True, max_blocks=3, dig=True, timeout_seconds=240)
@@ -610,10 +613,6 @@ def blaze_fight(h, want, rounds=90):
     return fights
 
 
-def flat_distance(a, b):
-    return ((a["x"] - b["x"]) ** 2 + (a["z"] - b["z"]) ** 2) ** 0.5
-
-
 def stronghold(h):
     """Prepared with eyes of ender: finds the stronghold with two throws, goes there, digs down to the portal room, fills
     the frame and goes to the End."""
@@ -646,12 +645,6 @@ def stronghold(h):
 
 STRONGHOLD_GEAR = IRON_GEAR + ("minecraft:diamond_pickaxe 2", "minecraft:iron_shovel 2", "minecraft:ender_eye 24", "minecraft:torch 32", "minecraft:red_bed",
                                "minecraft:cobblestone 64")
-
-
-def toward(here, there):
-    """The compass direction in which there lies from here, by the longer of the two ways."""
-    dx, dz = there["x"] - here["x"], there["z"] - here["z"]
-    return ("east" if dx > 0 else "west") if abs(dx) >= abs(dz) else ("south" if dz > 0 else "north")
 
 
 def end_portal(h):

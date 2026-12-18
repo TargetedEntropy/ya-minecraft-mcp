@@ -46,6 +46,13 @@ class Harness:
         self.check(f"{tool} {json.dumps(arguments)}", not missing, f"no {missing} in {text}")
         return result
 
+    def attempt(self, tool, **arguments):
+        """A call whose refusal is a result too: {"confirmed": False, "refused": why}."""
+        try:
+            return self.call(tool, **arguments)
+        except ToolError as e:
+            return {"confirmed": False, "refused": str(e)[:300]}
+
     def refuses(self, tool, reason, **arguments):
         """Checks that a call fails for a reason."""
         try:

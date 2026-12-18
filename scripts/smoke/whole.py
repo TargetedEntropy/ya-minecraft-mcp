@@ -2,6 +2,7 @@
 before left in the inventory. Tools only: no command gives or changes anything."""
 from stages import carried, monsters, night, recover, to_shore, use_placed
 import stages
+from geometry import toward
 
 MEAT = {"minecraft:cow": "minecraft:beef", "minecraft:pig": "minecraft:porkchop", "minecraft:sheep": "minecraft:mutton",
         "minecraft:chicken": "minecraft:chicken"}
@@ -203,7 +204,7 @@ def explore(h, step):
     trip = go(h, "explore", **there, range=8, timeout_seconds=400)
     print(f"  explore: {str(trip)[:200]}", flush=True)
     if trip is None:  # shut in, as by gravel that a walk does not dig under: a tunnel digs it again as it falls
-        dug = safe(h, "tunnel out", lambda: h.call("tunnel", direction=stages.toward(here, there), length=16, timeout_seconds=300, **DIG))
+        dug = safe(h, "tunnel out", lambda: h.call("tunnel", direction=toward(here, there), length=16, timeout_seconds=300, **DIG))
         print(f"  tunnel out: {str(dug)[:200]}", flush=True)
     look_after(h)
 

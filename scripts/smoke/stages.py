@@ -3,12 +3,8 @@ ones are prepared: they start by giving the gear a player would have by then (pr
 import math
 import time
 
+from basics import carried, solid
 from geometry import flat_distance, toward
-
-
-def carried(h, item):
-    inventory = h.call("player_inventory")
-    return sum(s["count"] for s in inventory["hotbar"] + inventory["main"] if s.get("id") == item)
 
 
 def place_beside(h, item):
@@ -181,10 +177,6 @@ IRON_GEAR = ("minecraft:iron_sword", "minecraft:iron_pickaxe", "minecraft:iron_h
              "minecraft:iron_boots", "minecraft:shield", "minecraft:cooked_beef 32", "minecraft:cobblestone 64")
 
 
-def solid(block):
-    return block.get("solid") and not block.get("air")
-
-
 def portal_site(h):
     """A place for a portal near the player: four blocks of ground in a row along x, with five blocks of room above. Where
     there is no such place, as in a forest or on a slope, it makes one: fills the ground in and clears what is above."""
@@ -313,6 +305,7 @@ def dig_in(h):
             h.until("the player has come down a block", lambda: h.call("player_status")["flags"]["on_ground"], timeout=20)
         now = h.call("player_status")["block_position"]
         if block is None or now["y"] > at["y"] - 3:
+            print(f"  dig in: {at['y'] - now['y']} deep at {now}, carrying {block}", flush=True)
             return False
         shut = h.call("place_block", item=block, x=now["x"], y=now["y"] + 2, z=now["z"])["confirmed"]
         print(f"  dug in at {now}: {'shut' if shut else 'open'}", flush=True)
@@ -328,6 +321,7 @@ def shelter(h):
         return 9
     block = next((b for b in WALLS if carried(h, b) >= 9), None)
     if block is None:
+        print("  shelter: no blocks to wall in with", flush=True)
         return 0
     at, placed = h.call("player_status")["block_position"], 0
     sides = ((1, 0), (-1, 0), (0, 1), (0, -1))
@@ -409,7 +403,9 @@ def recover(h, stopped):
     inventory = h.call("player_inventory")
     armed = len(inventory["armor"]) >= 3 and any(s.get("id", "").endswith("_sword") for s in inventory["hotbar"] + inventory["main"])
     if (status["health"] <= 10 or not armed) and monsters(h):
-        shelter(h)
+        if not shelter(h) and stopped.get("start"):  # on a bridge, with no blocks: back the way it came, out of their reach
+            back = {k: math.floor(stopped["start"][k]) for k in "xyz"}
+            print(f"  back to {back}: {str(h.attempt('travel', **back, range=2, timeout_seconds=120))[:200]}", flush=True)
     else:
         for monster in stopped.get("monsters_near", [])[:2]:
             if monster["nearest"] <= 12 and h.call("player_status")["health"] > 10:

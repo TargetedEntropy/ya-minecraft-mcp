@@ -646,9 +646,7 @@ def obsidian(h, want=10):
             continue
         h.ticks(20)
         # The water back, from where the player stands: bucket_at would clear the view of the obsidian under it.
-        safe(h, "take the bucket", lambda: h.call("equip", item="minecraft:bucket", slot="main_hand"))
-        h.call("look_at", **water_at)
-        safe(h, "water back", lambda: h.call("use_item"))
+        water_back(h, water_at)
         made = h.call("blocks_at", positions=[[spot["x"], spot["y"], spot["z"]]])["blocks"][0].get("id")
         if made != "minecraft:obsidian":
             print(f"  the pit at {spot} holds {made}", flush=True)
@@ -657,6 +655,26 @@ def obsidian(h, want=10):
         if not got or not got.get("mined"):
             print(f"  mine obsidian at {spot}: {str(got)[:200]}", flush=True)
     return carried(h, "minecraft:obsidian")
+
+
+def water_back(h, at):
+    """The water poured at a place taken back in the bucket, from where the player stands, tried a few times: left
+    there, it is lost, and it floods the floor the player stands on."""
+    for _ in range(3):
+        if carried(h, "minecraft:water_bucket"):
+            return True
+        if not carried(h, "minecraft:bucket"):
+            break
+        h.attempt("equip", item="minecraft:bucket", slot="main_hand")  # refused if it is held already
+        look = h.call("look_at", **at)["target"]
+        back = h.attempt("use_item")
+        if h.call("wait_until", condition="item", item="minecraft:water_bucket", count=1, timeout_seconds=3)["met"]:
+            return True
+        there = h.call("blocks_at", positions=[[at["x"], at["y"], at["z"]]])["blocks"][0]
+        print(f"  water back at {at}: {str(back)[:160]}; there {there.get('id')} {there.get('properties')},"
+              f" in view {str(look.get('block'))[:120]}", flush=True)
+        h.ticks(10)
+    return carried(h, "minecraft:water_bucket") > 0
 
 
 def obsidian_from_pools(h, want=10):

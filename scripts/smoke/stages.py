@@ -342,6 +342,8 @@ def to_shore(h):
         if not (status["flags"].get("in_water") or status["flags"].get("underwater")):
             return
         at = status["block_position"]
+        if at["y"] < 50 and not status["flags"].get("underwater"):
+            return  # a pool in a cave, or water the player poured: not a reason to climb to the sea
         shore = [b for kind in ("minecraft:grass_block", "minecraft:sand", "minecraft:stone", "minecraft:dirt", "minecraft:gravel")
                  for b in h.call("find_blocks", block=kind, radius_chunks=3, limit=3, min_y=max(at["y"] + 1, 62))["results"]]
         if not shore:

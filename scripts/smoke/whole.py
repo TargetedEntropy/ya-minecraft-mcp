@@ -565,6 +565,11 @@ def pit(h):
         a = (x + 2 * dx, y - 1, z + 2 * dz)
         near = (x + dx, y, z + dz)  # between the player and the pit: air, for the view
         cells = [a, (a[0], a[1] - 1, a[2])] + [(a[0] + sx, a[1], a[2] + sz) for sx, sz in SIDES] + [(a[0], y, a[2]), near]
+        # Nor lava near: the water poured spreads to it and makes a crust over it, and carries the player in.
+        around = [[a[0] + i, a[1] + j, a[2] + k] for i in range(-4, 5) for j in (0, 1, 2) for k in range(-4, 5)]
+        if any(b.get("id") == "minecraft:lava" for b in h.call("blocks_at", positions=around)["blocks"]):
+            why.append("lava near")
+            continue
         blocks = h.call("blocks_at", positions=[list(c) for c in cells])["blocks"]
         solid = [b.get("solid") and not b.get("fluid") for b in blocks]
         if not all(solid[:6]) or blocks[6].get("id") not in AIR or blocks[7].get("id") not in AIR:
@@ -646,7 +651,7 @@ def obsidian(h, want=10):
             continue
         h.ticks(20)
         # The water back, from where the player stands: bucket_at would clear the view of the obsidian under it.
-        water_back(h, water_at)
+        water_back(h, water_at, stand)
         made = h.call("blocks_at", positions=[[spot["x"], spot["y"], spot["z"]]])["blocks"][0].get("id")
         if made != "minecraft:obsidian":
             print(f"  the pit at {spot} holds {made}", flush=True)
@@ -657,14 +662,16 @@ def obsidian(h, want=10):
     return carried(h, "minecraft:obsidian")
 
 
-def water_back(h, at):
-    """The water poured at a place taken back in the bucket, from where the player stands, tried a few times: left
-    there, it is lost, and it floods the floor the player stands on."""
-    for _ in range(3):
+def water_back(h, at, stand):
+    """The water poured at a place taken back in the bucket, tried a few times, the later ones from where the player
+    stood to pour it (the water may have carried the player off): left there, it is lost, and it floods the floor."""
+    for tries in range(3):
         if carried(h, "minecraft:water_bucket"):
             return True
         if not carried(h, "minecraft:bucket"):
             break
+        if tries:
+            go(h, "back to the pit", **stand, range=1, timeout_seconds=60)
         h.attempt("equip", item="minecraft:bucket", slot="main_hand")  # refused if it is held already
         look = h.call("look_at", **at)["target"]
         back = h.attempt("use_item")
@@ -672,7 +679,7 @@ def water_back(h, at):
             return True
         there = h.call("blocks_at", positions=[[at["x"], at["y"], at["z"]]])["blocks"][0]
         print(f"  water back at {at}: {str(back)[:160]}; there {there.get('id')} {there.get('properties')},"
-              f" in view {str(look.get('block'))[:120]}", flush=True)
+              f" in view {str(look.get('block'))[:120]}, eye {look.get('eye')}", flush=True)
         h.ticks(10)
     return carried(h, "minecraft:water_bucket") > 0
 

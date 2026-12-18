@@ -223,7 +223,8 @@ PORTAL_GEAR = ("minecraft:obsidian 10", "minecraft:flint_and_steel")
 def into_the_nether(h):
     """Builds a portal from carried obsidian, lights it and goes through. Returns where the portal's inside is."""
     x, y, z = portal_site(h)
-    near = h.call("go_to", x=x + 1, y=y, z=z + (1 if z < h.call("player_status")["block_position"]["z"] else -1), range=1, dig=True)
+    # Two out from the frame's row: within one of the row's neighbour the player's width is still in the row, in the way.
+    near = h.call("go_to", x=x + 1, y=y, z=z + (2 if z < h.call("player_status")["block_position"]["z"] else -2), range=1, dig=True)
     # The frame without its corners is ten blocks of obsidian; the corners are cobblestone, to place the rest against.
     frame = ([(x, y, "minecraft:cobblestone"), (x + 3, y, "minecraft:cobblestone"), (x + 1, y, "minecraft:obsidian"), (x + 2, y, "minecraft:obsidian")]
              + [(side, y + up, "minecraft:obsidian") for side in (x, x + 3) for up in (1, 2, 3)]

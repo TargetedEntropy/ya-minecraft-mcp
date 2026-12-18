@@ -193,7 +193,9 @@ def portal_site(h):
                 x, y, z = feet["x"] + dx, feet["y"] + dy, feet["z"] + dz
                 ground = [h.call("block_at", x=x + i, y=y - 1, z=z) for i in range(4)]
                 above = [h.call("block_at", x=x + i, y=y + up, z=z) for i in range(4) for up in range(5)]
-                if any(b["id"] in ("minecraft:water", "minecraft:lava") for b in ground + above):
+                # Nor water or lava beside it: a block mined there lets it in on the player.
+                around = [[x + i, y + up, z + side] for i in range(-1, 5) for up in range(-1, 6) for side in (-1, 0, 1)]
+                if any(b.get("id") in ("minecraft:water", "minecraft:lava") for b in h.call("blocks_at", positions=around)["blocks"]):
                     continue
                 work = sum(not solid(b) for b in ground) + sum(solid(b) for b in above)
                 if best is None or work < best[0]:

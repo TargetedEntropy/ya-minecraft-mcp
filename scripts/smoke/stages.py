@@ -201,8 +201,8 @@ def portal_site(h):
         raise AssertionError(f"no place for a portal near {feet}: water or lava everywhere")
     _, x, y, z, ground, above = best
     for b in above:
-        if solid(b):
-            h.call("mine", collect=False, dig=True, **b["pos"])
+        if solid(b):  # it may be gone already: leaves decay, sand falls, mining one breaks what stood on it
+            h.attempt("mine", collect=False, dig=True, **b["pos"])
     missing = [b["pos"] for b in ground if not solid(b)]
     while missing:  # one that has something beside it first, then the ones beside that
         left = []

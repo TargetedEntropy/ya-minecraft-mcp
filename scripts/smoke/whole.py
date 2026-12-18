@@ -562,7 +562,8 @@ def lava_bucket(h):
         out_of_lava(h, h.call("player_status")["block_position"])
         if h.call("wait_until", condition="item", item="minecraft:lava_bucket", count=1, timeout_seconds=3)["met"]:  # the server may be late
             return True
-        print(f"  lava at {at}: not taken (bucket used: {used})", flush=True)
+        look = h.call("look_at", **at)["target"]  # what the bucket met instead
+        print(f"  lava at {at}: not taken (bucket used: {used}), in view {str(look.get('block'))[:160]}, eye {look.get('eye')}", flush=True)
     return False
 
 
@@ -603,14 +604,21 @@ def obsidian(h, want=10):
             print(f"  lava into the pit at {spot}: {str(lava)[:300]}", flush=True)
             spot = None
             continue
-        water = safe(h, "water over the lava", lambda: h.call("place_block", item="minecraft:water_bucket", **above))
+        # Over the lava; or, in an open cave where nothing is beside that to place it against, on the floor between the
+        # player and the pit, from where it flows in.
+        near = {"x": (stand["x"] + spot["x"]) // 2, "y": stand["y"], "z": (stand["z"] + spot["z"]) // 2}
+        for water_at in (above, near):
+            water = safe(h, "water over the lava", lambda: h.call("place_block", item="minecraft:water_bucket", **water_at))
+            if not carried(h, "minecraft:water_bucket"):
+                break
         if carried(h, "minecraft:water_bucket"):
             print(f"  water over the lava at {above}: {str(water)[:300]}", flush=True)
+            spot = None  # this pit keeps its lava: a new one
             continue
         h.ticks(20)
         # The water back, from where the player stands: bucket_at would clear the view of the obsidian under it.
         safe(h, "take the bucket", lambda: h.call("equip", item="minecraft:bucket", slot="main_hand"))
-        h.call("look_at", **above)
+        h.call("look_at", **water_at)
         safe(h, "water back", lambda: h.call("use_item"))
         made = h.call("blocks_at", positions=[[spot["x"], spot["y"], spot["z"]]])["blocks"][0].get("id")
         if made != "minecraft:obsidian":
@@ -699,7 +707,21 @@ def portal(h):
         gather(h, "minecraft:stone", "minecraft:cobblestone", 8, vein=8)
     to_surface(h)
     look_after(h)
-    stages.into_the_nether(h)
+    for _ in range(3):
+        try:
+            stages.into_the_nether(h)
+            return
+        except AssertionError as e:  # on a shore every place near has water beside it: inland, and again
+            if "no place for a portal" not in str(e):
+                raise
+            print(f"  {e}", flush=True)
+        here, wet = h.call("player_status")["block_position"], sources(h, "minecraft:water", limit=64, radius=2)
+        if wet:
+            away = {k: here[k] + 24 * (1 if here[k] >= wet[0][k] else -1) for k in "xz"}
+        else:
+            away = {"x": here["x"] + 24, "z": here["z"]}
+        go(h, "inland", **away, range=4, timeout_seconds=300)
+    raise AssertionError("no place for a portal on three tries")
 
 
 def golden_boots(h):

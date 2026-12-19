@@ -371,7 +371,8 @@ final class WalkTask extends PhasedTask {
                 inputSent = true;
                 return this;
             }
-            if (++ticks > PILLAR_TICKS) return end(stop("the player could not get up on a block at " + to.x() + ", " + y + ", " + to.z()));
+            // Failures here keep the column for the next plan: the same pillar again fails the same way.
+            if (++ticks > PILLAR_TICKS) return end(shut(new Pos(to.x(), y, to.z()), "the player could not get up on a block at "));
             sneak.press();
             if (!clicked && Hands.bring(mc, player, s -> s.is(item)) instanceof Hands.Brought.Missing) return end(stop("there are no blocks left to place"));
             player.setXRot(90);
@@ -388,7 +389,7 @@ final class WalkTask extends PhasedTask {
             }
             mc.options.keyJump.setDown(false);
             if (!player.onGround()) return this;
-            if (player.getY() < y + 0.9) return end(stop("the block under the feet did not stay, at " + cell.toShortString()));
+            if (player.getY() < y + 0.9) return end(shut(new Pos(to.x(), y, to.z()), "the block under the feet did not stay, at "));
             placed++;
             y++;
             ticks = 0;

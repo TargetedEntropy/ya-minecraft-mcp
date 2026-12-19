@@ -454,8 +454,12 @@ def journey(h, x, y, z, reach, calls=12, min_health=10):
         if "too complicated" in trip.get("stopped", "") and stairs < 6:  # a part of the way, as the refusal says
             stairs += 1
             d = max(1.0, ((x - here["x"]) ** 2 + (z - here["z"]) ** 2) ** 0.5)
-            part = h.attempt("travel", x=round(here["x"] + (x - here["x"]) * 32 / d), z=round(here["z"] + (z - here["z"]) * 32 / d), range=8, timeout_seconds=300, **WAY)
-            print(f"  part of the way: {str(part)[:300]}", flush=True)
+            for n in (24, 12):  # at this height: a level bridge is planned at once, any height over a lava sea is not
+                part = h.attempt("travel", x=round(here["x"] + (x - here["x"]) * n / d), y=here["y"], z=round(here["z"] + (z - here["z"]) * n / d),
+                                 range=3, timeout_seconds=300, **WAY)
+                print(f"  part of the way, {n} on: {str(part)[:300]}", flush=True)
+                if part.get("confirmed"):
+                    break
             if part.get("confirmed"):
                 continue
         if "no way" in trip.get("stopped", "") and stairs < 6:

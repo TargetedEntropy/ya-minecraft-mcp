@@ -111,10 +111,11 @@ public record WalkableTerrain(Level level, @Nullable BlockPos portal, java.util.
     public double risk(int x, int y, int z) {
         // A block more than where it hurts: the walker cuts corners, and the cloud may grow on the way.
         for (Cloud c : clouds) if (c.near(x + 0.5, y, z + 0.5, 2)) return IN_CLOUD;
-        // Also at the corners: off the middle both ways, the player's corner is in that block.
+        // Also at the corners: off the middle both ways, the player's corner is in that block. And down to two below the
+        // side: on an edge over a lava sea one knock (a fireball, an arrow, a slip) is the player's death.
         for (int dx = -1; dx <= 1; dx++)
             for (int dz = -1; dz <= 1; dz++)
-                for (int up = 0; up <= 1; up++)
+                for (int up = -2; up <= 1; up++)
                     if ((dx != 0 || dz != 0) && hurtsBeside(level.getBlockState(new BlockPos(x + dx, y + up, z + dz)))) return BESIDE_HARM;
         return 0;
     }

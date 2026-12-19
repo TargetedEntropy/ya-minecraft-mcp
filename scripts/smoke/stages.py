@@ -429,12 +429,23 @@ def fireproof(h):
 
 def bridge_blocks(h, low=24, want=64):
     """Netherrack mined when the blocks carried run low: a trip over the lava sea bridges with them, and without any
-    the way across is not found at all."""
+    the way across is not found at all. One block at a time, from walls at head height with no lava beside them: not
+    by vein, which goes on into the floor, nor the floor itself, which may be all that holds the player over lava."""
     have = sum(carried(h, b) for b in WALLS)
-    if have < low:
-        found = h.call("find_blocks", block="minecraft:netherrack", radius_chunks=1, limit=1)["results"]
-        got = h.attempt("mine", **{k: found[0][k] for k in "xyz"}, vein=True, max_blocks=want - have, dig=True, timeout_seconds=300) if found else {}
-        print(f"  blocks for bridges: {have} carried, mined {got.get('mined')}", flush=True)
+    if have >= low:
+        return
+    feet = h.call("player_status")["block_position"]
+    found = [b for b in h.call("find_blocks", block="minecraft:netherrack", radius_chunks=1, limit=200, min_y=feet["y"] + 1)["results"]
+             if b["y"] <= feet["y"] + 2]
+    mined = 0
+    for b in found[:3 * (want - have)]:
+        if sum(carried(h, w) for w in WALLS) >= want:
+            break
+        beside = [[b["x"] + dx, b["y"] + dy, b["z"] + dz] for dx, dy, dz in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
+        if any(n.get("id") == "minecraft:lava" for n in h.call("blocks_at", positions=beside)["blocks"]):
+            continue
+        mined += bool(h.attempt("mine", x=b["x"], y=b["y"], z=b["z"], timeout_seconds=60).get("mined"))
+    print(f"  blocks for bridges: {have} carried, mined {mined} of {len(found)} walls near", flush=True)
 
 
 def journey(h, x, y, z, reach, calls=12, min_health=10):

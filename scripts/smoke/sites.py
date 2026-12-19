@@ -40,3 +40,16 @@ def portal_site(h):
             raise AssertionError(f"no ground could be placed at {left}")
         missing = left
     return x, y, z
+
+
+def relit(h, x, y, z):
+    """The portal lit again if it went out (a block of the frame dug or burnt, water or lava flowing in): what the frame
+    and its inside are is printed then."""
+    if h.call("block_at", x=x + 1, y=y + 1, z=z)["id"] == "minecraft:nether_portal":
+        return
+    rows = [" ".join(h.call("block_at", x=bx, y=by, z=z)["id"][10:] for bx in range(x, x + 4)) for by in range(y + 4, y - 1, -1)]
+    print(f"  the portal went out: {rows}", flush=True)
+    h.call("equip", item="minecraft:flint_and_steel", slot="main_hand")
+    h.call("go_to", x=x + 1, y=y + 1, z=z + (2 if z < h.call("player_status")["block_position"]["z"] else -2), range=2)
+    lit = h.attempt("interact", action="use_on_block", x=x + 1, y=y, z=z, face="up")
+    print(f"  lit again: {h.call('block_at', x=x + 1, y=y + 1, z=z)['id']}, {str(lit)[:120]}", flush=True)

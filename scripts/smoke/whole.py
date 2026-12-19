@@ -810,7 +810,10 @@ def blazes(h):
     """From the portal into the Nether to blaze rods, with what was made on the way: gold boots on against the piglins,
     to the nearest fortress, onto a blaze spawner's platform, and the blazes fought with the sword (or a bow, if one was
     made) until there are rods for the eyes of ender."""
-    h.check("the player is in the Nether", h.call("world_info")["dimension"] == "minecraft:the_nether", h.call("player_status")["block_position"])
+    there = h.call("world_info")["dimension"] == "minecraft:the_nether"
+    h.check("the player is in the Nether", there, h.call("player_status")["block_position"])
+    if not there:
+        return
     if carried(h, "minecraft:golden_boots"):
         worn = safe(h, "golden boots on", lambda: h.call("equip", item="minecraft:golden_boots"))
         print(f"  golden boots on: {str(worn)[:200]}", flush=True)

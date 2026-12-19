@@ -4,7 +4,7 @@ import math
 import time
 
 from basics import carried
-from sites import portal_site
+from sites import portal_site, relit
 from geometry import flat_distance, toward
 
 
@@ -202,6 +202,7 @@ def into_the_nether(h):
 
     there = {"confirmed": False}
     for inside, dig in ((x + 1, False), (x + 2, False), (x + 1, True)):  # with dig only last: the walk could take the frame apart
+        relit(h, x, y, z)
         there = h.attempt("travel", x=inside, y=y + 1, z=z, into_portal=True, dig=dig, timeout_seconds=120)
         if there["confirmed"]:
             break
@@ -510,6 +511,8 @@ def blaze_rods(h):
 def to_fortress(h):
     """From where the player is in the Nether to the nearest fortress, around a bastion on the way. Returns the trips."""
     fortress = h.call("locate_structure", structure="minecraft:fortress", radius_chunks=100)
+    if "pos" not in fortress:
+        raise AssertionError(f"no fortress found from {h.call('world_info')['dimension']}: {str(fortress)[:200]}")
     pos = fortress["pos"]
     print(f"  fortress: {fortress}", flush=True)
     # The fortress's own height is not known from afar: go by x and z, and look there.

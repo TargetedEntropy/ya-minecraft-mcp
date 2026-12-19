@@ -3,6 +3,7 @@ before left in the inventory. Tools only: no command gives or changes anything."
 import re
 
 from stages import carried, monsters, night, recover, to_shore, use_placed
+import probe
 import stages
 from geometry import toward
 
@@ -859,3 +860,4 @@ def obsidian_stage(h):
 # unless named. Seed 2 for these (--seed 2): a forest with animals at the spawn. On 12345, a dark forest on a mountain,
 # the player starves or is killed while looking for food.
 STAGES = {"gear_up": gear_up, "diamonds": diamonds, "portal": portal, "obsidian": obsidian_stage, "blazes": blazes, "scout": scout}
+STAGES.update(probe.STAGES)

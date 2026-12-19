@@ -24,7 +24,7 @@ ALL = {**stages.STAGES, **whole.STAGES}
 
 # The stages that are about monsters (blazes and endermen are not there on peaceful), or played among them: the rest
 # runs on peaceful, where nothing but the stage itself can end it.
-MONSTER_STAGES = {"blaze_rods", "fortress", "dragon", "blazes"}
+MONSTER_STAGES = {"blaze_rods", "fortress", "dragon", "blazes", "lava_probe"}
 
 
 def difficulty(h, stage):

@@ -57,6 +57,8 @@ def lava_probe(h):
         for r in records[-80:]:
             print(f"  probe: {r}", flush=True)
         print(f"  probe: {len(records)} records", flush=True)
+        import whole  # here: whole imports this
+        whole.where(h)
 
 
 STAGES = {"lava_probe": lava_probe}

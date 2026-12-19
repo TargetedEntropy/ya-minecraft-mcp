@@ -354,7 +354,11 @@ def recover(h, stopped):
     # Without a sword and armour a fight is lost before it starts: out of the way, then.
     inventory = h.call("player_inventory")
     armed = len(inventory["armor"]) >= 3 and any(s.get("id", "").endswith("_sword") for s in inventory["hotbar"] + inventory["main"])
-    if (status["health"] <= 10 or not armed) and monsters(h):
+    # Nor against more than one, or a wither skeleton when hurt: its wither goes on after the fight (run 81: two, 11.6 to dead).
+    near = stopped.get("monsters_near", [])
+    many = sum(m.get("count", 1) for m in near if m["nearest"] <= 12) > 1
+    withers = any(m["type"] == "minecraft:wither_skeleton" for m in near) and status["health"] < 16
+    if (status["health"] <= 10 or not armed or many or withers) and monsters(h):
         if not shelter(h) and stopped.get("start"):  # on a bridge, with no blocks: back the way it came, out of their reach
             back = {k: math.floor(stopped["start"][k]) for k in "xyz"}
             print(f"  back to {back}: {str(h.attempt('travel', **back, range=2, timeout_seconds=120))[:200]}", flush=True)

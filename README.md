@@ -206,7 +206,8 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
 - Getting around: `go_to` (walks, jumps gaps of one block, climbs ladders and vines, swims at the surface; with `dig`
   it digs through blocks, with `place` it bridges gaps and builds up), `travel` (goes far in parts as chunks load, and
   can end by walking into a Nether or End portal and waiting for the other side), `tunnel` (digs a level tunnel or
-  stairs down or up, placing torches, and stops at water, lava, drops and caves).
+  stairs down or up, placing torches, and stops at water, lava, drops and caves), `sail` (places a carried boat on
+  open water, boards it and steers straight to a place).
 - Building: `build` (places the missing blocks of a saved region from your inventory; small builds such as a portal
   frame).
 - Nether and End: `shoot` (aims a bow or crossbow at a mob or a position, allowing for the arrow's fall and the

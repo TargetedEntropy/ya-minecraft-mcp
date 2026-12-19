@@ -19,12 +19,15 @@ def lava_watch(h, near, radius=24):
                 records.append(("error", str(e)[:100]))
                 break
             p = s["position"]
-            if abs(p["x"] - near[0]) <= radius and abs(p["z"] - near[1]) <= radius:
+            if radius is None or abs(p["x"] - near[0]) <= radius and abs(p["z"] - near[1]) <= radius:
                 b = s["block_position"]
+                if not s["flags"].get("on_ground") and records and isinstance(records[-1][1], dict) and p["y"] < records[-1][1]["y"] - 0.5:
+                    near_now = h.call("nearby_entities", radius=16)["items"]
+                    records.append(("falling, near:", [(e.get("type"), e.get("distance")) for e in near_now][:8]))
                 under = h.call("blocks_at", positions=[[b["x"], b["y"] - 1, b["z"]], [b["x"], b["y"], b["z"]]])["blocks"]
                 records.append((round(time.time(), 1), {k: round(v, 2) for k, v in p.items()}, s["health"],
                                 {k: v for k, v in s["flags"].items() if v}, [u.get("id", "?")[10:] for u in under]))
-                if not mapped and abs(p["x"] - near[0]) <= 6 and abs(p["z"] - near[1]) <= 6:
+                if not mapped and radius is not None and abs(p["x"] - near[0]) <= 6 and abs(p["z"] - near[1]) <= 6:
                     mapped.append(1)
                     rows = []
                     for dy in (-2, -1, 0):
@@ -49,7 +52,7 @@ def lava_probe(h):
     h.do("execute in minecraft:the_nether run tp @s 4.5 54 -11.5")
     h.until("the player is in the Nether", lambda: h.call("world_info")["dimension"] == "minecraft:the_nether", timeout=60)
     h.ticks(60)
-    stop, records = lava_watch(h, (209.5, -153.5))
+    stop, records = lava_watch(h, (209.5, -153.5), radius=None)  # the whole way: the place differs
     try:
         stages.to_fortress(h)
     finally:

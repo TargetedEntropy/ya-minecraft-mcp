@@ -261,6 +261,12 @@ def dig_in(h):
         if wet or at["y"] <= 64 and h.call("world_info")["dimension"] == "minecraft:overworld" and h.call("find_blocks", block="minecraft:water", radius_chunks=0, limit=1, min_y=at["y"] - 6)["results"]:
             print(f"  dig in: water or lava is near, at {at}", flush=True)
             return False
+        # On the edge of a block, the block under the feet is air: onto the middle of one with something solid under it.
+        columns = [(at["x"] + dx, at["z"] + dz) for dx, dz in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))]
+        under = h.call("blocks_at", positions=[[cx, at["y"] - 1, cz] for cx, cz in columns])["blocks"]
+        solid = next((c for c, b in zip(columns, under) if b.get("solid") and not b.get("fluid")), None)
+        if solid:
+            h.attempt("go_to", x=solid[0], y=at["y"], z=solid[1], timeout_seconds=10)
         for _ in range(4):  # the block under the feet, and again once the player has come down on the next
             h.until("the player stands", lambda: h.call("player_status")["flags"]["on_ground"], timeout=20)
             feet = h.call("player_status")["block_position"]

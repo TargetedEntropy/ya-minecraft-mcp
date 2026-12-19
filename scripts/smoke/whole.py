@@ -248,9 +248,14 @@ def gather(h, block, item, want, vein=8, tries=24, min_y=None):
 def to_surface(h):
     """Up out of a mine to the nearest grass: animals, trees and the daylight are up there."""
     here = h.call("player_status")["block_position"]
-    grass = h.call("find_blocks", block="minecraft:grass_block", radius_chunks=3, limit=1, min_y=60)["results"]
-    if not grass or grass[0]["y"] <= here["y"] + 3:
+    grass = h.call("find_blocks", block="minecraft:grass_block", radius_chunks=3, limit=12, min_y=60)["results"]
+    grass = [g for g in grass if g["y"] > here["y"] + 3]
+    if not grass:
         return
+    # Not on a shore: in armour a step into the water sinks the player, and no portal is built beside water.
+    dry = [g for g in grass if not any(b.get("id") == "minecraft:water" for b in h.call("blocks_at", positions=[
+        [g["x"] + dx, g["y"] + dy, g["z"] + dz] for dx in (-3, 0, 3) for dz in (-3, 0, 3) for dy in (0, 1)])["blocks"])]
+    grass = dry or grass
     up = safe(h, "to the surface", lambda: h.call("travel", x=grass[0]["x"], y=grass[0]["y"] + 1, z=grass[0]["z"], range=2, timeout_seconds=400, **WAY))
     print(f"  to the surface: {str(up)[:240]}", flush=True)
 
@@ -777,6 +782,7 @@ def portal(h):
     to_surface(h)
     look_after(h)
     for _ in range(3):
+        to_shore(h)  # a step off the grass may have been into the water
         try:
             stages.into_the_nether(h)
             return
@@ -789,6 +795,10 @@ def portal(h):
             away = {k: here[k] + 24 * (1 if here[k] >= wet[0][k] else -1) for k in "xz"}
         else:
             away = {"x": here["x"] + 24, "z": here["z"]}
+        status = h.call("player_status")
+        if status["flags"].get("underwater"):
+            print(f"  under water before going inland: air {status.get('air')}", flush=True)
+            where(h)
         go(h, "inland", **away, range=4, timeout_seconds=300)
     raise AssertionError("no place for a portal on three tries")
 

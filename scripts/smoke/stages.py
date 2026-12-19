@@ -560,9 +560,18 @@ def blaze_fight(h, want, rounds=90):
         # Without fire resistance a blaze's fire burns on through armour: stop well before it can kill. Not waiting in
         # their sight to heal (fireballs come on, and set the player alight): dug in or walled in first, then back.
         fireproofed = "fire_resistance" in str(status.get("effects"))
+        if status["health"] <= 0:
+            break
         if status["health"] <= (10 if fireproofed else 15):
             print(f"  hurt ({status['health']}): shelter {shelter(h) if monsters(h, 24) else 'not needed'}", flush=True)
-            recover(h, {})
+            for _ in range(4):  # healed in the shelter before going back: on the way the fireballs come again
+                recover(h, {})
+                if h.call("player_status")["health"] >= 16:
+                    break
+            status = h.call("player_status")
+            if status["health"] < 16:  # no food, or still hurt: the fight is over, not the player
+                print(f"  not healed: health {status['health']}, food {status['food']}", flush=True)
+                break
             back = h.attempt("travel", **stand, range=2, dig=True, defend=True, min_health=8, timeout_seconds=120)
             print(f"  back to the spawner: {str(back)[:160]}", flush=True)
         # Rods lie around from blazes that travel fought on the way, too.

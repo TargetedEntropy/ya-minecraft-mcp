@@ -128,7 +128,8 @@ def tidy(h, free=4):
         if swap:
             junk.remove(swap)
             safe(h, "put down what is held", lambda: h.call("container_click", slot=menu(swap), button=0, click_type="pickup"))
-        safe(h, "drop what is held", lambda: h.call("container_click", slot=-999, button=0, click_type="pickup"))
+        if held in JUNK or held.endswith("_sapling") or held in KEEP_STACKS:  # never a sword, a tool or armour
+            safe(h, "drop what is held", lambda: h.call("container_click", slot=-999, button=0, click_type="pickup"))
     thrown = junk[:max(0, free - empty)]
     if thrown:  # thrown south, and then away north: what lies at the feet is picked up again once its delay is over
         h.call("look_at", yaw=0, pitch=-20)
@@ -822,7 +823,9 @@ def blazes(h):
     # Blocks to wall in with among the blazes: the bridges on the way use up what was carried.
     if carried(h, "minecraft:netherrack") + carried(h, "minecraft:cobblestone") < 32:
         gather(h, "minecraft:netherrack", "minecraft:netherrack", 48, vein=16, tries=8)
-    print(f"  walls: netherrack {carried(h, 'minecraft:netherrack')}, cobblestone {carried(h, 'minecraft:cobblestone')}", flush=True)
+    inventory = h.call("player_inventory")
+    weapons = [s["id"] for s in inventory["hotbar"] + inventory["main"] if s.get("id", "").endswith(("_sword", "_axe", "bow"))]
+    print(f"  walls: netherrack {carried(h, 'minecraft:netherrack')}, cobblestone {carried(h, 'minecraft:cobblestone')}; weapons {weapons}", flush=True)
     if stages.to_spawner(h):
         fights = stages.blaze_fight(h, 6, rounds=120)
         print(f"  blaze rods: {carried(h, 'minecraft:blaze_rod')}", flush=True)

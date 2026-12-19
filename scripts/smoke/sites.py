@@ -66,3 +66,25 @@ def place_near(h, x, y, z, item):
         h.attempt("go_to", x=x, y=y, z=z + side, range=1, timeout_seconds=60)
         placed = h.attempt("place_block", x=x, y=y, z=z, item=item)
     return placed
+
+
+def to_shore(h):
+    """Out of the water to the nearest land, if the player is in it: nothing is crafted, eaten or waited for swimming,
+    and in armour a swimmer who does nothing sinks."""
+    for _ in range(3):
+        status = h.call("player_status")
+        if not (status["flags"].get("in_water") or status["flags"].get("underwater")):
+            return
+        at = status["block_position"]
+        if at["y"] < 50 and not status["flags"].get("underwater"):
+            return  # a pool in a cave, or water the player poured: not a reason to climb to the sea
+        shore = [b for kind in ("minecraft:grass_block", "minecraft:sand", "minecraft:stone", "minecraft:dirt", "minecraft:gravel")
+                 for b in h.call("find_blocks", block=kind, radius_chunks=3, limit=3, min_y=max(at["y"] + 1, 62))["results"]]
+        if not shore:
+            return
+        to = min(shore, key=lambda b: b["distance"])
+        try:
+            land = h.call("travel", x=to["x"], y=to["y"] + 1, z=to["z"], range=2, timeout_seconds=180, dig=True, defend=True, min_health=4)
+            print(f"  to the shore: {str(land)[:200]}", flush=True)
+        except Exception as e:
+            print(f"  to the shore: {str(e)[:200]}", flush=True)

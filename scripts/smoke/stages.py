@@ -4,7 +4,7 @@ import math
 import time
 
 from basics import carried
-from sites import place_near, portal_site, relit
+from sites import place_near, portal_site, relit, to_shore
 from geometry import flat_distance, toward
 
 
@@ -43,6 +43,7 @@ def take_back(h, item, pos):
     h.call("mine", **pos)
     if carried(h, item) == had:
         h.call("collect_drops", radius=8, item=item, dig=True)
+        to_shore(h)  # it fell into water, and the player went in after it
 
 
 def craft_at_table(h, recipe):
@@ -111,7 +112,9 @@ def first_tools(h):
 
 
 def use_placed(h, item, act):
-    """Places a furnace or the like beside the player, opens it, does something there, and takes it along again."""
+    """Places a furnace or the like beside the player, opens it, does something there, and takes it along again. Not in
+    water: a smelt is a long wait."""
+    to_shore(h)
     pos = place_beside(h, item)
     h.open_block(**pos)
     try:
@@ -295,28 +298,6 @@ def shelter(h):
             pass
     print(f"  shelter: {placed} blocks of {block}", flush=True)
     return placed
-
-
-def to_shore(h):
-    """Out of the water to the nearest land, if the player is in it: nothing is crafted, eaten or waited for swimming,
-    and in armour a swimmer who does nothing sinks."""
-    for _ in range(3):
-        status = h.call("player_status")
-        if not (status["flags"].get("in_water") or status["flags"].get("underwater")):
-            return
-        at = status["block_position"]
-        if at["y"] < 50 and not status["flags"].get("underwater"):
-            return  # a pool in a cave, or water the player poured: not a reason to climb to the sea
-        shore = [b for kind in ("minecraft:grass_block", "minecraft:sand", "minecraft:stone", "minecraft:dirt", "minecraft:gravel")
-                 for b in h.call("find_blocks", block=kind, radius_chunks=3, limit=3, min_y=max(at["y"] + 1, 62))["results"]]
-        if not shore:
-            return
-        to = min(shore, key=lambda b: b["distance"])
-        try:
-            land = h.call("travel", x=to["x"], y=to["y"] + 1, z=to["z"], range=2, timeout_seconds=180, dig=True, defend=True, min_health=4)
-            print(f"  to the shore: {str(land)[:200]}", flush=True)
-        except Exception as e:
-            print(f"  to the shore: {str(e)[:200]}", flush=True)
 
 
 def is_night(h):

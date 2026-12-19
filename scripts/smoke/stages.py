@@ -570,15 +570,20 @@ def blaze_fight(h, want, rounds=90):
     """Fights the blazes that come until this many rods are carried: with the sword when one is near, else with a bow
     if there is one and arrows. Returns the fights."""
     fights, hidden = [], {}
+    stand = h.call("player_status")["block_position"]
     for _ in range(rounds):  # a blaze drops a rod one time in two
         if carried(h, "minecraft:blaze_rod") >= want:
             break
         fireproof(h)
         status = h.call("player_status")
-        # Without fire resistance a blaze's fire burns on through armour: stop well before it can kill.
+        # Without fire resistance a blaze's fire burns on through armour: stop well before it can kill. Not waiting in
+        # their sight to heal (fireballs come on, and set the player alight): dug in or walled in first, then back.
         fireproofed = "fire_resistance" in str(status.get("effects"))
         if status["health"] <= (10 if fireproofed else 15):
+            print(f"  hurt ({status['health']}): shelter {shelter(h) if monsters(h, 24) else 'not needed'}", flush=True)
             recover(h, {})
+            back = h.attempt("travel", **stand, range=2, dig=True, defend=True, min_health=8, timeout_seconds=120)
+            print(f"  back to the spawner: {str(back)[:160]}", flush=True)
         # Rods lie around from blazes that travel fought on the way, too.
         if "blaze_rod" in str(h.call("nearby_entities", type="minecraft:item", radius=24)["items"]):
             try:

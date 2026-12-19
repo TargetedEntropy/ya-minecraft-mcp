@@ -350,7 +350,7 @@ def gear_up(h):
     safe(h, "shield", lambda: h.call("equip", item="minecraft:shield"))
     armour = h.call("player_inventory")["armor"]
     h.check("the armour is crafted and put on", len(armour) == 4 and all("iron" in str(a) for a in armour.values()), (armour, worn, made))
-    h.check("a sword, a shield and a bucket are crafted", carried(h, "minecraft:iron_sword") + carried(h, "minecraft:bucket") >= 2
+    h.check("a sword, a shield and a bucket are crafted", carried(h, "minecraft:iron_sword") and carried(h, "minecraft:bucket")
             and "shield" in str(h.call("player_inventory")["offhand"]),
             {"carried": {i: carried(h, i) for i in ("minecraft:iron_sword", "minecraft:bucket", "minecraft:shield", "minecraft:iron_ingot", "minecraft:stick")},
              "offhand": h.call("player_inventory")["offhand"], "made": {r: why(h, m) for r, m in made.items() if "helmet" not in r}})
@@ -780,6 +780,7 @@ def portal(h):
     if carried(h, "minecraft:cobblestone") < 4:
         gather(h, "minecraft:stone", "minecraft:cobblestone", 8, vein=8)
     to_surface(h)
+    a_sword(h)
     look_after(h)
     for _ in range(3):
         to_shore(h)  # a step off the grass may have been into the water
@@ -801,6 +802,23 @@ def portal(h):
             where(h)
         go(h, "inland", **away, range=4, timeout_seconds=300)
     raise AssertionError("no place for a portal on three tries")
+
+
+def a_sword(h):
+    """A sword for the blazes, made again if the one from the iron was worn out on the way (runs 75 and 80 reached the
+    fortress with none): iron if two ingots are left, else stone. Up here, where there is wood for the stick."""
+    if count(h, "_sword"):
+        return
+    for recipe in ("minecraft:iron_sword", "minecraft:stone_sword"):
+        if recipe == "minecraft:iron_sword" and carried(h, "minecraft:iron_ingot") < 2:
+            continue
+        if not carried(h, "minecraft:stick"):
+            planks(h, 2)
+            safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
+        made = safe(h, recipe, lambda: craft_at_table(h, recipe))
+        print(f"  no sword: {recipe} {why(h, made)}", flush=True)
+        if count(h, "_sword"):
+            return
 
 
 def golden_boots(h):

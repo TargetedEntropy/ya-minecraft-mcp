@@ -466,7 +466,7 @@ def fireproof(h):
         print(f"  potion: {str(e)[:160]}", flush=True)
 
 
-def journey(h, x, y, z, reach, calls=12):
+def journey(h, x, y, z, reach, calls=12, min_health=10):
     """Travels to a far place in as many calls as it takes, as long as each gets nearer. Returns the results. Where travel
     finds no way on (a cliff, with the way down too long to plan), stairs are dug down towards the place, and it goes on."""
     trips, left, stairs = [], None, 0
@@ -476,7 +476,7 @@ def journey(h, x, y, z, reach, calls=12):
         night(h)
         where = dict(x=x, z=z) if y is None else dict(x=x, y=y, z=z)
         try:
-            trip = h.call("travel", range=reach, timeout_seconds=480, min_health=10, until_night=not h.peaceful, **where, **WAY)
+            trip = h.call("travel", range=reach, timeout_seconds=480, min_health=min_health, until_night=not h.peaceful, **where, **WAY)
         except Exception as e:
             trip = {"confirmed": False, "stopped": "there is no way on from here: " + str(e)[:200]}
         trips.append(trip)
@@ -564,7 +564,7 @@ def to_spawner(h):
     if not spawners:
         return False
     spawner = spawners[0]
-    near = journey(h, spawner["x"], spawner["y"], spawner["z"], 3)
+    near = journey(h, spawner["x"], spawner["y"], spawner["z"], 3, min_health=15)  # back while a blaze's fire cannot kill
     h.check("travel gets onto the platform of the spawner", near[-1]["confirmed"], near[-1])
     return near[-1]["confirmed"]
 

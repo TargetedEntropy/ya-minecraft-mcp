@@ -815,6 +815,10 @@ def blazes(h):
         print(f"  golden boots on: {str(worn)[:200]}", flush=True)
     stages.to_fortress(h)
     look_after(h)
+    # Blocks to wall in with among the blazes: the bridges on the way use up what was carried.
+    if carried(h, "minecraft:netherrack") + carried(h, "minecraft:cobblestone") < 32:
+        gather(h, "minecraft:netherrack", "minecraft:netherrack", 48, vein=16, tries=8)
+    print(f"  walls: netherrack {carried(h, 'minecraft:netherrack')}, cobblestone {carried(h, 'minecraft:cobblestone')}", flush=True)
     if stages.to_spawner(h):
         fights = stages.blaze_fight(h, 6, rounds=120)
         print(f"  blaze rods: {carried(h, 'minecraft:blaze_rod')}", flush=True)

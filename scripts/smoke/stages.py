@@ -4,7 +4,7 @@ import math
 import time
 
 from basics import carried
-from sites import portal_site, relit
+from sites import place_near, portal_site, relit
 from geometry import flat_distance, toward
 
 
@@ -191,7 +191,7 @@ def into_the_nether(h):
              + [(side, y + up, "minecraft:obsidian") for side in (x, x + 3) for up in (1, 2, 3)]
              + [(x, y + 4, "minecraft:cobblestone"), (x + 3, y + 4, "minecraft:cobblestone"), (x + 1, y + 4, "minecraft:obsidian"), (x + 2, y + 4, "minecraft:obsidian")])
     before = carried(h, "minecraft:obsidian")  # one more than ten may have been picked up
-    placed = [h.call("place_block", x=bx, y=by, z=z, item=item) for bx, by, item in frame]
+    placed = [place_near(h, bx, by, z, item) for bx, by, item in frame]
     h.check("place_block builds a portal frame of ten obsidian", all(p["confirmed"] for p in placed) and before - carried(h, "minecraft:obsidian") == 10,
             (near, before, [p for p in placed if not p["confirmed"]]))
 

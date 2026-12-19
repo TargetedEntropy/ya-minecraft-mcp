@@ -53,3 +53,16 @@ def relit(h, x, y, z):
     h.call("go_to", x=x + 1, y=y + 1, z=z + (2 if z < h.call("player_status")["block_position"]["z"] else -2), range=2)
     lit = h.attempt("interact", action="use_on_block", x=x + 1, y=y, z=z, face="up")
     print(f"  lit again: {h.call('block_at', x=x + 1, y=y + 1, z=z)['id']}, {str(lit)[:120]}", flush=True)
+
+
+def place_near(h, x, y, z, item):
+    """A block of a frame along x placed, going nearer first if it is out of reach: a walk ends within its range, not
+    always within reach of the block to place against."""
+    placed = h.attempt("place_block", x=x, y=y, z=z, item=item)
+    for _ in range(2):
+        if placed.get("confirmed") or "out of reach" not in str(placed.get("refused", "")):
+            break
+        side = 2 if h.call("player_status")["block_position"]["z"] > z else -2  # out of the frame's row, on the player's side
+        h.attempt("go_to", x=x, y=y, z=z + side, range=1, timeout_seconds=60)
+        placed = h.attempt("place_block", x=x, y=y, z=z, item=item)
+    return placed

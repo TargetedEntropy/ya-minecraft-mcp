@@ -77,6 +77,8 @@ public record WalkableTerrain(Level level, @Nullable BlockPos portal, java.util.
         if (s.getBlock() instanceof DoorBlock d) return d.type().canOpenByHand() || !isClosedDoor(s) ? PathFinder.Cell.DOOR : PathFinder.Cell.BLOCKED;
         if (s.getBlock() instanceof FenceGateBlock) return PathFinder.Cell.DOOR;
         if (s.is(BlockTags.CLIMBABLE) && !s.is(Blocks.SCAFFOLDING)) return PathFinder.Cell.CLIMB;
+        // Sand or gravel over air or lava: the next block update (a step, a block dug beside) drops it and who stands on it.
+        if (s.getBlock() instanceof FallingBlock && FallingBlock.isFree(level.getBlockState(pos.below()))) return PathFinder.Cell.BLOCKED;
         return shape(s.getCollisionShape(level, pos));
     }
 

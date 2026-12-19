@@ -427,6 +427,16 @@ def fireproof(h):
         print(f"  potion: {str(e)[:160]}", flush=True)
 
 
+def bridge_blocks(h, low=24, want=64):
+    """Netherrack mined when the blocks carried run low: a trip over the lava sea bridges with them, and without any
+    the way across is not found at all."""
+    have = sum(carried(h, b) for b in WALLS)
+    if have < low:
+        found = h.call("find_blocks", block="minecraft:netherrack", radius_chunks=1, limit=1)["results"]
+        got = h.attempt("mine", **{k: found[0][k] for k in "xyz"}, vein=True, max_blocks=want - have, dig=True, timeout_seconds=300) if found else {}
+        print(f"  blocks for bridges: {have} carried, mined {got.get('mined')}", flush=True)
+
+
 def journey(h, x, y, z, reach, calls=12, min_health=10):
     """Travels to a far place in as many calls as it takes, as long as each gets nearer. Returns the results. Where travel
     finds no way on (a cliff, with the way down too long to plan), stairs are dug down towards the place, and it goes on."""
@@ -434,6 +444,7 @@ def journey(h, x, y, z, reach, calls=12, min_health=10):
     for _ in range(calls + 6):
         if h.call("world_info")["dimension"] == "minecraft:the_nether":
             fireproof(h)
+            bridge_blocks(h)
         night(h)
         where = dict(x=x, z=z) if y is None else dict(x=x, y=y, z=z)
         try:

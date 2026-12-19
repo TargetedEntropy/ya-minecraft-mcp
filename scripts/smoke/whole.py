@@ -818,11 +818,15 @@ def blazes(h):
     if carried(h, "minecraft:golden_boots"):
         worn = safe(h, "golden boots on", lambda: h.call("equip", item="minecraft:golden_boots"))
         print(f"  golden boots on: {str(worn)[:200]}", flush=True)
+    # Blocks to wall in with among the blazes, and to bridge with on the way: gathered by the portal, where it is
+    # quiet, not among the fortress's monsters (a skeleton shot a player digging netherrack there at half health).
+    walls = lambda: carried(h, "minecraft:netherrack") + carried(h, "minecraft:cobblestone")
+    if walls() < 96:
+        gather(h, "minecraft:netherrack", "minecraft:netherrack", 96 - carried(h, "minecraft:cobblestone"), vein=16, tries=8)
     if not stages.to_fortress(h)[-1]["confirmed"]:
         return  # nowhere near a spawner: its search would only fail again
     look_after(h)
-    # Blocks to wall in with among the blazes: the bridges on the way use up what was carried.
-    if carried(h, "minecraft:netherrack") + carried(h, "minecraft:cobblestone") < 32:
+    if walls() < 32 and h.call("player_status")["health"] >= 16:
         gather(h, "minecraft:netherrack", "minecraft:netherrack", 48, vein=16, tries=8)
     inventory = h.call("player_inventory")
     weapons = [s["id"] for s in inventory["hotbar"] + inventory["main"] if s.get("id", "").endswith(("_sword", "_axe", "bow"))]

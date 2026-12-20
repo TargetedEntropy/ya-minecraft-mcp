@@ -854,8 +854,8 @@ def blazes(h):
     if not stages.to_fortress(h)[-1]["confirmed"]:
         return  # nowhere near a spawner: its search would only fail again
     look_after(h)
-    if walls() < 32 and h.call("player_status")["health"] >= 16:
-        gather(h, "minecraft:netherrack", "minecraft:netherrack", 48, vein=16, tries=8)
+    if walls() < 64 and h.call("player_status")["health"] >= 16:  # a pillar onto the platform takes a dozen (run 82)
+        gather(h, "minecraft:netherrack", "minecraft:netherrack", 64 - carried(h, "minecraft:cobblestone"), vein=16, tries=8)
     inventory = h.call("player_inventory")
     weapons = [s["id"] for s in inventory["hotbar"] + inventory["main"] if s.get("id", "").endswith(("_sword", "_axe", "bow"))]
     print(f"  walls: netherrack {carried(h, 'minecraft:netherrack')}, cobblestone {carried(h, 'minecraft:cobblestone')}; weapons {weapons}", flush=True)

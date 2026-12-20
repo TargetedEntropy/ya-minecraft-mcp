@@ -291,13 +291,13 @@ def shelter(h):
     """Digs in, or if that does not work walls the player in with carried blocks. Returns whether something was done."""
     if dig_in(h):
         return 9
-    block = next((b for b in WALLS if carried(h, b) >= 9), None)
-    if block is None:
+    if sum(carried(h, b) for b in WALLS) < 9:  # of any kinds together: run 82 had 14 and 25 before a pillar took most
         print("  shelter: no blocks to wall in with", flush=True)
         return 0
     at, placed = h.call("player_status")["block_position"], 0
     sides = ((1, 0), (-1, 0), (0, 1), (0, -1))
     for dx, dy, dz in [(dx, dy, dz) for dy in (0, 1) for dx, dz in sides] + [(0, 2, 0)]:
+        block = next((b for b in WALLS if carried(h, b)), WALLS[0])
         try:
             placed += bool(h.call("place_block", item=block, x=at["x"] + dx, y=at["y"] + dy, z=at["z"] + dz)["confirmed"])
         except Exception:  # something stands there, or a block is there already

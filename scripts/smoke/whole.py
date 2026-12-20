@@ -783,12 +783,13 @@ def portal(h):
     a_sword(h)
     look_after(h)
     for _ in range(3):
+        to_surface(h)  # again, if the first trip up ran out of time (run 83 built at y 35)
         to_shore(h)  # a step off the grass may have been into the water
         try:
             stages.into_the_nether(h)
             return
-        except AssertionError as e:  # on a shore every place near has water beside it: inland, and again
-            if "no place for a portal" not in str(e):
+        except AssertionError as e:  # on a shore every place near has water beside it, or ground goes on air: on, and again
+            if "no place for a portal" not in str(e) and "no ground could be placed" not in str(e):
                 raise
             print(f"  {e}", flush=True)
         here, wet = h.call("player_status")["block_position"], sources(h, "minecraft:water", limit=64, radius=2)
@@ -809,6 +810,7 @@ def a_sword(h):
     fortress with none): iron if two ingots are left, else stone. Up here, where there is wood for the stick."""
     if count(h, "_sword"):
         return
+    tidy(h)  # room first: with a full inventory the logs for the stick stay on the cursor (run 83)
     for recipe in ("minecraft:iron_sword", "minecraft:stone_sword"):
         if recipe == "minecraft:iron_sword" and carried(h, "minecraft:iron_ingot") < 2:
             continue

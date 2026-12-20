@@ -319,7 +319,7 @@ def eat_raw_or_cook(h):
 def gear_up(h):
     """From an iron pickaxe to what a player has before going down for diamonds: iron armour, a sword, a shield and a
     bucket; cooked meat; a bed."""
-    need = {"minecraft:iron_pickaxe": 3, "minecraft:iron_sword": 2, "minecraft:iron_helmet": 5, "minecraft:iron_chestplate": 8, "minecraft:iron_leggings": 7,
+    need = {"minecraft:iron_sword": 2, "minecraft:iron_pickaxe": 3, "minecraft:iron_helmet": 5, "minecraft:iron_chestplate": 8, "minecraft:iron_leggings": 7,
             "minecraft:iron_boots": 4, "minecraft:shield": 1, "minecraft:bucket": 6, "minecraft:flint_and_steel": 1}
     iron = sum(need.values()) + 3  # and three ingots kept: a fresh iron pickaxe at diamond level, where the old ones are worn out
     # No hunt before the armour: a creeper beside an animal kills a player who wears none.
@@ -337,8 +337,8 @@ def gear_up(h):
     for recipe in ("minecraft:iron_chestplate", "minecraft:iron_leggings", "minecraft:iron_helmet", "minecraft:iron_boots", "minecraft:iron_sword"):
         made[recipe] = safe(h, recipe, lambda: craft_at_table(h, recipe))
     safe(h, "equip", lambda: h.call("equip"))
-    planks(h, 10)
-    safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
+    planks(h, 12)  # the shield's six, and sticks for the sword, a pickaxe and the spare (run 83 had none left for the sword)
+    safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=2))
     gather(h, "minecraft:gravel", "minecraft:flint", 1, vein=1, tries=30)  # a flint in ten: for the flint and steel
     for recipe in need:
         # A second iron pickaxe beside the one that is carried: that one is half worn from the mining.

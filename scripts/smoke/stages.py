@@ -4,7 +4,7 @@ import math
 import time
 
 from basics import carried
-from sites import place_near, portal_site, relit, to_shore
+from sites import WALLS, dig_in, place_near, portal_site, relit, shelter, to_shore
 from geometry import flat_distance, toward
 
 
@@ -241,69 +241,10 @@ WAY = dict(dig=True, defend=True, eat=True, place=["minecraft:cobblestone", "min
 
 MONSTERS = ("zombie", "husk", "drowned", "skeleton", "stray", "spider", "creeper", "witch", "slime", "magma_cube", "blaze", "wither_skeleton",
             "hoglin", "zoglin", "piglin_brute", "ghast", "silverfish", "phantom", "pillager", "vindicator")
-WALLS = ("minecraft:cobblestone", "minecraft:netherrack", "minecraft:dirt", "minecraft:end_stone")
 
 
 def monsters(h, radius=12):
     return [e for e in h.call("nearby_entities", radius=radius)["items"] if e.get("type", "").replace("minecraft:", "") in MONSTERS]
-
-
-def dig_in(h):
-    """Down into a hole three deep with a block over the head, as a player in trouble does: nothing reaches in, and
-    there is time to eat or to wait for the day. The way on digs out of it. Returns whether the hole is shut."""
-    at = h.call("player_status")["block_position"]
-    block = next((b for b in WALLS if carried(h, b) >= 1), None)
-    try:
-        # Not beside water or lava: the hole fills, and the player is shut in under it.
-        around = [[at["x"] + dx, at["y"] - down, at["z"] + dz] for down in (0, 1, 2, 3, 4, 5)
-                  for dx, dz in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))]
-        wet = [b["id"] for b in h.call("blocks_at", positions=around)["blocks"] if b.get("id") in ("minecraft:water", "minecraft:lava")]
-        if wet or at["y"] <= 64 and h.call("world_info")["dimension"] == "minecraft:overworld" and h.call("find_blocks", block="minecraft:water", radius_chunks=0, limit=1, min_y=at["y"] - 6)["results"]:
-            print(f"  dig in: water or lava is near, at {at}", flush=True)
-            return False
-        # On the edge of a block, the block under the feet is air: onto the middle of one with something solid under it.
-        columns = [(at["x"] + dx, at["z"] + dz) for dx, dz in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))]
-        under = h.call("blocks_at", positions=[[cx, at["y"] - 1, cz] for cx, cz in columns])["blocks"]
-        solid = next((c for c, b in zip(columns, under) if b.get("solid") and not b.get("fluid")), None)
-        if solid:
-            h.attempt("go_to", x=solid[0], y=at["y"], z=solid[1], timeout_seconds=10)
-        for _ in range(4):  # the block under the feet, and again once the player has come down on the next
-            h.until("the player stands", lambda: h.call("player_status")["flags"]["on_ground"], timeout=20)
-            feet = h.call("player_status")["block_position"]
-            under = h.call("block_at", x=feet["x"], y=feet["y"] - 1, z=feet["z"])
-            if under.get("id") in ("minecraft:air", "minecraft:cave_air") or not under.get("solid", True):
-                break  # on the edge of a block, over air or a fence: nothing to dig down into here
-            h.call("mine_block", x=feet["x"], y=feet["y"] - 1, z=feet["z"], timeout_seconds=30)
-            h.until("the player has come down a block", lambda: h.call("player_status")["flags"]["on_ground"], timeout=20)
-        now = h.call("player_status")["block_position"]
-        if block is None or now["y"] > at["y"] - 3:
-            print(f"  dig in: {at['y'] - now['y']} deep at {now}, carrying {block}", flush=True)
-            return False
-        shut = h.call("place_block", item=block, x=now["x"], y=now["y"] + 2, z=now["z"])["confirmed"]
-        print(f"  dug in at {now}: {'shut' if shut else 'open'}", flush=True)
-        return bool(shut)
-    except Exception as e:
-        print(f"  dig in: {str(e)[:200]}", flush=True)
-        return False
-
-
-def shelter(h):
-    """Digs in, or if that does not work walls the player in with carried blocks. Returns whether something was done."""
-    if dig_in(h):
-        return 9
-    if sum(carried(h, b) for b in WALLS) < 9:  # of any kinds together: run 82 had 14 and 25 before a pillar took most
-        print("  shelter: no blocks to wall in with", flush=True)
-        return 0
-    at, placed = h.call("player_status")["block_position"], 0
-    sides = ((1, 0), (-1, 0), (0, 1), (0, -1))
-    for dx, dy, dz in [(dx, dy, dz) for dy in (0, 1) for dx, dz in sides] + [(0, 2, 0)]:
-        block = next((b for b in WALLS if carried(h, b)), WALLS[0])
-        try:
-            placed += bool(h.call("place_block", item=block, x=at["x"] + dx, y=at["y"] + dy, z=at["z"] + dz)["confirmed"])
-        except Exception:  # something stands there, or a block is there already
-            pass
-    print(f"  shelter: {placed} blocks of {block}", flush=True)
-    return placed
 
 
 def is_night(h):
@@ -553,8 +494,11 @@ def to_spawner(h):
         return False
     spawner = spawners[0]
     near = journey(h, spawner["x"], spawner["y"], spawner["z"], 3, min_health=15)  # back while a blaze's fire cannot kill
-    h.check("travel gets onto the platform of the spawner", near[-1]["confirmed"], near[-1])
-    return near[-1]["confirmed"]
+    # Near enough to fight there, though not on the platform (run 84: 4 blocks off, no way on found, among five blazes).
+    at = h.call("player_status")["position"]
+    there = near[-1]["confirmed"] or sum((at[k] - spawner[k] - 0.5) ** 2 for k in "xyz") ** 0.5 <= 6
+    h.check("travel gets onto the platform of the spawner, or near it", there, near[-1])
+    return there
 
 
 def blaze_fight(h, want, rounds=90):

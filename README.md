@@ -73,7 +73,7 @@ and movement or mining tools can't run.
 
 Every response reports a `source` (`static`, `synced`, `integrated_server`, `client`, `recipe_book`).
 
-## Tools (138)
+## Tools (141)
 
 **Player:** `player_status`, `player_inventory`, `death_info`, `gear_check`, `enchant_plan`, `brew_plan`, `map_read`, `portal_link`, `crop_check`, `dragon_status`, `book_read`, `scoreboard`, `commands`
 - `death_info`: where the player last died (kept by the server, also between sessions), the distance and way there, and, if
@@ -198,6 +198,9 @@ only, and singleplayer/LAN host only unless enabled for multiplayer (see Config)
   drinks until it is used up, draws and shoots a bow, raises a shield), `eat` (eats the best food carried until you are
   full), `equip` (puts on the best armour carried, or one item where it belongs), `sleep` (uses a bed and waits until
   you wake up).
+- Staying alive: `drop_items` (throws away carried items of a kind, keeping some if asked), `shelter` (digs down where
+  it is safe and walls you in with carried blocks), `heal` (waits until health is back, eating when needed, and stops if
+  a monster comes near or you are hurt).
 - Gathering: `mine` (breaks a block, a vein of ore or a tree's logs with the best carried tool, walking to what is out
   of reach, and picks up the drops), `collect_drops` (walks to items lying nearby and picks them up), `harvest` (breaks
   the crops that are ready, picks up the drops and replants), `barter` (drops gold for a piglin, waits and picks up

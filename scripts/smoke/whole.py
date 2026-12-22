@@ -248,9 +248,14 @@ def gather(h, block, item, want, vein=8, tries=24, min_y=None):
 def to_surface(h):
     """Up out of a mine to the nearest grass: animals, trees and the daylight are up there."""
     here = h.call("player_status")["block_position"]
-    grass = h.call("find_blocks", block="minecraft:grass_block", radius_chunks=3, limit=1, min_y=60)["results"]
-    if not grass or grass[0]["y"] <= here["y"] + 3:
+    grass = h.call("find_blocks", block="minecraft:grass_block", radius_chunks=3, limit=12, min_y=60)["results"]
+    grass = [g for g in grass if g["y"] > here["y"] + 3]
+    if not grass:
         return
+    # Not on a shore: in armour a step into the water sinks the player, and no portal is built beside water.
+    dry = [g for g in grass if not any(b.get("id") == "minecraft:water" for b in h.call("blocks_at", positions=[
+        [g["x"] + dx, g["y"] + dy, g["z"] + dz] for dx in (-3, 0, 3) for dz in (-3, 0, 3) for dy in (0, 1)])["blocks"])]
+    grass = dry or grass
     up = safe(h, "to the surface", lambda: h.call("travel", x=grass[0]["x"], y=grass[0]["y"] + 1, z=grass[0]["z"], range=2, timeout_seconds=400, **WAY))
     print(f"  to the surface: {str(up)[:240]}", flush=True)
 
@@ -314,7 +319,7 @@ def eat_raw_or_cook(h):
 def gear_up(h):
     """From an iron pickaxe to what a player has before going down for diamonds: iron armour, a sword, a shield and a
     bucket; cooked meat; a bed."""
-    need = {"minecraft:iron_pickaxe": 3, "minecraft:iron_sword": 2, "minecraft:iron_helmet": 5, "minecraft:iron_chestplate": 8, "minecraft:iron_leggings": 7,
+    need = {"minecraft:iron_sword": 2, "minecraft:iron_pickaxe": 3, "minecraft:iron_helmet": 5, "minecraft:iron_chestplate": 8, "minecraft:iron_leggings": 7,
             "minecraft:iron_boots": 4, "minecraft:shield": 1, "minecraft:bucket": 6, "minecraft:flint_and_steel": 1}
     iron = sum(need.values()) + 3  # and three ingots kept: a fresh iron pickaxe at diamond level, where the old ones are worn out
     # No hunt before the armour: a creeper beside an animal kills a player who wears none.
@@ -332,8 +337,8 @@ def gear_up(h):
     for recipe in ("minecraft:iron_chestplate", "minecraft:iron_leggings", "minecraft:iron_helmet", "minecraft:iron_boots", "minecraft:iron_sword"):
         made[recipe] = safe(h, recipe, lambda: craft_at_table(h, recipe))
     safe(h, "equip", lambda: h.call("equip"))
-    planks(h, 10)
-    safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
+    planks(h, 12)  # the shield's six, and sticks for the sword, a pickaxe and the spare (run 83 had none left for the sword)
+    safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=2))
     gather(h, "minecraft:gravel", "minecraft:flint", 1, vein=1, tries=30)  # a flint in ten: for the flint and steel
     for recipe in need:
         # A second iron pickaxe beside the one that is carried: that one is half worn from the mining.
@@ -345,7 +350,7 @@ def gear_up(h):
     safe(h, "shield", lambda: h.call("equip", item="minecraft:shield"))
     armour = h.call("player_inventory")["armor"]
     h.check("the armour is crafted and put on", len(armour) == 4 and all("iron" in str(a) for a in armour.values()), (armour, worn, made))
-    h.check("a sword, a shield and a bucket are crafted", carried(h, "minecraft:iron_sword") + carried(h, "minecraft:bucket") >= 2
+    h.check("a sword, a shield and a bucket are crafted", carried(h, "minecraft:iron_sword") and carried(h, "minecraft:bucket")
             and "shield" in str(h.call("player_inventory")["offhand"]),
             {"carried": {i: carried(h, i) for i in ("minecraft:iron_sword", "minecraft:bucket", "minecraft:shield", "minecraft:iron_ingot", "minecraft:stick")},
              "offhand": h.call("player_inventory")["offhand"], "made": {r: why(h, m) for r, m in made.items() if "helmet" not in r}})
@@ -775,13 +780,16 @@ def portal(h):
     if carried(h, "minecraft:cobblestone") < 4:
         gather(h, "minecraft:stone", "minecraft:cobblestone", 8, vein=8)
     to_surface(h)
+    a_sword(h)
     look_after(h)
     for _ in range(3):
+        to_surface(h)  # again, if the first trip up ran out of time (run 83 built at y 35)
+        to_shore(h)  # a step off the grass may have been into the water
         try:
             stages.into_the_nether(h)
             return
-        except AssertionError as e:  # on a shore every place near has water beside it: inland, and again
-            if "no place for a portal" not in str(e):
+        except AssertionError as e:  # on a shore every place near has water beside it, or ground goes on air: on, and again
+            if "no place for a portal" not in str(e) and "no ground could be placed" not in str(e):
                 raise
             print(f"  {e}", flush=True)
         here, wet = h.call("player_status")["block_position"], sources(h, "minecraft:water", limit=64, radius=2)
@@ -789,8 +797,30 @@ def portal(h):
             away = {k: here[k] + 24 * (1 if here[k] >= wet[0][k] else -1) for k in "xz"}
         else:
             away = {"x": here["x"] + 24, "z": here["z"]}
+        status = h.call("player_status")
+        if status["flags"].get("underwater"):
+            print(f"  under water before going inland: air {status.get('air')}", flush=True)
+            where(h)
         go(h, "inland", **away, range=4, timeout_seconds=300)
     raise AssertionError("no place for a portal on three tries")
+
+
+def a_sword(h):
+    """A sword for the blazes, made again if the one from the iron was worn out on the way (runs 75 and 80 reached the
+    fortress with none): iron if two ingots are left, else stone. Up here, where there is wood for the stick."""
+    if count(h, "_sword"):
+        return
+    tidy(h)  # room first: with a full inventory the logs for the stick stay on the cursor (run 83)
+    for recipe in ("minecraft:iron_sword", "minecraft:stone_sword"):
+        if recipe == "minecraft:iron_sword" and carried(h, "minecraft:iron_ingot") < 2:
+            continue
+        if not carried(h, "minecraft:stick"):
+            planks(h, 2)
+            safe(h, "sticks", lambda: h.call("craft", recipe="minecraft:stick", crafts=1))
+        made = safe(h, recipe, lambda: craft_at_table(h, recipe))
+        print(f"  no sword: {recipe} {why(h, made)}", flush=True)
+        if count(h, "_sword"):
+            return
 
 
 def golden_boots(h):
@@ -818,11 +848,16 @@ def blazes(h):
     if carried(h, "minecraft:golden_boots"):
         worn = safe(h, "golden boots on", lambda: h.call("equip", item="minecraft:golden_boots"))
         print(f"  golden boots on: {str(worn)[:200]}", flush=True)
-    stages.to_fortress(h)
+    # Blocks to wall in with among the blazes, and to bridge with on the way: gathered by the portal, where it is
+    # quiet, not among the fortress's monsters (a skeleton shot a player digging netherrack there at half health).
+    walls = lambda: carried(h, "minecraft:netherrack") + carried(h, "minecraft:cobblestone")
+    if walls() < 96:
+        gather(h, "minecraft:netherrack", "minecraft:netherrack", 96 - carried(h, "minecraft:cobblestone"), vein=16, tries=8)
+    if not stages.to_fortress(h)[-1]["confirmed"]:
+        return  # nowhere near a spawner: its search would only fail again
     look_after(h)
-    # Blocks to wall in with among the blazes: the bridges on the way use up what was carried.
-    if carried(h, "minecraft:netherrack") + carried(h, "minecraft:cobblestone") < 32:
-        gather(h, "minecraft:netherrack", "minecraft:netherrack", 48, vein=16, tries=8)
+    if walls() < 64 and h.call("player_status")["health"] >= 16:  # a pillar onto the platform takes a dozen (run 82)
+        gather(h, "minecraft:netherrack", "minecraft:netherrack", 64 - carried(h, "minecraft:cobblestone"), vein=16, tries=8)
     inventory = h.call("player_inventory")
     weapons = [s["id"] for s in inventory["hotbar"] + inventory["main"] if s.get("id", "").endswith(("_sword", "_axe", "bow"))]
     print(f"  walls: netherrack {carried(h, 'minecraft:netherrack')}, cobblestone {carried(h, 'minecraft:cobblestone')}; weapons {weapons}", flush=True)

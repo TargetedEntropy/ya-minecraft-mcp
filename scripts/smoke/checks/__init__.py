@@ -1,5 +1,5 @@
 """The checks, in groups that do not depend on each other."""
-from . import book, data, dev, endgame, guide, hands, memory, plans, protocol, resources, saves, survival, tasks, terrain, travel, world
+from . import book, data, dev, endgame, guide, hands, memory, plans, protocol, resources, safety, saves, survival, tasks, terrain, travel, world
 from .datapack import prepare
 
 GROUPS = {
@@ -11,6 +11,7 @@ GROUPS = {
     "dev": dev.run,
     "tasks": tasks.run,
     "hands": hands.run,
+    "safety": safety.run,
     "resources": resources.run,
     "travel": travel.run,
     "endgame": endgame.run,
